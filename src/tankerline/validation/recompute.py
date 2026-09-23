@@ -1,0 +1,300 @@
+"""Independent re-derivation of capacity and refill routing.
+
+This is a DELIBERATE SECOND IMPLEMENTATION of what ``tankerline.capacity`` and
+``tankerline.routing`` compute. It shares no code with them, and a test enforces that by
+walking this package's import graph.
+
+The duplication is the point. A validator that imported the solver's own capacity function
+could only confirm the solver had applied its own arithmetic consistently -- it could never
+catch the arithmetic being wrong. Two implementations that agree are evidence; one
+implementation checked against itself is not.
+
+Written plainly on purpose: straightforward loops, no shared helpers, no cleverness. The
+reference implementation optimises for the solver's needs; this one optimises for being
+obviously correct on inspection.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+from tankerline.config.parameters import OpsParameters
+from tankerline.domain.aircraft import Aircraft
+from tankerline.domain.enums import (
+    AircraftCategory,
+    ApprovedAircraftCode,
+    DeliverySystem,
+    Material,
+    MissionCapability,
+    SiteOperationalStatus,
+    SiteType,
+)
+from tankerline.domain.incident import Incident
+from tankerline.domain.site import Site
+from tankerline.geo import haversine_nm
+from tankerline.timeline import IncidentLightWindow
+
+
+@dataclass(frozen=True, slots=True)
+class RecomputedCapacity:
+    """What the validator independently believes an aircraft could deliver."""
+
+    reachable: bool
+    distance_nm: float
+    refill_site_id: str | None
+    refill_compatibility_unknown: bool
+    material: Material | None
+    first_arrival_at: datetime | None
+    cycle_minutes: float
+    sorties: int
+    gallons: float
+    first_sortie_minutes: float
+    effective_end: datetime | None
+    problem: str = ""
+
+
+def _distance(lat1: float, lon1: float, lat2: float, lon2: float, params: OpsParameters) -> float:
+    return (
+        haversine_nm(lat1, lon1, lat2, lon2, earth_radius_nm=params.earth_radius_nm)
+        * params.route_factor
+    )
+
+
+def _material_for(aircraft: Aircraft, incident: Incident) -> Material | None:
+    """What this aircraft would deliver here."""
+    can_retardant = (
+        Material.RETARDANT in aircraft.supported_materials
+        and MissionCapability.RETARDANT_DROP in aircraft.mission_capabilities
+    )
+    can_water = (
+        Material.WATER in aircraft.supported_materials
+        and MissionCapability.WATER_DROP in aircraft.mission_capabilities
+    )
+    wants_retardant = MissionCapability.RETARDANT_DROP in incident.requested_missions
+    wants_water = MissionCapability.WATER_DROP in incident.requested_missions
+
+    if wants_retardant and can_retardant:
+        return Material.RETARDANT
+    if wants_water and can_water:
+        return Material.WATER
+
+    # An aircraft that cannot make a requested drop has nothing useful to deliver here.
+    if wants_retardant or wants_water:
+        return None
+
+    if can_retardant:
+        return Material.RETARDANT
+    if can_water:
+        return Material.WATER
+    return None
+
+
+def _site_types_for(aircraft: Aircraft, material: Material) -> set[SiteType]:
+    """Where this aircraft may take on this material."""
+    fixed_wing = {
+        AircraftCategory.MULTI_ENGINE_AIRTANKER,
+        AircraftCategory.SINGLE_ENGINE_AIRTANKER,
+        AircraftCategory.VLAT,
+        AircraftCategory.MAFFS,
+    }
+    if aircraft.aircraft_category in fixed_wing:
+        return {SiteType.AIRTANKER_BASE, SiteType.AIRTANKER_RELOAD_BASE}
+
+    if aircraft.aircraft_category is not AircraftCategory.HELICOPTER:
+        return set()
+
+    if material is Material.RETARDANT:
+        # A prepared retardant source. A water dip site is never sufficient.
+        return {
+            SiteType.AIRTANKER_BASE,
+            SiteType.AIRTANKER_RELOAD_BASE,
+            SiteType.RETARDANT_RELOAD_SITE,
+            SiteType.MOBILE_RETARDANT_BASE,
+        }
+
+    if aircraft.delivery_system in {DeliverySystem.BUCKET, DeliverySystem.FIXED_TANK_SNORKEL}:
+        return {SiteType.WATER_DIP_SITE, SiteType.PORTABLE_WATER_TANK}
+
+    if aircraft.delivery_system is DeliverySystem.FIXED_TANK_GROUND_FILL:
+        return {
+            SiteType.HELIBASE,
+            SiteType.HELITACK_BASE,
+            SiteType.RETARDANT_RELOAD_SITE,
+            SiteType.MOBILE_RETARDANT_BASE,
+            SiteType.PORTABLE_WATER_TANK,
+        }
+
+    return set()
+
+
+def _codes_admit(aircraft: Aircraft, site: Site) -> bool:
+    """Whether a base's approved-aircraft codes admit this aircraft."""
+    if site.approved_aircraft_codes is None:
+        return True
+    if site.compatibility_is_unspecified:
+        return False
+
+    approved = set(site.approved_aircraft_codes)
+    category = aircraft.aircraft_category
+
+    if category is AircraftCategory.VLAT:
+        # CA_CISRM_2026 p.91, p.107: a VLAT reloads only where VLAT is approved.
+        return ApprovedAircraftCode.V in approved
+    if category is AircraftCategory.MAFFS:
+        return ApprovedAircraftCode.M in approved
+    if category is AircraftCategory.SINGLE_ENGINE_AIRTANKER:
+        return ApprovedAircraftCode.S in approved
+    if category is AircraftCategory.MULTI_ENGINE_AIRTANKER:
+        return ApprovedAircraftCode.L in approved or ApprovedAircraftCode.S2 in approved
+    return True
+
+
+def find_refill_site(
+    aircraft: Aircraft,
+    incident: Incident,
+    sites: tuple[Site, ...],
+    params: OpsParameters,
+    at: datetime | None = None,
+) -> tuple[Site | None, float, bool, Material | None]:
+    """Nearest usable refill site, its distance, whether any candidate was unknown."""
+    material = _material_for(aircraft, incident)
+    if material is None:
+        return None, 0.0, False, None
+
+    allowed = _site_types_for(aircraft, material)
+    best_site: Site | None = None
+    best_distance = float("inf")
+    saw_unknown = False
+
+    for site in sites:
+        if site.site_type not in allowed:
+            continue
+        if site.latitude is None or site.longitude is None:
+            continue
+        if site.operational_status is SiteOperationalStatus.CLOSED:
+            continue
+        if material not in site.available_materials:
+            continue
+        if site.availability_windows and at is not None:
+            windows = [w for w in site.availability_windows if material in w.materials]
+            if windows and not any(w.start <= at <= w.end for w in windows):
+                continue
+        if site.compatibility_is_unspecified:
+            saw_unknown = True
+            continue
+        if not _codes_admit(aircraft, site):
+            continue
+
+        d = _distance(incident.latitude, incident.longitude, site.latitude, site.longitude, params)
+        if d < best_distance:
+            best_distance = d
+            best_site = site
+
+    if best_site is None:
+        return None, 0.0, saw_unknown, material
+    return best_site, best_distance, saw_unknown, material
+
+
+def recompute_capacity(
+    aircraft: Aircraft,
+    origin: tuple[float, float],
+    available_at: datetime,
+    remaining_duty_minutes: int,
+    incident: Incident,
+    sites: tuple[Site, ...],
+    light: IncidentLightWindow,
+    window_end: datetime,
+    params: OpsParameters,
+) -> RecomputedCapacity:
+    """Independently derive what this aircraft could deliver to this incident."""
+    category = aircraft.aircraft_category
+
+    distance = _distance(origin[0], origin[1], incident.latitude, incident.longitude, params)
+    radius = params.max_response_radius_nm(category)
+    if distance > radius:
+        return RecomputedCapacity(
+            reachable=False,
+            distance_nm=distance,
+            refill_site_id=None,
+            refill_compatibility_unknown=False,
+            material=None,
+            first_arrival_at=None,
+            cycle_minutes=0.0,
+            sorties=0,
+            gallons=0.0,
+            first_sortie_minutes=0.0,
+            effective_end=None,
+            problem=f"{distance:.0f} nm exceeds the {radius:.0f} nm radius for {category.value}",
+        )
+
+    site, refill_distance, unknown, material = find_refill_site(
+        aircraft, incident, sites, params, available_at
+    )
+    if site is None:
+        return RecomputedCapacity(
+            reachable=True,
+            distance_nm=distance,
+            refill_site_id=None,
+            refill_compatibility_unknown=unknown,
+            material=material,
+            first_arrival_at=None,
+            cycle_minutes=0.0,
+            sorties=0,
+            gallons=0.0,
+            first_sortie_minutes=0.0,
+            effective_end=None,
+            problem=(
+                "no compatible refill site"
+                if not unknown
+                else "the only candidate refill sites have unknown compatibility in the source"
+            ),
+        )
+
+    speed = aircraft.cruise_speed_knots or params.default_cruise_knots(category)
+    minutes_to_fire = (distance / speed) * 60.0
+    minutes_to_refill = (refill_distance / speed) * 60.0
+    mobilization = params.mobilization_minutes(category)
+
+    departure = available_at if incident.night_ops_authorized else max(available_at, light.start_up)
+    first_arrival = departure + timedelta(minutes=mobilization + minutes_to_fire)
+
+    cycle = (
+        minutes_to_refill * 2
+        + params.service_minutes(aircraft.delivery_system)
+        + params.turnaround_minutes(category)
+    )
+    if cycle <= 0:
+        cycle = params.turnaround_minutes(category) or 1.0
+
+    ends = [window_end]
+    if not incident.night_ops_authorized:
+        ends.append(light.cutoff)
+    if category is AircraftCategory.SINGLE_ENGINE_AIRTANKER:
+        ends.append(light.sunset + timedelta(minutes=params.seat_sunset_grace_minutes))
+    ends.append(departure + timedelta(minutes=remaining_duty_minutes))
+    if aircraft.endurance_minutes:
+        ends.append(departure + timedelta(minutes=aircraft.endurance_minutes))
+    effective_end = min(ends)
+
+    first_sortie = mobilization + minutes_to_fire + minutes_to_refill
+
+    if first_arrival > effective_end:
+        sorties = 0
+    else:
+        available_minutes = (effective_end - first_arrival).total_seconds() / 60.0
+        sorties = 1 + int(available_minutes // cycle)
+
+    return RecomputedCapacity(
+        reachable=True,
+        distance_nm=distance,
+        refill_site_id=site.site_id,
+        refill_compatibility_unknown=unknown,
+        material=material,
+        first_arrival_at=first_arrival,
+        cycle_minutes=cycle,
+        sorties=sorties,
+        gallons=sorties * aircraft.payload_gallons,
+        first_sortie_minutes=first_sortie,
+        effective_end=effective_end,
+    )
