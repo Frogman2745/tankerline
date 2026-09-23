@@ -45,7 +45,7 @@ just becomes harder to talk to.
 | …checked on the closest-resource baseline | 0 |
 | Solver/validator capacity agreement across 40 scenarios | exact |
 | Infeasible scenarios returning named contradicting constraints | 100% |
-| Test suite | 215 tests, 3.8 s |
+| Test suite | 241 tests, 3.9 s |
 | Operational parameters awaiting SME verification | **59 of 74** |
 
 Latency, cost and eval numbers arrive in Phase 4, when there is something to measure. They
@@ -68,7 +68,8 @@ are not reported here because there is nothing yet to report.
 6. **Deviation report** — every divergence between the two plans, with a reason.
 7. **Independent `validate_plan()`** — re-derives capacity, routing and supervision from
    scratch. Its independence is enforced by a test that walks the import graph.
-8. **Seeded synthetic generator** — reproducible, entirely fabricated, explicitly flagged.
+8. **Seeded synthetic generator** — reproducible and explicitly flagged; optionally
+   runs on the **real CISRM base network** positioned by FAA coordinates.
 
 ---
 
@@ -77,6 +78,16 @@ are not reported here because there is nothing yet to report.
 ```bash
 uv venv --python 3.12 .venv
 uv pip install -e ".[dev]"
+```
+
+`uv.toml` sets `system-certs = true`, so uv reads TLS roots from the operating system
+store. That is required behind a TLS-inspecting proxy, where uv otherwise cannot download
+the 3.12 interpreter at all, and harmless everywhere else.
+
+Base coordinates are already ingested. To refresh them from a newer NASR cycle:
+
+```bash
+python scripts/ingest_faa_apt.py path/to/APT_CSV.zip
 ```
 
 ```bash
@@ -101,6 +112,13 @@ for deviation in result.deviations:
     print(deviation.incident_id, deviation.reason.value, deviation.explanation)
 ```
 
+Run against the real California base network — incidents and aircraft stay synthetic,
+airtanker and reload bases come from CISRM p.107 with FAA coordinates:
+
+```python
+run_allocation(generate_scenario(seed=42, use_real_bases=True))
+```
+
 ---
 
 ## Data sources
@@ -121,10 +139,11 @@ author of this codebase has not personally read the CISRM or PMS 505 documents; 
 entries record who verified them so a transcription is never mistaken for an independent
 reading.
 
-Base coordinates come from the FAA NASR `APT_BASE` dataset via
-`scripts/ingest_faa_apt.py`, joined on `ARPT_ID` (never `ICAO_ID` alone — Chester/O05 has
-no ICAO identifier in that dataset). The archive is large and redistributable only from the
-FAA, so it is not committed; the script is the reproducible bridge.
+Base coordinates come from the FAA NASR `APT_BASE` dataset (effective 2026-09-03) via
+`scripts/ingest_faa_apt.py`, joined on `ARPT_ID` — never `ICAO_ID` alone, because Chester
+(O05) carries no ICAO identifier in that dataset and an ICAO join would silently drop it.
+**All 24 CISRM identifiers resolve.** The 8 MB archive is redistributable only from the
+FAA so it is not committed; the resulting `data/sites/faa_coordinates.json` (16 KB) is.
 
 ---
 
@@ -190,10 +209,16 @@ that substitutes for expert review.
 
 - Deviation reasons are inferred heuristically. `UNEXPLAINED` is a real outcome, and
   preferred to asserting a cause the evidence does not support.
-- The generator produces a narrower variety of scenarios than reality does. In particular
-  it does not yet generate MAFFS aircraft, foreign-government airtankers, night operations,
-  or pre-committed aircraft under No Divert — so those code paths are exercised by targeted
-  tests rather than by the 120-scenario sweep.
+- The generator does not yet produce MAFFS aircraft, foreign-government airtankers, night
+  operations, or pre-committed aircraft under No Divert — so those code paths are exercised
+  by targeted tests rather than by the 120-scenario sweep.
+- The 120-scenario sweep runs on synthetic bases. Real-base scenarios are covered by
+  `tests/test_sites.py` on three seeds, not across the whole sweep.
+- Base `available_materials` is inferred from site type: CISRM p.107 lists which aircraft
+  a base admits, never what it stocks. Every real site carries
+  `AVAILABLE_MATERIALS_ASSUMED_FROM_SITE_TYPE`.
+- Dip sites and helibases are always synthetic. CISRM p.107 covers airtanker and reload
+  bases only, and there is no public table to draw real ones from.
 - The astronomical light-times fallback is deliberately unimplemented: it raises with an
   explanation instead. An unflagged approximation of a policy value would be worse than a
   refusal.

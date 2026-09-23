@@ -240,3 +240,71 @@ text by the project's subject-matter expert. The author of this codebase has not
 read either document. Recording the verifier keeps a transcription from being mistaken for
 an independent reading — which matters most precisely when the citations look most
 authoritative.
+
+---
+
+## D-016 — `system-certs` is committed, not remembered
+
+**Decision.** `uv.toml` sets `system-certs = true`, and `.python-version` pins 3.12.
+
+**Why.** On a machine behind a TLS-inspecting proxy, uv fails every network operation with
+`invalid peer certificate: UnknownIssuer` — including the interpreter download, which makes
+the project's own Python 3.12 pin unsatisfiable. The fix was originally a flag to remember
+on every command, which is the kind of setup step that silently becomes tribal knowledge.
+Committing it moves the knowledge into the repository.
+
+**Why it is safe to commit.** The OS trust store is a superset of uv's bundled webpki roots
+on any ordinary machine, so the setting costs nothing where it is not needed. This is a
+change in where trust roots are read from, not a relaxation of verification — certificates
+are still validated.
+
+---
+
+## D-017 — One airport can be two sites
+
+**Decision.** Each row of the CISRM p.107 tables becomes its own `Site`, keyed
+`CISRM:ATB:<id>` or `CISRM:RLD:<id>`. Redding therefore appears twice, sharing one
+coordinate.
+
+**Alternatives.** One `Site` per airport with the two rows' approved codes unioned.
+
+**Why.** The two Redding rows disagree: as an airtanker base RDD admits SEATs (`S`), as a
+reload base it does not. Unioning the codes would silently grant SEATs a reload they are not
+listed for — inventing a permission out of a data-modelling convenience. Keeping them
+separate preserves exactly what each row states.
+
+**Cost.** Routing considers both records at such an airport. Harmless while Phase 0 does not
+model base capacity as a constraint; when it does, capacity must be attached to the airport
+rather than to each row.
+
+---
+
+## D-018 — The MAFFS table contributes remarks, not sites
+
+**Decision.** CISRM p.108 rows annotate the matching p.107 site with their remarks
+(`R`/`H`/`F`) instead of becoming sites of their own.
+
+**Why.** All ten MAFFS operating bases already appear in the p.107 tables, and p.108 prints
+no approved-aircraft codes and no FAA identifiers. Creating separate records would produce
+ten duplicates whose compatibility was `SOURCE_UNSPECIFIED` — routing would then report
+"compatibility unknown" for bases that are in fact fully specified one page earlier, which
+is worse than useless.
+
+**Guarding the assumption.** `maffs_bases_not_in_p107()` returns any MAFFS base absent from
+p.107, and a test asserts it is empty. If a future edition lists a standalone MAFFS base,
+that fails loudly rather than the base being dropped by a loader that only reads p.107.
+
+---
+
+## D-019 — Real bases, synthetic everything else
+
+**Decision.** `generate_scenario(..., use_real_bases=True)` swaps in the CISRM base network
+while incidents, aircraft and supervision stay fabricated. The scenario's
+`default_field_source` remains `SYNTHETIC_SCENARIO`; the real sites carry per-record source
+overrides naming `CA_CISRM_2026` and the FAA dataset.
+
+**Why.** A mixed scenario is the case field-level provenance exists for. Real geography
+makes the VLAT reload restriction bite the way it does operationally — a VLAT near Hemet
+must reload at San Bernardino, not at the field next door — while nothing fabricated
+inherits a real source by accident. A test asserts that separation holds in both
+directions.
