@@ -210,16 +210,23 @@ parameters:
       note: "Gallons are already integral at the resolution that matters."
 
     value_weight_scale:
-      value: 1000
+      value: 1
       source: MODEL_ASSUMPTION
       note: "Fixed-point denominator for value-at-risk weights."
 
+    # These are RELATIVE weights, and only their ratios matter. The delivered-capacity
+    # term is value_at_risk x gallons, so for a high-value incident one productive
+    # airtanker contributes on the order of 500,000. The penalties below are sized against
+    # that scale: a divert costs roughly a thousand gallons of delivery on a high-value
+    # fire. Those ratios encode policy judgement and are exactly what the SME should set.
     weights:
-      delivered_capacity:          {value: 1000, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
-      requested_type_match:        {value: 5000, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
-      divert_penalty:              {value: 8000, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+      delivered_capacity:          {value: 1, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+      requested_type_match:        {value: 25000, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+      divert_penalty:              {value: 100000, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
       unmet_recommended_supervision_penalty:
-                                   {value: 20000, source: MODEL_ASSUMPTION, todo_sme: true} # TODO(SME): verify
+                                   {value: 250000, source: MODEL_ASSUMPTION, todo_sme: true} # TODO(SME): verify
+      relaxed_overhead_supervision_penalty:
+                                   {value: 5000000, source: MODEL_ASSUMPTION, todo_sme: true} # TODO(SME): verify
 
     # Deliberately absent: any penalty on deviating from the closest-resource baseline.
     # Surfacing deviations is the tool's purpose; penalising them would suppress the

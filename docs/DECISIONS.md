@@ -1,0 +1,242 @@
+# Design decisions
+
+One entry per decision that could reasonably have gone the other way, with the reasoning
+that settled it. Entries are not revised when a decision is superseded; a later entry
+supersedes an earlier one, and both stay.
+
+---
+
+## D-001 — The solver allocates; it does not schedule
+
+**Decision.** Phase 0 produces an allocation snapshot at a single decision time. Sortie
+counts are *derived constants* computed before the model is built, not decision variables.
+
+**Alternatives.** A pure assignment model that ignores time entirely; a full multi-period
+model scheduling each sortie as an interval with NoOverlap and cumulative base capacity.
+
+**Why.** Pure assignment would leave most of `ops_parameters.yaml` inert — turnaround,
+reload and duty limits would be declared and unused, and the plan would say nothing about
+how much retardant actually lands. Full sortie scheduling is the honest long-term model but
+an order of magnitude larger, much harder to verify independently, and a near-certain route
+to Phase 0 never finishing. Deriving sortie capacity from distance, duty, light and
+turnaround makes those parameters load-bearing while keeping the model boolean. The 120-
+scenario suite runs in under four seconds as a direct result.
+
+**Cost.** The plan cannot express "this tanker works fire A then fire B". Deferred to
+Phase 5.
+
+---
+
+## D-002 — Legality is hard; coverage is soft
+
+**Decision.** Hard constraints govern the legality of assignments the plan makes. Leaving
+an incident short is reported as unmet demand, never as a violation.
+
+**Why.** In initial attack there is routinely not enough to go round. Had "every incident
+is covered" been a hard constraint, nearly every realistic scenario would return INFEASIBLE
+and the headline test — zero violations across 120 scenarios — would be satisfied by a
+solver that never produced a plan at all. Making legality the hard part gives the test
+content: it asserts that every assignment made is one that could actually be flown.
+
+**Consequence.** INFEASIBLE is reserved for genuinely contradictory inputs, which is
+exactly the case the infeasibility tests target.
+
+---
+
+## D-003 — The validator re-implements what it checks
+
+**Decision.** `tankerline.validation` shares no code with the solver, the capacity
+derivation, the routing rules or the baseline planner. It re-derives all of them. The
+boundary is enforced by `test_independence`, which walks the import graph.
+
+**Alternatives.** Import the reference implementations and check consistency; or assert the
+boundary in a comment.
+
+**Why.** A validator that imported `tankerline.capacity` could only ever confirm that the
+solver had applied its own arithmetic consistently. It could never catch the arithmetic
+being *wrong*, which is the failure that matters. Two implementations that agree are
+evidence; one implementation checked against itself is not.
+
+The duplication is roughly 150 lines. It paid for itself on the first run: the reference
+routing fell back to "whatever the aircraft can carry" when an incident requested a drop
+the aircraft could not make, so the baseline sent water-only helicopters to retardant-only
+incidents. The validator disagreed. The validator was right.
+
+`test_capacity_agreement` cross-checks the two implementations across 40 scenarios, so
+drift surfaces as a test failure rather than as a plan claiming capacity it does not have.
+
+---
+
+## D-004 — Severity selects the enforcement mechanism
+
+**Decision.** A supervision rule's severity determines which of three mechanisms enforces
+it, and the three are genuinely different:
+
+| Severity | Mechanism | Can cause INFEASIBLE? |
+|---|---|---|
+| `RECOMMENDED` | objective penalty | no |
+| `ORDER_REQUIRED` | post-solve action item | **no** |
+| `OVERHEAD_REQUIRED` | hard reified CP-SAT constraint | yes |
+
+**Why.** CISRM p.88 distinguishes *Required* (shall be over the incident) from *Ordered*
+(shall be ordered; operations may continue while it is en route, on order, or unavailable).
+Modelling an ordered resource as a constraint would refuse plans that policy explicitly
+permits. Of eleven chart rows, seven reach the solver, one becomes a penalty and two become
+action items — so the model stays small and the rules stay editable in YAML.
+
+---
+
+## D-005 — Requirements nest; they do not flatten
+
+**Decision.** A requirement is `all_of` a list of `any_of` groups, with an optional
+`fallback`.
+
+**Why.** Two chart rows cannot be expressed otherwise. *Requested* and *Weather* both
+demand "Lead/ATCO/ASM **and** ATGS" — a conjunction of disjunctions. And the congested-area
+row's "ATGS may be used if no Lead" is a preference with a permitted substitute, not a
+four-way disjunction; flattening it would lose the ordering the action item has to
+communicate, so "order a Lead; an ATGS may be used if none is available" would collapse
+into "order a Lead or an ATGS".
+
+---
+
+## D-006 — The two counting rules count different things
+
+**Decision.** The general three-or-more rule counts *aircraft*, supervision included. The
+Level 2 SEAT rule counts *other tactical aircraft*, supervision excluded. Both are `Trigger`
+fields, not branching logic.
+
+**Why.** PMS 505 separates aerial supervision resources from tactical resources, naming
+helicopters, airtankers and water scoopers as examples of the latter. If supervision
+counted as tactical, assigning a supervisor to satisfy one rule could trip another — a
+requirement generating a further requirement. Rules are evaluated against the completed
+assignment set, so a supervisor may contribute to the general count *and* satisfy it
+without recursion.
+
+---
+
+## D-007 — Supervision binds only when operations are conducted
+
+**Decision.** The two constant triggers (supervision requested, marginal weather) are gated
+on at least one aircraft being assigned to the incident.
+
+**Why.** CISRM p.88 defines *Required* as "shall be over the incident **when air tactical
+operations are conducted**". Ungated, those rules demanded a supervisor over incidents no
+aircraft were working, which made otherwise ordinary scenarios infeasible for no
+operational reason. Found while building the generator; the gate applies in all three
+implementations (CP-SAT, solver reporting, validator).
+
+---
+
+## D-008 — Missing demand is an error, not a default
+
+**Decision.** An incident with no demand cap raises `DEMAND_CAP_REQUIRED`. A cap is resolved
+by priority: requested gallons, requested aircraft by category, maximum delivery aircraft,
+explicit scenario cap. A cap is never derived from acreage or incident level.
+
+**Why.** A value-weighted objective is unbounded per incident: the forty-thousandth gallon
+on the highest-value fire scores exactly as much as the first, so an uncapped optimizer
+concentrates every resource there. The two tempting escapes are both wrong. Leaving it
+uncapped produces artificial concentration; inferring gallons from fire size invents a
+delivery standard no source states. Refusing is the only option that neither fabricates nor
+misbehaves. The synthetic generator therefore supplies its own explicit, flagged cap.
+
+**Implementation note.** A cap in gallons saturates the objective via `AddMinEquality`. A
+cap in aircraft or sorties becomes a hard count constraint instead — converting those into
+gallons would require a payload assumption the cap's source never made.
+
+---
+
+## D-009 — Closest resource means earliest feasible arrival, and distance is kept anyway
+
+**Decision.** The baseline selects by earliest feasible arrival
+(`max(decision_time, available_at) + mobilization + travel`) and retains `distance_nm`,
+recording whether the selected resource was also the closest by distance and, when not, why.
+
+**Why.** CISRM p.77 speaks of the resource with the shortest distance reaching the incident
+first, and the same section requires availability and delivery time to be weighed. Those
+readings can disagree: a nearer aircraft that is not yet available arrives later. Choosing
+one and discarding the other would silently redefine a policy term, so both survive in the
+audit and the divergence is reported.
+
+---
+
+## D-010 — Deviation from the baseline carries no penalty
+
+**Decision.** Nothing in the objective penalises differing from the closest-resource
+baseline. A test asserts no such weight exists.
+
+**Why.** The deviation report is the product. A tool that only emitted its own answer would
+be unfalsifiable; one that emits the standard-practice answer beside it, with every
+divergence named, is a training and after-action instrument. Penalising deviations would
+suppress exactly the output the system exists to produce.
+
+---
+
+## D-011 — A blank source cell is its own value
+
+**Decision.** Bishop's blank approved-aircraft cell is recorded as `SOURCE_UNSPECIFIED`,
+distinct from an empty approved set. Routing refuses to use the site and reports the reason.
+
+**Why.** Reading a blank cell as "nothing approved" invents a restriction the source does
+not state. Reading it as "everything approved" invents a permission. Both fabricate an
+operational fact. Admitting the gap is the only reading that adds nothing.
+
+---
+
+## D-012 — Requirement state and resource movement are separate enums
+
+**Decision.** `RequirementStatus` (NOT_TRIGGERED, ORDER_REQUIRED, REQUIRED_ON_SCENE,
+SATISFIED, WAIVED_WITH_MITIGATION) is distinct from `ResourceStatus` (AVAILABLE_AT_BASE,
+COMMITTED, ORDERED, EN_ROUTE, ON_SCENE, UNAVAILABLE). `ordered_en_route` is derived from the
+pair and never stored.
+
+**Why.** The original single enum folded a requirement's state together with a resource's
+movement, which is what made `ORDERED_EN_ROUTE` ambiguous — it asserted two independent
+facts in one value. Splitting them keeps both halves meaningful and lets a Phase 0 snapshot
+represent an already-ordered resource without the optimizer generating time-based
+transitions.
+
+The detailed 13-value `AircraftStatus` is kept for display and audit, with a documented
+rollup to the coarse `ResourceStatus`. The solver reads neither: `resolve.py` is the only
+module that touches `AircraftStatus`, and everything downstream sees
+`ResolvedAircraftState`, which carries no status field at all.
+
+---
+
+## D-013 — Placeholders are a field, not a comment
+
+**Decision.** Every placeholder parameter carries `todo_sme: true`. Values transcribed from
+a verified source carry a citation instead and are deliberately *not* marked TODO.
+
+**Why.** Placeholders were originally marked with YAML comments, which the parser discards —
+so `scripts/todo_sme.py` found 4 of 58. An inventory that exists to surface unverified
+figures is worse than useless when it silently misses most of them. Marking sourced figures
+as TODO would be the opposite failure: it would bury the values that genuinely need
+attention under ones that do not.
+
+---
+
+## D-014 — Policy profiles refuse to approximate each other
+
+**Decision.** `PolicyProfile.FEDERAL_PMS_505_2025` is declared but not implemented. A
+scenario requesting it is rejected, and `RuleSet.load` refuses a rule file whose profile
+does not match.
+
+**Why.** The federal congested-area handling differs materially from California's — PMS 505
+lists ASM/LPIL as ordered and ATGS/ASM as required, where CISRM orders Lead/ATCO/ASM with
+ATGS as a permitted fallback. Running federal scenarios through California's rules would
+produce plausible, wrong, confidently-labelled output. Refusing is the smaller failure.
+
+---
+
+## D-015 — Verified means someone is named
+
+**Decision.** A `SourceRecord` with `verification_status: VERIFIED` must carry `verified_by`
+and `verified_on`, enforced by a model validator.
+
+**Why.** The CISRM and PMS 505 content in this repository was verified against document
+text by the project's subject-matter expert. The author of this codebase has not personally
+read either document. Recording the verifier keeps a transcription from being mistaken for
+an independent reading — which matters most precisely when the citations look most
+authoritative.

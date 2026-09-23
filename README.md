@@ -1,0 +1,232 @@
+# Tankerline
+
+**An initial-attack aerial resource allocation copilot.**
+
+Given concurrent wildfire incidents and available aircraft at a single decision time,
+Tankerline produces a constraint-satisfying allocation plan for a human dispatcher to
+approve — alongside the plan standard practice would have produced, and a report of every
+place the two differ and why.
+
+> ### Not for operational use
+>
+> Tankerline is a portfolio, training, pre-season planning and after-action analysis tool.
+> It does not dispatch aircraft. It is not certified, not validated against operations, and
+> not connected to any live dispatch, resource-status or ordering system. Every operational
+> figure in it is a placeholder awaiting expert verification — see
+> [Limitations](#limitations).
+
+---
+
+## The architecture principle
+
+**The LLM never makes assignments.**
+
+| Component | Responsibility |
+|---|---|
+| Deterministic CP-SAT solver | Produces **all** assignments |
+| Independent validator | Machine-checks every hard constraint, sharing no code with the solver |
+| Human dispatcher | Approves every plan |
+| LLM *(Phase 1+)* | Parses dispatcher prose into **validated structured constraints** |
+| LLM *(Phase 2+)* | Answers SOP questions via **retrieval with citations** |
+| LLM *(Phase 3+)* | **Explains** solver output |
+
+The LLM is a translator and a narrator, never an allocator. Phase 0 contains no LLM code at
+all: remove the language model entirely and Tankerline still produces correct plans; it
+just becomes harder to talk to.
+
+---
+
+## Status: Phase 0 complete
+
+| Measure | Result |
+|---|---|
+| Hard-constraint violations across 120 seeded scenarios, **independently checked** | **0** |
+| …checked on the optimized plan | 0 |
+| …checked on the closest-resource baseline | 0 |
+| Solver/validator capacity agreement across 40 scenarios | exact |
+| Infeasible scenarios returning named contradicting constraints | 100% |
+| Test suite | 215 tests, 3.8 s |
+| Operational parameters awaiting SME verification | **59 of 74** |
+
+Latency, cost and eval numbers arrive in Phase 4, when there is something to measure. They
+are not reported here because there is nothing yet to report.
+
+---
+
+## What Phase 0 does
+
+1. **Domain model** — incidents, aircraft, sites, supervision resources, dispatcher
+   constraints, plans and audit records, in Pydantic v2 with field-level provenance.
+2. **Every operational limit externalised** to `config/ops_parameters.yaml`, each marked
+   either `todo_sme: true` or carrying a source citation.
+3. **Aerial supervision as editable data** — all eleven rows of the CISRM supervision chart
+   in `config/supervision_rules.yaml`, each citing its own page.
+4. **CP-SAT allocation model** — boolean assignment over (aircraft, incident) and
+   (supervisor, incident) pairs, with capacity derived beforehand.
+5. **Closest-resource baseline** — a separate greedy implementation, so validating it is a
+   second genuine exercise of the checker.
+6. **Deviation report** — every divergence between the two plans, with a reason.
+7. **Independent `validate_plan()`** — re-derives capacity, routing and supervision from
+   scratch. Its independence is enforced by a test that walks the import graph.
+8. **Seeded synthetic generator** — reproducible, entirely fabricated, explicitly flagged.
+
+---
+
+## Quick start
+
+```bash
+uv venv --python 3.12 .venv
+uv pip install -e ".[dev]"
+```
+
+```bash
+python -m pytest
+```
+
+```bash
+python scripts/todo_sme.py
+```
+
+```python
+from tankerline.generator.synthetic import generate_scenario
+from tankerline.run import run_allocation
+
+result = run_allocation(generate_scenario(seed=42))
+
+print(result.optimized_plan.solver_status)
+print(len(result.optimized_plan.assignments), "assignments")
+print(result.optimized_validation.is_clean, "— zero hard-constraint violations")
+
+for deviation in result.deviations:
+    print(deviation.incident_id, deviation.reason.value, deviation.explanation)
+```
+
+---
+
+## Data sources
+
+Public sources and synthetic data only. No internal agency material of any kind.
+
+| Source | Status |
+|---|---|
+| `CA_CISRM_2026` — 2026 California Interagency Standards for Resource Mobilization | **Verified** by project SME, 2026-09-23 |
+| `NWCG_PMS_505_2025` — NWCG Standards for Aerial Supervision | **Verified** by project SME, 2026-09-23 |
+| `FAA_NASR_APT_BASE_2026_09_03` — FAA 28-Day NASR airport data | **Verified** by project SME, 2026-09-23 |
+| `NIFC_RED_BOOK_2026` | **UNVERIFIED** — confirm page |
+| `NWCG_S270_HELICOPTER_OPERATIONS` | **UNVERIFIED** — confirm page |
+| `CALFIRE_S70_SPEC`, `CALFIRE_UH1H_SPEC` | **UNVERIFIED** — confirm page |
+
+An `UNVERIFIED` source may be *used*, but anything that renders its values flags them. The
+author of this codebase has not personally read the CISRM or PMS 505 documents; those
+entries record who verified them so a transcription is never mistaken for an independent
+reading.
+
+Base coordinates come from the FAA NASR `APT_BASE` dataset via
+`scripts/ingest_faa_apt.py`, joined on `ARPT_ID` (never `ICAO_ID` alone — Chester/O05 has
+no ICAO identifier in that dataset). The archive is large and redistributable only from the
+FAA, so it is not committed; the script is the reproducible bridge.
+
+---
+
+## Limitations
+
+Stated at Phase 0 rather than deferred to a release that might never arrive.
+
+### The numbers are not real yet
+
+**59 of 74 operational parameters are placeholders.** Speeds, turnaround times, mobilization
+times, response radii, wind limits and every value-at-risk weight are invented figures that
+exist so the model runs. They are wrong until the subject-matter expert replaces them. Run
+`python scripts/todo_sme.py` for the current inventory.
+
+The value-at-risk weights matter most: they encode what the tool considers worth
+protecting, and nothing in this repository qualifies its author to set them.
+
+### What the model does not represent
+
+- **No terrain, airspace, TFRs or routing.** Distance is great-circle, optionally scaled by
+  a configured route factor that currently defaults to 1.0.
+- **No sortie sequencing.** The plan says an aircraft works an incident; it cannot say
+  "this tanker works fire A then fire B". *(Phase 5)*
+- **No full duty accounting.** One check is enforced: the first sortie must fit inside
+  remaining duty. *(Phase 5)*
+- **No weather evolution.** Conditions are static across the evaluation window.
+- **No density-altitude or load-calculation payload derivation.**
+- **No scoopers, foam or gel.** Present as enum values only, deliberately unmodelled.
+- **No fuel or maintenance siting.** Site types exist; no constraints use them.
+- **Only the California profile.** `FEDERAL_PMS_505_2025` is declared and deliberately
+  refuses to load — its congested-area handling differs materially, and approximating one
+  jurisdiction with another would produce plausible, wrong, confident output.
+
+### Where judgement was exercised rather than sourced
+
+Each of these is a reading that could reasonably have gone the other way. They are recorded
+here and in `docs/DECISIONS.md` rather than buried:
+
+- **Unknown IA rating does not trigger the not-IA-rated rule.** Treating unknown as unrated
+  would demand supervision on the basis of missing data rather than of a stated fact.
+  Neither reading is free. `TODO(SME)`.
+- **ASM satisfies Lead and ATGS requirements.** From CISRM p.90's statement that an ASM
+  performs both duties simultaneously. Expressed as a configurable table. `TODO(SME)`.
+- **RELOADING, REFUELING and CREW_CHANGE roll up to COMMITTED** rather than UNAVAILABLE.
+  `TODO(SME)`.
+- **Supervision resource speeds** are mapped from role to an aircraft category's cruise
+  profile. `TODO(SME)`.
+- **"Closest resource" is implemented as earliest feasible arrival**, with distance retained
+  and divergences reported. See D-009.
+
+### What the zero-violations result does and does not mean
+
+It means: across 120 seeded synthetic scenarios, an independently-written checker found no
+assignment that broke a hard constraint *as this repository models those constraints*.
+
+It does not mean the plans are operationally sound. The constraints are modelled from a
+spec, with placeholder limits, against fabricated scenarios. `test_validator_catches_violations`
+exists so the result is not a claim about a blind checker — it hands the validator
+deliberately illegal plans and asserts the specific violation comes back — but no amount of
+that substitutes for expert review.
+
+### Known rough edges
+
+- Deviation reasons are inferred heuristically. `UNEXPLAINED` is a real outcome, and
+  preferred to asserting a cause the evidence does not support.
+- The generator produces a narrower variety of scenarios than reality does. In particular
+  it does not yet generate MAFFS aircraft, foreign-government airtankers, night operations,
+  or pre-committed aircraft under No Divert — so those code paths are exercised by targeted
+  tests rather than by the 120-scenario sweep.
+- The astronomical light-times fallback is deliberately unimplemented: it raises with an
+  explanation instead. An unflagged approximation of a policy value would be worse than a
+  refusal.
+
+---
+
+## Layout
+
+```
+config/ops_parameters.yaml      every operational limit, each sourced or flagged TODO(SME)
+config/supervision_rules.yaml   the CISRM supervision chart, as data
+data/sources/catalog.yaml       source records with verification status
+data/sites/cisrm_bases.yaml     CISRM p.107/p.108 base tables, transcribed verbatim
+docs/SPEC.md                    objective, architecture principle, scope, roadmap
+docs/DECISIONS.md               design decisions and their rationale
+src/tankerline/domain/          Pydantic domain model
+src/tankerline/solver/          CP-SAT model, infeasibility explanation
+src/tankerline/baseline/        closest-resource greedy planner
+src/tankerline/validation/      the independent checker (imports none of the above)
+src/tankerline/generator/       seeded synthetic scenarios
+scripts/ingest_faa_apt.py       FAA NASR coordinate ingest
+scripts/todo_sme.py             generated TODO(SME) inventory
+```
+
+---
+
+## Roadmap
+
+| Phase | Scope |
+|---|---|
+| **0** ✅ | Domain model, CP-SAT solver, baseline, deviation report, independent validator |
+| 1 | NL → constraint parser behind a provider interface, with parsing accuracy measured |
+| 2 | SOP hybrid retrieval (BM25 + dense + RRF + rerank), with citation accuracy measured |
+| 3 | FastAPI service, map UI, Docker, deploy |
+| 4 | Expert replay evals; README reporting cost, p50/p95 latency and failure modes |
+| 5 | Rolling-horizon event-driven re-planning, sortie sequencing, full duty accounting |
