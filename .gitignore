@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+.coverage
+htmlcov/
+
+# FAA NASR subscription archives are large and redistributable only from the FAA.
+data/faa/*.zip
+data/faa/*.csv
