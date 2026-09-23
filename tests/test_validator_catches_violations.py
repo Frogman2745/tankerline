@@ -17,7 +17,7 @@ import pytest
 
 from tankerline.domain.constraint import ConstraintKind, ConstraintStrength, DispatcherConstraint
 from tankerline.domain.enums import SolverStatus, ViolationCode
-from tankerline.domain.plan import Assignment, AssignmentPlan
+from tankerline.domain.plan import AssignmentPlan
 from tankerline.generator.synthetic import generate_scenario
 from tankerline.run import run_allocation
 from tankerline.validation.validate import validate_plan
@@ -58,9 +58,7 @@ def test_double_assignment_is_caught(scenario, good_result, params, ruleset) -> 
     )
     duplicate = original.model_copy(update={"incident_id": other_incident})
 
-    report = validate_plan(
-        _plan_with(scenario, [original, duplicate]), scenario, params, ruleset
-    )
+    report = validate_plan(_plan_with(scenario, [original, duplicate]), scenario, params, ruleset)
     assert report.by_code(ViolationCode.AIRCRAFT_DOUBLE_ASSIGNED)
 
 
@@ -92,8 +90,8 @@ def test_a_supervision_resource_flown_as_a_delivery_aircraft_is_caught(
     scenario, good_result, params, ruleset
 ) -> None:
     """A Lead or ATGS is not a tanker."""
-    from tankerline.domain.enums import AircraftCategory, AircraftStatus
     from tankerline.domain.aircraft import Aircraft
+    from tankerline.domain.enums import AircraftCategory, AircraftStatus
 
     lead = Aircraft(
         aircraft_id="LEAD-1",
@@ -201,9 +199,7 @@ def test_an_assignment_past_the_daylight_cutoff_is_caught(
     ), f"expected a daylight or capacity violation, got {codes}"
 
 
-def test_an_insufficient_duty_assignment_is_caught(
-    scenario, good_result, params, ruleset
-) -> None:
+def test_an_insufficient_duty_assignment_is_caught(scenario, good_result, params, ruleset) -> None:
     original = good_result.optimized_plan.assignments[0]
     exhausted = tuple(
         a.model_copy(update={"remaining_duty_minutes": 5})
@@ -217,9 +213,7 @@ def test_an_insufficient_duty_assignment_is_caught(
     assert report.by_code(ViolationCode.INSUFFICIENT_DUTY_FOR_FIRST_SORTIE)
 
 
-def test_unmet_demand_is_never_reported_as_a_violation(
-    scenario, params, ruleset, catalog
-) -> None:
+def test_unmet_demand_is_never_reported_as_a_violation(scenario, params, ruleset, catalog) -> None:
     """Triage is not a violation.
 
     An empty plan leaves every incident completely unfilled. That is a terrible plan and a

@@ -78,9 +78,7 @@ def test_vlat_skips_a_nearer_base_that_is_not_approved(incident, params) -> None
     The nearer base is deliberately the unapproved one, so a routing that ignored the
     codes would pick it.
     """
-    near_unapproved = _base(
-        "NEAR-NO-V", 37.1, (ApprovedAircraftCode.S2, ApprovedAircraftCode.L)
-    )
+    near_unapproved = _base("NEAR-NO-V", 37.1, (ApprovedAircraftCode.S2, ApprovedAircraftCode.L))
     far_approved = _base(
         "FAR-V", 38.5, (ApprovedAircraftCode.S2, ApprovedAircraftCode.L, ApprovedAircraftCode.V)
     )
@@ -126,9 +124,7 @@ def test_vlat_with_no_approved_base_is_refused_not_approximated(incident, params
     assert option.outcome is RoutingOutcome.NO_COMPATIBLE_SITE
 
 
-def test_blank_source_cell_reports_unknown_rather_than_refusing_silently(
-    incident, params
-) -> None:
+def test_blank_source_cell_reports_unknown_rather_than_refusing_silently(incident, params) -> None:
     """Bishop's case. The site is not used, but the reason travels with the result."""
     blank = _base("BIH-LIKE", 37.05, SOURCE_UNSPECIFIED)
 

@@ -115,9 +115,7 @@ def _diagnose_without_assumptions(ctx: SolveContext) -> str:
                 available = [
                     resource.supervision_resource_id
                     for resource in ctx.supervision_resources
-                    if ctx.supervision_reach.get(
-                        (resource.supervision_resource_id, incident_id)
-                    )
+                    if ctx.supervision_reach.get((resource.supervision_resource_id, incident_id))
                     and ctx.supervision_reach[
                         (resource.supervision_resource_id, incident_id)
                     ].reachable
@@ -146,9 +144,7 @@ def _diagnose_without_assumptions(ctx: SolveContext) -> str:
         )
 
     lines.append("")
-    lines.append(
-        "Tankerline returns no plan rather than a plan that quietly breaks one of these."
-    )
+    lines.append("Tankerline returns no plan rather than a plan that quietly breaks one of these.")
     return "\n".join(lines)
 
 

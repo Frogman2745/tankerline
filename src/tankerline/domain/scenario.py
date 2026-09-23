@@ -47,12 +47,17 @@ class LightTimes(Provenanced):
                 "sunrise <= start_up and cutoff <= sunset"
             )
         if self.sunrise >= self.sunset:
-            raise ValueError(f"light times for {self.base_site_id!r} have sunrise at or after sunset")
+            raise ValueError(
+                f"light times for {self.base_site_id!r} have sunrise at or after sunset"
+            )
         return self
 
     @model_validator(mode="after")
     def _computed_times_flag_themselves(self) -> Self:
-        if self.is_computed_fallback and "LIGHT_TIMES_COMPUTED_NOT_OFFICIAL" not in self.assumption_flags:
+        if (
+            self.is_computed_fallback
+            and "LIGHT_TIMES_COMPUTED_NOT_OFFICIAL" not in self.assumption_flags
+        ):
             raise ValueError(
                 f"light times for {self.base_site_id!r} are a computed fallback but carry no "
                 "LIGHT_TIMES_COMPUTED_NOT_OFFICIAL assumption flag"
@@ -169,7 +174,10 @@ class Scenario(Provenanced):
                     f"aircraft {craft.aircraft_id!r} names home_base_id "
                     f"{craft.home_base_id!r}, which is not a site in this scenario"
                 )
-            if craft.current_location_id and craft.current_location_id not in site_ids | incident_ids:
+            if (
+                craft.current_location_id
+                and craft.current_location_id not in site_ids | incident_ids
+            ):
                 raise ValueError(
                     f"aircraft {craft.aircraft_id!r} names current_location_id "
                     f"{craft.current_location_id!r}, which is neither a site nor an incident"

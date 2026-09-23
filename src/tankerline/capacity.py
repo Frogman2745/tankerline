@@ -133,7 +133,11 @@ def compute_capacity(
         )
 
     # --- night gate -------------------------------------------------------------------
-    departure_at = max(state.available_at, light.start_up) if not incident.night_ops_authorized else state.available_at
+    departure_at = (
+        max(state.available_at, light.start_up)
+        if not incident.night_ops_authorized
+        else state.available_at
+    )
     if incident.night_ops_authorized:
         if not aircraft.night_capable:
             return reject(
@@ -171,13 +175,14 @@ def compute_capacity(
     if leg_nm > max_radius:
         return reject(
             Ineligibility.OUT_OF_RANGE,
-            f"{leg_nm:.0f} nm exceeds the {max_radius:.0f} nm response radius for "
-            f"{category.value}",
+            f"{leg_nm:.0f} nm exceeds the {max_radius:.0f} nm response radius for {category.value}",
             distance_nm=leg_nm,
         )
 
     # --- refill routing ---------------------------------------------------------------
-    refill: RefillOption = nearest_refill_site(aircraft, incident, sites, params, at=state.available_at)
+    refill: RefillOption = nearest_refill_site(
+        aircraft, incident, sites, params, at=state.available_at
+    )
     if not refill.is_usable:
         reason = (
             Ineligibility.REFILL_COMPATIBILITY_UNKNOWN
@@ -251,9 +256,7 @@ def compute_capacity(
         usable_minutes = (effective_end - first_arrival).total_seconds() / 60.0
         sorties = 1 + int(floor(usable_minutes / cycle))
 
-    drop_times = tuple(
-        first_arrival + timedelta(minutes=cycle * k) for k in range(sorties)
-    )
+    drop_times = tuple(first_arrival + timedelta(minutes=cycle * k) for k in range(sorties))
 
     return Capacity(
         aircraft_id=state.aircraft_id,

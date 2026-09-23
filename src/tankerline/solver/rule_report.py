@@ -71,9 +71,7 @@ def evaluate_rules_against_plan(
 
     for incident in ctx.scenario.incidents:
         incident_id = incident.incident_id
-        applicable = ctx.ruleset.applicable_to(
-            night_ops_authorized=incident.night_ops_authorized
-        )
+        applicable = ctx.ruleset.applicable_to(night_ops_authorized=incident.night_ops_authorized)
 
         for rule in applicable:
             fires = rule_fires_for(ctx, rule, incident_id, assignments, supervision_assignments)
@@ -103,9 +101,7 @@ def evaluate_rules_against_plan(
 
             fallback_used = ()
             if unmet_groups and rule.requirement.fallback is not None:
-                fallback_used = _fallback_satisfied(
-                    ctx, rule, incident_id, supervision_assignments
-                )
+                fallback_used = _fallback_satisfied(ctx, rule, incident_id, supervision_assignments)
 
             if not unmet_groups:
                 status = RequirementStatus.SATISFIED

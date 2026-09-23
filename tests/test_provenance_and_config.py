@@ -13,7 +13,6 @@ from tankerline.config.parameters import OpsParameters
 from tankerline.domain.enums import VerificationStatus
 from tankerline.domain.provenance import SourceCatalog, SourceRecord
 
-
 # ------------------------------------------------------------------ source catalog
 
 

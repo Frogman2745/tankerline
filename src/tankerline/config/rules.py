@@ -55,8 +55,7 @@ class RuleSet:
         mismatched = [r.rule_id for r in rules if r.policy_profile is not policy_profile]
         if mismatched:
             raise ValueError(
-                f"rules {mismatched} declare a policy profile other than "
-                f"{policy_profile.value}"
+                f"rules {mismatched} declare a policy profile other than {policy_profile.value}"
             )
 
         satisfaction = {
@@ -81,7 +80,9 @@ class RuleSet:
 
     def hard_rules(self, *, night_ops_authorized: bool = False) -> tuple[SupervisionRule, ...]:
         """Rules that become hard constraints in the CP-SAT model."""
-        return tuple(r for r in self.applicable_to(night_ops_authorized=night_ops_authorized) if r.is_hard)
+        return tuple(
+            r for r in self.applicable_to(night_ops_authorized=night_ops_authorized) if r.is_hard
+        )
 
     def penalty_rules(self, *, night_ops_authorized: bool = False) -> tuple[SupervisionRule, ...]:
         """Rules that become objective penalties."""

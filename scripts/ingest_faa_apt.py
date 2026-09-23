@@ -22,10 +22,10 @@ import csv
 import json
 import sys
 import zipfile
+from collections.abc import Iterator
 from datetime import date
 from io import TextIOWrapper
 from pathlib import Path
-from typing import Iterator
 
 import yaml
 

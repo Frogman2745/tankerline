@@ -16,7 +16,7 @@ scenario must state its own cap and flag it as an assumption.
 from __future__ import annotations
 
 import random
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from tankerline.domain.aircraft import Aircraft
 from tankerline.domain.enums import (
@@ -183,9 +183,7 @@ def _make_aircraft(rng: random.Random, sites: list[Site], count: int) -> list[Ai
             payload = float(rng.choice([300, 360, 700, 1000]))
             ics = None
             home = rng.choice(helibases)
-            delivery = rng.choice(
-                [DeliverySystem.BUCKET, DeliverySystem.FIXED_TANK_SNORKEL]
-            )
+            delivery = rng.choice([DeliverySystem.BUCKET, DeliverySystem.FIXED_TANK_SNORKEL])
             materials = (Material.WATER,)
             capabilities = (MissionCapability.WATER_DROP, MissionCapability.CREW_TRANSPORT)
             seat_level = None
@@ -224,7 +222,9 @@ def _make_aircraft(rng: random.Random, sites: list[Site], count: int) -> list[Ai
     return aircraft
 
 
-def _make_supervision(rng: random.Random, sites: list[Site], count: int) -> list[SupervisionResource]:
+def _make_supervision(
+    rng: random.Random, sites: list[Site], count: int
+) -> list[SupervisionResource]:
     bases = [s for s in sites if s.site_type is SiteType.AIRTANKER_BASE]
     resources: list[SupervisionResource] = []
 
@@ -282,13 +282,13 @@ def _make_incidents(rng: random.Random, count: int) -> list[Incident]:
                 explicit_scenario_cap=cap,
                 congested_or_wui=rng.random() > 0.7,
                 visibility_condition=(
-                    VisibilityCondition.MARGINAL if rng.random() > 0.85 else VisibilityCondition.GOOD
+                    VisibilityCondition.MARGINAL
+                    if rng.random() > 0.85
+                    else VisibilityCondition.GOOD
                 ),
                 turbulence_or_weather_complexity=rng.random() > 0.9,
                 night_ops_authorized=False,
-                supervision_requested_by=(
-                    (SupervisionRole.ATGS,) if rng.random() > 0.85 else ()
-                ),
+                supervision_requested_by=((SupervisionRole.ATGS,) if rng.random() > 0.85 else ()),
                 status_as_of=BASE_DATE.replace(hour=12, minute=45),
                 source_ids=(SYNTHETIC,),
             )
@@ -323,9 +323,7 @@ def generate_scenario(
     incidents = _make_incidents(rng, incident_count)
 
     light_times = tuple(
-        _light_times(site.site_id)
-        for site in sites
-        if site.site_type is SiteType.AIRTANKER_BASE
+        _light_times(site.site_id) for site in sites if site.site_type is SiteType.AIRTANKER_BASE
     )
 
     return Scenario(

@@ -69,9 +69,7 @@ def nearest_light_time_base(
     would be worse than admitting the gap.
     """
     candidates = [
-        site
-        for site in sites
-        if site.site_type in LIGHT_TIME_SITE_TYPES and site.has_coordinates
+        site for site in sites if site.site_type in LIGHT_TIME_SITE_TYPES and site.has_coordinates
     ]
     if not candidates:
         return None

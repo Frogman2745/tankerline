@@ -19,8 +19,6 @@ from tankerline.domain.constraint import ConstraintKind, ConstraintStrength, Dis
 from tankerline.domain.enums import (
     DemandCapUnit,
     PlanCompliance,
-    RequirementStatus,
-    Severity,
     SolverStatus,
 )
 from tankerline.domain.plan import (
@@ -79,9 +77,11 @@ def build_model(ctx: SolveContext) -> BuiltModel:
         covers = [v for (r, _), v in built.sup.items() if r == resource.supervision_resource_id]
         if not covers:
             continue
-        limit = min(resource.max_simultaneous_incidents, params.default_max_incidents_per_supervisor) \
-            if resource.coverage_mode.value == "SINGLE_INCIDENT" \
+        limit = (
+            min(resource.max_simultaneous_incidents, params.default_max_incidents_per_supervisor)
+            if resource.coverage_mode.value == "SINGLE_INCIDENT"
             else resource.max_simultaneous_incidents
+        )
         model.Add(sum(covers) <= limit)
 
     # --- No Divert ---------------------------------------------------------------------
@@ -223,11 +223,18 @@ def _add_objective(model: cp_model.CpModel, ctx: SolveContext, built: BuiltModel
             # without this the optimizer concentrates everything on the top-valued fire.
             ceiling = int(cap.value)
             scored = model.NewIntVar(0, ceiling, f"scored_{incident_id}")
-            raw = model.NewIntVar(0, max(ceiling, sum(
-                int(round(ctx.capacity(a, incident_id).deliverable_gallons))  # type: ignore[union-attr]
-                for (a, i) in built.x
-                if i == incident_id
-            )), f"raw_{incident_id}")
+            raw = model.NewIntVar(
+                0,
+                max(
+                    ceiling,
+                    sum(
+                        int(round(ctx.capacity(a, incident_id).deliverable_gallons))  # type: ignore[union-attr]
+                        for (a, i) in built.x
+                        if i == incident_id
+                    ),
+                ),
+                f"raw_{incident_id}",
+            )
             model.Add(raw == total)
             model.AddMinEquality(scored, [raw, ceiling])
             terms.append(w_capacity * value * scored)
@@ -246,9 +253,7 @@ def _add_objective(model: cp_model.CpModel, ctx: SolveContext, built: BuiltModel
             if not matching:
                 continue
             matched = model.NewIntVar(0, requested, f"order_{incident_id}_{category.value}")
-            model.AddMinEquality(
-                matched, [sum(matching), model.NewConstant(requested)]
-            )
+            model.AddMinEquality(matched, [sum(matching), model.NewConstant(requested)])
             terms.append(w_order * matched)
 
     # Divert penalty: moving an aircraft already committed elsewhere has a cost.
@@ -349,7 +354,9 @@ def _extract_plan(
             )
         )
 
-    evaluations, action_items = _evaluate_rules(ctx, built, solver, assignments, supervision_assignments)
+    evaluations, action_items = _evaluate_rules(
+        ctx, built, solver, assignments, supervision_assignments
+    )
     unmet = _unmet_demand(ctx, assignments)
 
     relaxed = built.supervision_vars.relaxed_violations if built.supervision_vars else {}  # type: ignore[attr-defined]

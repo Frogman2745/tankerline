@@ -78,7 +78,11 @@ def _infer_reason(
 
     for aircraft_id in removed:
         if _incident_of(optimized, aircraft_id) is None:
-            state = ctx.state(aircraft_id) if aircraft_id in {s.aircraft_id for s in ctx.states} else None
+            state = (
+                ctx.state(aircraft_id)
+                if aircraft_id in {s.aircraft_id for s in ctx.states}
+                else None
+            )
             if state is not None and state.current_assignment:
                 return (
                     DeviationReason.NO_DIVERT_PROTECTED,
@@ -116,13 +120,11 @@ def build_deviations(
         removed = tuple(sorted(set(baseline_ids) - set(optimized_ids)))
         added = tuple(sorted(set(optimized_ids) - set(baseline_ids)))
 
-        reason, explanation = _infer_reason(
-            ctx, incident_id, baseline, optimized, removed, added
-        )
+        reason, explanation = _infer_reason(ctx, incident_id, baseline, optimized, removed, added)
 
-        delta = optimized.total_deliverable_gallons(incident_id) - baseline.total_deliverable_gallons(
+        delta = optimized.total_deliverable_gallons(
             incident_id
-        )
+        ) - baseline.total_deliverable_gallons(incident_id)
 
         deviations.append(
             Deviation(

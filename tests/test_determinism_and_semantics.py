@@ -92,9 +92,7 @@ def test_cap_priority_order_is_respected() -> None:
     assert (cap.unit, cap.value) == (DemandCapUnit.AIRCRAFT, 5)
 
 
-def test_a_gallons_cap_saturates_rather_than_bounding_the_count(
-    params, ruleset, catalog
-) -> None:
+def test_a_gallons_cap_saturates_rather_than_bounding_the_count(params, ruleset, catalog) -> None:
     """The scored value of delivery stops at the cap."""
     scenario = generate_scenario(5)
     result = run_allocation(scenario, params, ruleset, catalog)
@@ -136,9 +134,7 @@ def test_plans_are_compliant_unless_relaxation_was_requested(
     assert result.baseline_plan.compliance is PlanCompliance.COMPLIANT
 
 
-def test_congested_area_action_item_names_the_fallback_ordering(
-    params, ruleset, catalog
-) -> None:
+def test_congested_area_action_item_names_the_fallback_ordering(params, ruleset, catalog) -> None:
     """'Order a Lead; ATGS may be used' says something a flat disjunction cannot."""
     from tankerline.domain.enums import MissionCapability
 
@@ -162,7 +158,9 @@ def test_congested_area_action_item_names_the_fallback_ordering(
             if i.rule_id == "CA_CONGESTED_WUI_RETARDANT"
         ]
         if items:
-            assert "may be used if none is available" in items[0].text or "substitute" in items[0].text
+            assert (
+                "may be used if none is available" in items[0].text or "substitute" in items[0].text
+            )
             return
     pytest.skip("no congested-area action item arose in the sampled scenarios")
 

@@ -125,7 +125,9 @@ def _supervisors_satisfying(
     return picked
 
 
-def build_baseline_plan(ctx: SolveContext, *, plan_label: str = "closest_resource") -> AssignmentPlan:
+def build_baseline_plan(
+    ctx: SolveContext, *, plan_label: str = "closest_resource"
+) -> AssignmentPlan:
     """Greedily fill each incident with the earliest-arriving legal resource."""
     chosen: list[Assignment] = []
     supervisors: list[SupervisionAssignment] = []
@@ -183,7 +185,11 @@ def build_baseline_plan(ctx: SolveContext, *, plan_label: str = "closest_resourc
                 if not rule_fires_for(ctx, rule, incident_id, tentative, supervisors + needed):
                     continue
 
-                already = [s.supervision_resource_id for s in supervisors + needed if s.incident_id == incident_id]
+                already = [
+                    s.supervision_resource_id
+                    for s in supervisors + needed
+                    if s.incident_id == incident_id
+                ]
                 satisfied = all(
                     any(
                         group.is_satisfied_by(

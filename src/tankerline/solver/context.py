@@ -156,8 +156,7 @@ def build_supervision_reach(
                 continue
 
             arrival = available + timedelta(
-                minutes=params.mobilization_minutes(speed_category)
-                + transit_minutes(nm, knots)
+                minutes=params.mobilization_minutes(speed_category) + transit_minutes(nm, knots)
             )
             if arrival > scenario.window_end:
                 reach[key] = SupervisionReach(
@@ -169,9 +168,7 @@ def build_supervision_reach(
                 )
                 continue
 
-            reach[key] = SupervisionReach(
-                *key, reachable=True, distance_nm=nm, arrival_at=arrival
-            )
+            reach[key] = SupervisionReach(*key, reachable=True, distance_nm=nm, arrival_at=arrival)
 
     return reach
 

@@ -215,9 +215,11 @@ def validate_plan(
         if aircraft.aircraft_category is AircraftCategory.VLAT:
             site = scenario.site(capacity.refill_site_id)
             codes = site.approved_aircraft_codes
-            approved = codes is not None and not site.compatibility_is_unspecified and "V" in [
-                c.value for c in codes
-            ]
+            approved = (
+                codes is not None
+                and not site.compatibility_is_unspecified
+                and "V" in [c.value for c in codes]
+            )
             if not approved:
                 violations.append(
                     Violation(
@@ -367,7 +369,8 @@ def validate_plan(
             if aircraft.assigned_incident_id != incident.incident_id:
                 continue
             elsewhere = [
-                a for a in plan.assignments
+                a
+                for a in plan.assignments
                 if a.aircraft_id == aircraft_id and a.incident_id != incident.incident_id
             ]
             if elsewhere:
@@ -462,7 +465,7 @@ def _ics_band_problem(aircraft, params: OpsParameters) -> str | None:
     payload = aircraft.nominal_payload_gallons
     if payload is None:
         return None
-    for name, band in params.ics_capacity_bands.items():
+    for band in params.ics_capacity_bands.values():
         if band.get("ics_type") != aircraft.ics_type.value:
             continue
         minimum = band.get("minimum") or 0

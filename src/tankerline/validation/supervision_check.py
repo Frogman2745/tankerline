@@ -69,9 +69,7 @@ def rule_fired(
     # per-assignment pass has already reported them; a checker that raised on malformed
     # input would abandon the remaining checks and report fewer problems than exist.
     here = [
-        a
-        for a in plan.assignments_for(incident.incident_id)
-        if _known(scenario, a.aircraft_id)
+        a for a in plan.assignments_for(incident.incident_id) if _known(scenario, a.aircraft_id)
     ]
     aircraft = [scenario.aircraft_by_id(a.aircraft_id) for a in here]
     trigger = rule.trigger
@@ -164,9 +162,7 @@ def check_rules(
         }
 
         for rule in ruleset.applicable_to(night_ops_authorized=incident.night_ops_authorized):
-            fired = rule_fired(
-                rule, incident, scenario, plan, light, per_incident, params
-            )
+            fired = rule_fired(rule, incident, scenario, plan, light, per_incident, params)
             if not fired:
                 checks.append(
                     RuleCheck(rule.rule_id, incident_id, rule.severity, fired=False, satisfied=True)
@@ -176,9 +172,7 @@ def check_rules(
             placed_roles = []
             for placement in plan.supervision_for(incident_id):
                 try:
-                    resource = scenario.supervision_resource(
-                        placement.supervision_resource_id
-                    )
+                    resource = scenario.supervision_resource(placement.supervision_resource_id)
                 except KeyError:
                     continue
                 placed_roles.append((resource.supervision_role, resource.endorsements))

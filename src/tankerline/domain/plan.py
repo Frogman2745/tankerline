@@ -109,9 +109,7 @@ class Violation(Provenanced):
 
     def __str__(self) -> str:
         subject = " ".join(
-            part
-            for part in (self.aircraft_id, self.incident_id, self.site_id)
-            if part is not None
+            part for part in (self.aircraft_id, self.incident_id, self.site_id) if part is not None
         )
         return f"[{self.code.value}] {subject}: {self.detail}".replace("  ", " ")
 

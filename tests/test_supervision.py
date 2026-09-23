@@ -120,7 +120,9 @@ def test_asm_satisfies_lead_and_atgs_requirements(ruleset: RuleSet) -> None:
 
 
 def test_endorsement_gate_is_enforced_for_asm_too(ruleset: RuleSet) -> None:
-    group = RequirementGroup(any_of=(SupervisionRole.LEAD, SupervisionRole.ASM), endorsement="VLAT_LEAD")
+    group = RequirementGroup(
+        any_of=(SupervisionRole.LEAD, SupervisionRole.ASM), endorsement="VLAT_LEAD"
+    )
     assert not group.is_satisfied_by(SupervisionRole.ASM, (), ruleset.role_satisfaction)
     assert group.is_satisfied_by(SupervisionRole.ASM, ("VLAT_LEAD",), ruleset.role_satisfaction)
 

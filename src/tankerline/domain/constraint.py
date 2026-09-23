@@ -84,9 +84,13 @@ class DispatcherConstraint(Provenanced):
             ConstraintKind.MAXIMUM_AIRCRAFT_ON_INCIDENT,
         }
         if self.kind in needs_aircraft and not self.aircraft_id:
-            raise ValueError(f"constraint {self.constraint_id!r} ({self.kind.value}) needs an aircraft_id")
+            raise ValueError(
+                f"constraint {self.constraint_id!r} ({self.kind.value}) needs an aircraft_id"
+            )
         if self.kind in needs_incident and not self.incident_id:
-            raise ValueError(f"constraint {self.constraint_id!r} ({self.kind.value}) needs an incident_id")
+            raise ValueError(
+                f"constraint {self.constraint_id!r} ({self.kind.value}) needs an incident_id"
+            )
         if self.kind in needs_count and self.count is None:
             raise ValueError(f"constraint {self.constraint_id!r} ({self.kind.value}) needs a count")
         if self.count is not None and self.count < 0:

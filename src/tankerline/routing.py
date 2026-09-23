@@ -204,14 +204,15 @@ def nearest_refill_site(
     """The nearest site this aircraft may use to refill while working this incident."""
     material = primary_material(aircraft, incident)
     if material is None:
+        carried = sorted(m.value for m in aircraft.supported_materials)
         return RefillOption(
             outcome=RoutingOutcome.NO_MATERIAL_MATCH,
             site=None,
             distance_from_incident_nm=0.0,
             material=None,
             reason=(
-                f"{aircraft.aircraft_id} supports {sorted(m.value for m in aircraft.supported_materials)} "
-                f"and cannot deliver what {incident.incident_id} requests"
+                f"{aircraft.aircraft_id} supports {carried} and cannot deliver what "
+                f"{incident.incident_id} requests"
             ),
         )
 
