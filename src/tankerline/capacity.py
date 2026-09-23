@@ -1,0 +1,296 @@
+"""How much an aircraft could deliver to an incident inside the evaluation window.
+
+Everything here is computed BEFORE the solve and enters the CP-SAT model as a constant.
+That is the decision that keeps the model boolean and fast: sortie counts are derived from
+distance, duty, light and turnaround, never searched over. Phase 5's rolling-horizon
+re-planner is where sortie sequencing becomes a decision.
+
+    first_arrival = max(decision_time, available_at) + mobilization + transit(origin -> fire)
+
+    cycle_time    = transit(fire -> nearest compatible refill)
+                  + service
+                  + transit(refill -> fire)
+                  + turnaround
+
+    window_end    = min(evaluation window end,
+                        light cutoff, or SEAT sunset + grace,
+                        duty bound,
+                        endurance bound)
+
+    sorties       = 1 + floor((window_end - first_arrival) / cycle_time)
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from enum import StrEnum
+from math import floor
+
+from tankerline.config.parameters import OpsParameters
+from tankerline.domain.aircraft import Aircraft, ResolvedAircraftState
+from tankerline.domain.enums import AircraftCategory, MissionCapability
+from tankerline.domain.incident import Incident
+from tankerline.domain.site import Site
+from tankerline.geo import distance_nm, transit_minutes
+from tankerline.routing import RefillOption, nearest_refill_site
+from tankerline.timeline import IncidentLightWindow
+
+
+class Ineligibility(StrEnum):
+    """Why an aircraft cannot work an incident at all."""
+
+    NONE = "NONE"
+    OUT_OF_RANGE = "OUT_OF_RANGE"
+    NO_COMPATIBLE_REFILL_SITE = "NO_COMPATIBLE_REFILL_SITE"
+    REFILL_COMPATIBILITY_UNKNOWN = "REFILL_COMPATIBILITY_UNKNOWN"
+    ARRIVES_AFTER_WINDOW = "ARRIVES_AFTER_WINDOW"
+    INSUFFICIENT_DUTY = "INSUFFICIENT_DUTY"
+    BELOW_MINIMUM_DUTY = "BELOW_MINIMUM_DUTY"
+    NIGHT_OPS_NOT_AUTHORIZED = "NIGHT_OPS_NOT_AUTHORIZED"
+    NOT_NIGHT_CAPABLE = "NOT_NIGHT_CAPABLE"
+    NO_DELIVERABLE_MATERIAL = "NO_DELIVERABLE_MATERIAL"
+    NO_PAYLOAD = "NO_PAYLOAD"
+
+
+@dataclass(frozen=True, slots=True)
+class Capacity:
+    """What one aircraft could deliver to one incident, and why."""
+
+    aircraft_id: str
+    incident_id: str
+    eligible: bool
+    ineligibility: Ineligibility
+
+    distance_nm: float = 0.0
+    departure_at: datetime | None = None
+    first_arrival_at: datetime | None = None
+    cycle_time_minutes: float = 0.0
+    effective_window_end: datetime | None = None
+    sorties: int = 0
+    deliverable_gallons: float = 0.0
+    refill_site_id: str | None = None
+    drop_times: tuple[datetime, ...] = field(default_factory=tuple)
+    detail: str = ""
+
+    @property
+    def is_productive(self) -> bool:
+        return self.eligible and self.sorties > 0
+
+
+def _cruise_knots(aircraft: Aircraft, params: OpsParameters) -> float:
+    return aircraft.cruise_speed_knots or params.default_cruise_knots(aircraft.aircraft_category)
+
+
+def _window_end_for(
+    aircraft: Aircraft,
+    incident: Incident,
+    light: IncidentLightWindow,
+    scenario_window_end: datetime,
+    params: OpsParameters,
+) -> tuple[datetime, str]:
+    """The earliest binding end-of-work moment, and what bound it."""
+    bounds: list[tuple[datetime, str]] = [(scenario_window_end, "evaluation window")]
+
+    if incident.night_ops_authorized:
+        # Night operations are their own branch: the day cutoff does not bind, and the
+        # supervision chart does not apply (CA_CISRM_2026 p.90, p.97).
+        pass
+    else:
+        bounds.append((light.cutoff, f"official cutoff at {light.base_site_id}"))
+
+    if aircraft.aircraft_category is AircraftCategory.SINGLE_ENGINE_AIRTANKER:
+        bounds.append(
+            (
+                light.seat_deadline(params.seat_sunset_grace_minutes),
+                f"SEAT on the ground by sunset + {params.seat_sunset_grace_minutes} min",
+            )
+        )
+
+    return min(bounds, key=lambda pair: pair[0])
+
+
+def compute_capacity(
+    state: ResolvedAircraftState,
+    incident: Incident,
+    sites: tuple[Site, ...],
+    light: IncidentLightWindow,
+    scenario_window_end: datetime,
+    params: OpsParameters,
+) -> Capacity:
+    """Derive what this aircraft could deliver to this incident."""
+    aircraft = state.aircraft
+    category = aircraft.aircraft_category
+
+    def reject(reason: Ineligibility, detail: str, **extra: object) -> Capacity:
+        return Capacity(
+            aircraft_id=state.aircraft_id,
+            incident_id=incident.incident_id,
+            eligible=False,
+            ineligibility=reason,
+            detail=detail,
+            **extra,  # type: ignore[arg-type]
+        )
+
+    # --- night gate -------------------------------------------------------------------
+    departure_at = max(state.available_at, light.start_up) if not incident.night_ops_authorized else state.available_at
+    if incident.night_ops_authorized:
+        if not aircraft.night_capable:
+            return reject(
+                Ineligibility.NOT_NIGHT_CAPABLE,
+                f"{aircraft.aircraft_id} is not night capable",
+            )
+        if MissionCapability.NIGHT_OPERATIONS not in aircraft.mission_capabilities:
+            return reject(
+                Ineligibility.NOT_NIGHT_CAPABLE,
+                f"{aircraft.aircraft_id} lacks the NIGHT_OPERATIONS capability",
+            )
+
+    # --- duty floor -------------------------------------------------------------------
+    if state.remaining_duty_minutes < params.minimum_remaining_duty_minutes:
+        return reject(
+            Ineligibility.BELOW_MINIMUM_DUTY,
+            f"{state.remaining_duty_minutes} min duty remaining is below the "
+            f"{params.minimum_remaining_duty_minutes} min floor",
+        )
+
+    # --- payload ----------------------------------------------------------------------
+    if aircraft.payload_gallons <= 0:
+        return reject(
+            Ineligibility.NO_PAYLOAD,
+            f"{aircraft.aircraft_id} carries no usable payload",
+        )
+
+    # --- reach ------------------------------------------------------------------------
+    leg_nm = distance_nm(
+        (state.origin_latitude, state.origin_longitude),
+        (incident.latitude, incident.longitude),
+        params,
+    )
+    max_radius = params.max_response_radius_nm(category)
+    if leg_nm > max_radius:
+        return reject(
+            Ineligibility.OUT_OF_RANGE,
+            f"{leg_nm:.0f} nm exceeds the {max_radius:.0f} nm response radius for "
+            f"{category.value}",
+            distance_nm=leg_nm,
+        )
+
+    # --- refill routing ---------------------------------------------------------------
+    refill: RefillOption = nearest_refill_site(aircraft, incident, sites, params, at=state.available_at)
+    if not refill.is_usable:
+        reason = (
+            Ineligibility.REFILL_COMPATIBILITY_UNKNOWN
+            if refill.unknown_compatibility_site_ids
+            else Ineligibility.NO_COMPATIBLE_REFILL_SITE
+        )
+        if refill.material is None:
+            reason = Ineligibility.NO_DELIVERABLE_MATERIAL
+        return reject(reason, refill.reason, distance_nm=leg_nm)
+
+    # --- timings ----------------------------------------------------------------------
+    knots = _cruise_knots(aircraft, params)
+    mobilization = params.mobilization_minutes(category)
+    transit_to_fire = transit_minutes(leg_nm, knots)
+    first_arrival = departure_at + timedelta(minutes=mobilization + transit_to_fire)
+
+    refill_leg = transit_minutes(refill.distance_from_incident_nm, knots)
+    cycle = (
+        refill_leg
+        + params.service_minutes(aircraft.delivery_system)
+        + refill_leg
+        + params.turnaround_minutes(category)
+    )
+    if cycle <= 0:
+        cycle = params.turnaround_minutes(category) or 1.0
+
+    window_end, bound_by = _window_end_for(aircraft, incident, light, scenario_window_end, params)
+
+    if first_arrival > window_end:
+        return reject(
+            Ineligibility.ARRIVES_AFTER_WINDOW,
+            f"arrives {first_arrival.isoformat()}, after the binding limit "
+            f"({bound_by}) at {window_end.isoformat()}",
+            distance_nm=leg_nm,
+            departure_at=departure_at,
+            first_arrival_at=first_arrival,
+            cycle_time_minutes=cycle,
+            effective_window_end=window_end,
+            refill_site_id=refill.site.site_id if refill.site else None,
+        )
+
+    # --- first-sortie duty check ------------------------------------------------------
+    # Phase 0 enforces exactly one duty rule: the crew must have enough time to launch,
+    # reach the fire, drop, and recover to a refill site. Full duty accounting is Phase 5.
+    first_sortie_minutes = mobilization + transit_to_fire + refill_leg
+    if first_sortie_minutes > state.remaining_duty_minutes:
+        return reject(
+            Ineligibility.INSUFFICIENT_DUTY,
+            f"first sortie needs {first_sortie_minutes:.0f} min but only "
+            f"{state.remaining_duty_minutes} min of duty remain",
+            distance_nm=leg_nm,
+            departure_at=departure_at,
+            first_arrival_at=first_arrival,
+            cycle_time_minutes=cycle,
+            effective_window_end=window_end,
+            refill_site_id=refill.site.site_id if refill.site else None,
+        )
+
+    # --- sortie count -----------------------------------------------------------------
+    duty_end = departure_at + timedelta(minutes=state.remaining_duty_minutes)
+    endurance_end = (
+        departure_at + timedelta(minutes=aircraft.endurance_minutes)
+        if aircraft.endurance_minutes
+        else window_end
+    )
+    effective_end = min(window_end, duty_end, endurance_end)
+
+    if first_arrival > effective_end:
+        sorties = 0
+    else:
+        usable_minutes = (effective_end - first_arrival).total_seconds() / 60.0
+        sorties = 1 + int(floor(usable_minutes / cycle))
+
+    drop_times = tuple(
+        first_arrival + timedelta(minutes=cycle * k) for k in range(sorties)
+    )
+
+    return Capacity(
+        aircraft_id=state.aircraft_id,
+        incident_id=incident.incident_id,
+        eligible=sorties > 0,
+        ineligibility=Ineligibility.NONE if sorties > 0 else Ineligibility.ARRIVES_AFTER_WINDOW,
+        distance_nm=leg_nm,
+        departure_at=departure_at,
+        first_arrival_at=first_arrival,
+        cycle_time_minutes=cycle,
+        effective_window_end=effective_end,
+        sorties=sorties,
+        deliverable_gallons=sorties * aircraft.payload_gallons,
+        refill_site_id=refill.site.site_id if refill.site else None,
+        drop_times=drop_times,
+        detail=f"bound by {bound_by}; refill at {refill.site.site_id if refill.site else 'n/a'}",
+    )
+
+
+def build_capacity_table(
+    states: tuple[ResolvedAircraftState, ...],
+    incidents: tuple[Incident, ...],
+    sites: tuple[Site, ...],
+    light_windows: dict[str, IncidentLightWindow],
+    scenario_window_end: datetime,
+    params: OpsParameters,
+) -> dict[tuple[str, str], Capacity]:
+    """Capacity for every (aircraft, incident) pair, keyed by the pair."""
+    return {
+        (state.aircraft_id, incident.incident_id): compute_capacity(
+            state,
+            incident,
+            sites,
+            light_windows[incident.incident_id],
+            scenario_window_end,
+            params,
+        )
+        for state in states
+        for incident in incidents
+    }
