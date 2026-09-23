@@ -38,15 +38,15 @@ parameters:
       # Enters the closest-resource baseline directly:
       #   arrival = max(decision_time, available_at) + mobilization + travel
       by_category:
-        HELICOPTER:                {value: 10, source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        MULTI_ENGINE_AIRTANKER:    {value: 15, source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        SINGLE_ENGINE_AIRTANKER:   {value: 10, source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        VLAT:                      {value: 25, source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        MAFFS:                     {value: 30, source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        AIR_TACTICAL:              {value: 10, source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        LEAD_PLANE:                {value: 10, source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        ASM:                       {value: 10, source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        WATER_SCOOPER:             {value: 15, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        HELICOPTER:                {value: 10, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        MULTI_ENGINE_AIRTANKER:    {value: 15, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        SINGLE_ENGINE_AIRTANKER:   {value: 10, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        VLAT:                      {value: 25, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        MAFFS:                     {value: 30, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        AIR_TACTICAL:              {value: 10, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        LEAD_PLANE:                {value: 10, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        ASM:                       {value: 10, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        WATER_SCOOPER:             {value: 15, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
 
   # ----------------------------------------------------------------------- cycle time
 
@@ -54,50 +54,50 @@ parameters:
     # Ground time at a refill site: the aircraft is stopped, taking on payload.
     service_time_minutes:
       by_delivery_system:
-        BUCKET:                    {value: 2,  source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        FIXED_TANK_SNORKEL:        {value: 3,  source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        FIXED_TANK_GROUND_FILL:    {value: 8,  source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        AIRTANKER_FIXED_TANK:      {value: 12, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        BUCKET:                    {value: 2,  source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        FIXED_TANK_SNORKEL:        {value: 3,  source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        FIXED_TANK_GROUND_FILL:    {value: 8,  source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        AIRTANKER_FIXED_TANK:      {value: 12, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
         SCOOPER:                   {value: 0,  source: MODEL_ASSUMPTION}  # not modelled in Phase 0
         NONE:                      {value: 0,  source: MODEL_ASSUMPTION}
 
     # Everything that is not flying and not loading: taxi, queue, checks.
     turnaround_time_minutes:
       by_category:
-        HELICOPTER:                {value: 3,  source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        MULTI_ENGINE_AIRTANKER:    {value: 10, source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        SINGLE_ENGINE_AIRTANKER:   {value: 8,  source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        VLAT:                      {value: 20, source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        MAFFS:                     {value: 20, source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        WATER_SCOOPER:             {value: 5,  source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        HELICOPTER:                {value: 3,  source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        MULTI_ENGINE_AIRTANKER:    {value: 10, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        SINGLE_ENGINE_AIRTANKER:   {value: 8,  source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        VLAT:                      {value: 20, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        MAFFS:                     {value: 20, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        WATER_SCOOPER:             {value: 5,  source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
 
     # Fallback cruise speeds, used only when an aircraft record carries none.
     default_cruise_speed_knots:
       by_category:
-        HELICOPTER:                {value: 120, source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        MULTI_ENGINE_AIRTANKER:    {value: 300, source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        SINGLE_ENGINE_AIRTANKER:   {value: 150, source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        VLAT:                      {value: 440, source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        MAFFS:                     {value: 300, source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        AIR_TACTICAL:              {value: 180, source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        LEAD_PLANE:                {value: 200, source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        ASM:                       {value: 200, source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        WATER_SCOOPER:             {value: 200, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        HELICOPTER:                {value: 120, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        MULTI_ENGINE_AIRTANKER:    {value: 300, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        SINGLE_ENGINE_AIRTANKER:   {value: 150, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        VLAT:                      {value: 440, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        MAFFS:                     {value: 300, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        AIR_TACTICAL:              {value: 180, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        LEAD_PLANE:                {value: 200, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        ASM:                       {value: 200, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        WATER_SCOOPER:             {value: 200, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
 
     # Maximum straight-line distance from origin to incident considered reachable.
     # A crude stand-in for range, endurance and fuel planning, none of which Phase 0
     # models. Deliberately generous so it bites rarely and visibly.
     max_response_radius_nm:
       by_category:
-        HELICOPTER:                {value: 150, source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        MULTI_ENGINE_AIRTANKER:    {value: 500, source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        SINGLE_ENGINE_AIRTANKER:   {value: 250, source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        VLAT:                      {value: 800, source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        MAFFS:                     {value: 600, source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        AIR_TACTICAL:              {value: 300, source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        LEAD_PLANE:                {value: 300, source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        ASM:                       {value: 300, source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        WATER_SCOOPER:             {value: 300, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        HELICOPTER:                {value: 150, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        MULTI_ENGINE_AIRTANKER:    {value: 500, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        SINGLE_ENGINE_AIRTANKER:   {value: 250, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        VLAT:                      {value: 800, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        MAFFS:                     {value: 600, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        AIR_TACTICAL:              {value: 300, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        LEAD_PLANE:                {value: 300, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        ASM:                       {value: 300, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        WATER_SCOOPER:             {value: 300, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
 
   # ---------------------------------------------------------------------------- duty
 
@@ -172,15 +172,15 @@ parameters:
     # No public source for these was available to the author; every value is a placeholder.
     max_sustained_wind_knots:
       by_category:
-        HELICOPTER:                {value: 30, source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        MULTI_ENGINE_AIRTANKER:    {value: 35, source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        SINGLE_ENGINE_AIRTANKER:   {value: 25, source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        VLAT:                      {value: 35, source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        MAFFS:                     {value: 35, source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        AIR_TACTICAL:              {value: 40, source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        LEAD_PLANE:                {value: 40, source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        ASM:                       {value: 40, source: MODEL_ASSUMPTION}  # TODO(SME): verify
-        WATER_SCOOPER:             {value: 30, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        HELICOPTER:                {value: 30, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        MULTI_ENGINE_AIRTANKER:    {value: 35, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        SINGLE_ENGINE_AIRTANKER:   {value: 25, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        VLAT:                      {value: 35, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        MAFFS:                     {value: 35, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        AIR_TACTICAL:              {value: 40, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        LEAD_PLANE:                {value: 40, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        ASM:                       {value: 40, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        WATER_SCOOPER:             {value: 30, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
 
   # ----------------------------------------------------------------- value at risk
 
@@ -189,10 +189,10 @@ parameters:
     # public basis for any of these; they are the single most important thing for the SME
     # to replace, because they encode what the tool considers worth protecting.
     weights:
-      base:                        {value: 10,  source: MODEL_ASSUMPTION}  # TODO(SME): verify
-      priority_multiplier:         {value: 20,  source: MODEL_ASSUMPTION}  # TODO(SME): verify
-      congested_or_wui_bonus:      {value: 40,  source: MODEL_ASSUMPTION}  # TODO(SME): verify
-      initial_attack_bonus:        {value: 15,  source: MODEL_ASSUMPTION}  # TODO(SME): verify
+      base:                        {value: 10,  source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+      priority_multiplier:         {value: 20,  source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+      congested_or_wui_bonus:      {value: 40,  source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+      initial_attack_bonus:        {value: 15,  source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
 
     # When an incident carries an explicit value_at_risk_score, use it rather than
     # computing one from attributes.
@@ -215,11 +215,11 @@ parameters:
       note: "Fixed-point denominator for value-at-risk weights."
 
     weights:
-      delivered_capacity:          {value: 1000, source: MODEL_ASSUMPTION}  # TODO(SME): verify
-      requested_type_match:        {value: 5000, source: MODEL_ASSUMPTION}  # TODO(SME): verify
-      divert_penalty:              {value: 8000, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+      delivered_capacity:          {value: 1000, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+      requested_type_match:        {value: 5000, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+      divert_penalty:              {value: 8000, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
       unmet_recommended_supervision_penalty:
-                                   {value: 20000, source: MODEL_ASSUMPTION} # TODO(SME): verify
+                                   {value: 20000, source: MODEL_ASSUMPTION, todo_sme: true} # TODO(SME): verify
 
     # Deliberately absent: any penalty on deviating from the closest-resource baseline.
     # Surfacing deviations is the tool's purpose; penalising them would suppress the
