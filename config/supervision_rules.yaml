@@ -1,0 +1,212 @@
+# Aerial supervision requirements, as data.
+#
+# Source: CA_CISRM_2026, supervision requirements chart, printed pages 89-90. Verified
+# against document text by the project subject-matter expert on 2026-09-23.
+#
+# HOW SEVERITY MAPS TO ENFORCEMENT
+#   RECOMMENDED       -> objective penalty. Never causes infeasibility.
+#   ORDER_REQUIRED    -> post-solve action item. NOT a constraint: operations may continue
+#                        while the resource is en route, on order, or unavailable
+#                        (CA_CISRM_2026 p.88). Never causes infeasibility.
+#   OVERHEAD_REQUIRED -> hard reified constraint in the CP-SAT model.
+#
+# Of the eleven chart rows, seven are OVERHEAD_REQUIRED and enter the solver; one is
+# RECOMMENDED and becomes a penalty; two are ORDER_REQUIRED and become action items. The
+# SEAT sunset+30 requirement is not a supervision rule at all and lives in
+# ops_parameters.yaml as a hard deadline.
+#
+# NIGHT OPERATIONS
+#   The chart does not apply to Night Aviation Operations (CA_CISRM_2026 p.90 footnote).
+#   Every rule below carries applies_to_night_ops: false, so none is instantiated for an
+#   incident whose night_ops_authorized gate is open. Night operations are a separate
+#   branch, not a relaxation of this one.
+#
+# PROFILE FENCING
+#   Every rule names its policy_profile. The federal profile (NWCG_PMS_505_2025) treats
+#   congested-area operations differently -- it lists ASM/LPIL as ordered and ATGS/ASM as
+#   required, where California orders Lead/ATCO/ASM with ATGS as a permitted fallback.
+#   California's fallback must never be applied federally, so the federal profile is
+#   declared but not populated here.
+
+policy_profile: CALIFORNIA_CISRM_2026
+
+rules:
+
+  # ---------------------------------------------------------------- RECOMMENDED (penalty)
+
+  - rule_id: CA_GENERAL_THREE_PLUS
+    description: >-
+      Three or more aircraft over or assigned to the incident should have aerial
+      supervision over or assigned.
+    trigger:
+      kind: AIRCRAFT_COUNT_AT_LEAST
+      threshold: 3
+      # California's rule counts AIRCRAFT, so a Lead, ATGS, ATCO or ASM counts toward the
+      # threshold. A supervisor may therefore contribute to the count while simultaneously
+      # satisfying the requirement -- evaluated against the completed assignment set, so
+      # adding a supervisor never recursively demands another.
+      count_supervision_aircraft: true
+    requirement:
+      all_of:
+        - any_of: [ATGS, LEAD, ATCO, ASM]
+    severity: RECOMMENDED
+    policy_profile: CALIFORNIA_CISRM_2026
+    applies_to_night_ops: false
+    citation: {source_id: CA_CISRM_2026, page: "89-90"}
+
+  # ------------------------------------------------------- OVERHEAD_REQUIRED (hard)
+
+  - rule_id: CA_NOT_IA_RATED
+    description: An airtanker that is not initial-attack rated requires Lead/ATCO/ASM overhead.
+    trigger:
+      kind: AIRCRAFT_FLAG
+      flag_name: ia_rated
+      flag_value: false
+    requirement:
+      all_of:
+        - any_of: [LEAD, ATCO, ASM]
+    severity: OVERHEAD_REQUIRED
+    policy_profile: CALIFORNIA_CISRM_2026
+    applies_to_night_ops: false
+    citation: {source_id: CA_CISRM_2026, page: "89-90"}
+
+  - rule_id: CA_MAFFS
+    description: A MAFFS assignment requires a MAFFS-endorsed Lead or ASM overhead.
+    trigger:
+      kind: CATEGORY_ASSIGNED
+      category: MAFFS
+    requirement:
+      all_of:
+        - any_of: [LEAD, ASM]
+          endorsement: MAFFS_LEAD
+    severity: OVERHEAD_REQUIRED
+    policy_profile: CALIFORNIA_CISRM_2026
+    applies_to_night_ops: false
+    citation: {source_id: CA_CISRM_2026, page: "89-90"}
+
+  - rule_id: CA_VLAT
+    description: A VLAT assignment requires a VLAT-endorsed Lead or ASM overhead.
+    trigger:
+      kind: CATEGORY_ASSIGNED
+      category: VLAT
+    requirement:
+      all_of:
+        - any_of: [LEAD, ASM]
+          endorsement: VLAT_LEAD
+    severity: OVERHEAD_REQUIRED
+    policy_profile: CALIFORNIA_CISRM_2026
+    applies_to_night_ops: false
+    citation: {source_id: CA_CISRM_2026, page: "89-90"}
+
+  - rule_id: CA_REQUESTED
+    description: >-
+      Supervision requested by an airtanker, ATGS, Lead, ATCO or ASM requires BOTH a
+      Lead/ATCO/ASM AND an ATGS overhead. This is a conjunction of two disjunctions, which
+      is why requirements nest rather than flatten.
+    trigger:
+      kind: SUPERVISION_REQUESTED_BY_NONEMPTY
+    requirement:
+      all_of:
+        - any_of: [LEAD, ATCO, ASM]
+        - any_of: [ATGS]
+    severity: OVERHEAD_REQUIRED
+    policy_profile: CALIFORNIA_CISRM_2026
+    applies_to_night_ops: false
+    citation: {source_id: CA_CISRM_2026, page: "89-90"}
+
+  - rule_id: CA_FOREIGN_GOVERNMENT
+    description: A foreign government airtanker requires Lead/ATCO/ASM or ATGS overhead.
+    trigger:
+      kind: AIRCRAFT_FLAG
+      flag_name: foreign_government
+      flag_value: true
+    requirement:
+      all_of:
+        - any_of: [LEAD, ATCO, ASM, ATGS]
+    severity: OVERHEAD_REQUIRED
+    policy_profile: CALIFORNIA_CISRM_2026
+    applies_to_night_ops: false
+    citation: {source_id: CA_CISRM_2026, page: "89-90"}
+
+  - rule_id: CA_LOW_LIGHT_MULTI_ENGINE
+    description: >-
+      A multi-engine airtanker retardant drop within 30 minutes either side of official
+      sunrise or sunset requires Lead/ATCO/ASM or ATGS overhead. Band width is a sourced
+      value in ops_parameters.yaml; official light times come from the airtanker base
+      nearest the fire.
+    trigger:
+      kind: DROP_IN_LOWLIGHT_BAND
+      category: MULTI_ENGINE_AIRTANKER
+    requirement:
+      all_of:
+        - any_of: [LEAD, ATCO, ASM, ATGS]
+    severity: OVERHEAD_REQUIRED
+    policy_profile: CALIFORNIA_CISRM_2026
+    applies_to_night_ops: false
+    citation: {source_id: CA_CISRM_2026, page: "89-90"}
+
+  - rule_id: CA_LEVEL_2_SEAT
+    description: >-
+      A Level 2 SEAT over an incident with more than one OTHER TACTICAL aircraft requires
+      Lead/ATCO/ASM or ATGS overhead.
+    trigger:
+      kind: LEVEL_2_SEAT_WITH_OTHER_TACTICAL
+      threshold: 2
+      # This row counts TACTICAL aircraft, not aircraft. NWCG_PMS_505_2025 distinguishes
+      # aerial supervision resources from tactical resources, giving helicopters,
+      # airtankers and water scoopers as examples of the latter -- so a supervisor does
+      # NOT count here, unlike the general three-or-more rule above. Without this
+      # distinction, assigning a supervisor could trip a further supervision requirement.
+      count_supervision_aircraft: false
+    requirement:
+      all_of:
+        - any_of: [LEAD, ATCO, ASM, ATGS]
+    severity: OVERHEAD_REQUIRED
+    policy_profile: CALIFORNIA_CISRM_2026
+    applies_to_night_ops: false
+    citation: {source_id: CA_CISRM_2026, page: "89-90"}
+
+  # ------------------------------------------------ ORDER_REQUIRED (action item only)
+
+  - rule_id: CA_CONGESTED_WUI_RETARDANT
+    description: >-
+      Retardant drops in congested or urban-interface areas: Lead/ATCO/ASM is ORDERED, and
+      an ATGS may be used if no Lead is available. The fallback is a permitted substitute,
+      not a co-equal alternative, so the action item names the ordering.
+    trigger:
+      kind: CONGESTED_WUI_RETARDANT
+    requirement:
+      all_of:
+        - any_of: [LEAD, ATCO, ASM]
+      fallback:
+        any_of: [ATGS]
+    severity: ORDER_REQUIRED
+    policy_profile: CALIFORNIA_CISRM_2026
+    applies_to_night_ops: false
+    citation: {source_id: CA_CISRM_2026, page: "89-90"}
+
+  - rule_id: CA_WEATHER_COMPLEXITY
+    description: >-
+      Marginal weather, poor visibility or turbulence: Lead/ATCO/ASM AND ATGS are ORDERED.
+    trigger:
+      kind: WEATHER_COMPLEXITY
+    requirement:
+      all_of:
+        - any_of: [LEAD, ATCO, ASM]
+        - any_of: [ATGS]
+    severity: ORDER_REQUIRED
+    policy_profile: CALIFORNIA_CISRM_2026
+    applies_to_night_ops: false
+    citation: {source_id: CA_CISRM_2026, page: "89-90"}
+
+# Which roles a role can satisfy. An ASM performs Lead and ATGS duties simultaneously
+# (CA_CISRM_2026 p.90).
+#
+# TODO(SME): verify. Specifically, confirm an ASM satisfies an ATGS requirement for every
+# rule and not only where a rule's any_of already names ASM.
+role_satisfaction:
+  ATGS: [ATGS]
+  LEAD: [LEAD]
+  ATCO: [ATCO]
+  HLCO: [HLCO]
+  ASM: [ASM, LEAD, ATGS]
