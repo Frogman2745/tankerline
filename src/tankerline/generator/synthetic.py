@@ -16,7 +16,7 @@ scenario must state its own cap and flag it as an assumption.
 from __future__ import annotations
 
 import random
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from tankerline.domain.aircraft import Aircraft
 from tankerline.domain.enums import (
@@ -24,6 +24,7 @@ from tankerline.domain.enums import (
     AircraftStatus,
     ApprovedAircraftCode,
     AttackPhase,
+    CoverageMode,
     DeliverySystem,
     DemandCapSource,
     DemandCapUnit,
@@ -180,22 +181,42 @@ def _make_sites(rng: random.Random, count: int) -> list[Site]:
     return sites
 
 
-def _make_aircraft(rng: random.Random, sites: list[Site], count: int) -> list[Aircraft]:
+def _make_aircraft(
+    rng: random.Random,
+    sites: list[Site],
+    count: int,
+    decision_time: datetime,
+) -> list[Aircraft]:
+    """A mixed fleet.
+
+    The category mix is chosen to exercise the supervision chart, not to mirror any real
+    inventory. MAFFS and foreign-government airtankers appear at low rates because their
+    rules are otherwise never triggered, and a rule the corpus never fires is a rule the
+    zero-violations result says nothing about.
+    """
     airtanker_bases = [s for s in sites if s.site_type is SiteType.AIRTANKER_BASE]
     helibases = [s for s in sites if s.site_type is SiteType.HELIBASE] or airtanker_bases
-    vlat_bases = [
-        s
-        for s in sites
-        if not s.compatibility_is_unspecified
-        and s.approved_aircraft_codes
-        and ApprovedAircraftCode.V in s.approved_aircraft_codes
-    ]
+
+    def bases_with(code: ApprovedAircraftCode) -> list[Site]:
+        return [
+            s
+            for s in sites
+            if not s.compatibility_is_unspecified
+            and s.approved_aircraft_codes
+            and code in s.approved_aircraft_codes
+        ]
+
+    vlat_bases = bases_with(ApprovedAircraftCode.V)
+    maffs_bases = bases_with(ApprovedAircraftCode.M)
 
     aircraft: list[Aircraft] = []
     for index in range(count):
         roll = rng.random()
+        foreign = False
+        night_capable = False
+        capabilities: tuple[MissionCapability, ...]
 
-        if roll < 0.32:
+        if roll < 0.28:
             category = AircraftCategory.MULTI_ENGINE_AIRTANKER
             payload = float(rng.choice([1900, 2400, 3000, 4000]))
             ics = ICSType.TYPE_2 if payload < 3000 else ICSType.TYPE_1
@@ -204,7 +225,9 @@ def _make_aircraft(rng: random.Random, sites: list[Site], count: int) -> list[Ai
             materials = (Material.RETARDANT,)
             capabilities = (MissionCapability.RETARDANT_DROP,)
             seat_level = None
-        elif roll < 0.50:
+            # A foreign government airtanker triggers its own supervision requirement.
+            foreign = rng.random() < 0.12
+        elif roll < 0.46:
             category = AircraftCategory.SINGLE_ENGINE_AIRTANKER
             payload = float(rng.choice([600, 800, 1000]))
             ics = ICSType.TYPE_4 if payload < 800 else ICSType.TYPE_3
@@ -213,11 +236,20 @@ def _make_aircraft(rng: random.Random, sites: list[Site], count: int) -> list[Ai
             materials = (Material.RETARDANT,)
             capabilities = (MissionCapability.RETARDANT_DROP,)
             seat_level = rng.choice([SeatLevel.LEVEL_1, SeatLevel.LEVEL_2])
-        elif roll < 0.60 and vlat_bases:
+        elif roll < 0.55 and vlat_bases:
             category = AircraftCategory.VLAT
             payload = float(rng.choice([7000, 9000, 11000]))
             ics = ICSType.TYPE_1
             home = rng.choice(vlat_bases)
+            delivery = DeliverySystem.AIRTANKER_FIXED_TANK
+            materials = (Material.RETARDANT,)
+            capabilities = (MissionCapability.RETARDANT_DROP,)
+            seat_level = None
+        elif roll < 0.63 and maffs_bases:
+            category = AircraftCategory.MAFFS
+            payload = float(rng.choice([3000, 3200]))
+            ics = ICSType.TYPE_1
+            home = rng.choice(maffs_bases)
             delivery = DeliverySystem.AIRTANKER_FIXED_TANK
             materials = (Material.RETARDANT,)
             capabilities = (MissionCapability.RETARDANT_DROP,)
@@ -229,8 +261,14 @@ def _make_aircraft(rng: random.Random, sites: list[Site], count: int) -> list[Ai
             home = rng.choice(helibases)
             delivery = rng.choice([DeliverySystem.BUCKET, DeliverySystem.FIXED_TANK_SNORKEL])
             materials = (Material.WATER,)
-            capabilities = (MissionCapability.WATER_DROP, MissionCapability.CREW_TRANSPORT)
             seat_level = None
+            # Some helicopters are night qualified, so a night-authorised incident has
+            # something legal to fly.
+            night_capable = rng.random() < 0.35
+            base_caps = [MissionCapability.WATER_DROP, MissionCapability.CREW_TRANSPORT]
+            if night_capable:
+                base_caps.append(MissionCapability.NIGHT_OPERATIONS)
+            capabilities = tuple(base_caps)
 
         aircraft.append(
             Aircraft(
@@ -242,12 +280,12 @@ def _make_aircraft(rng: random.Random, sites: list[Site], count: int) -> list[Ai
                 ics_type=ics,
                 home_base_id=home.site_id,
                 current_status=AircraftStatus.AVAILABLE_AT_BASE,
-                status_as_of=BASE_DATE.replace(hour=12, minute=30),
+                status_as_of=decision_time - timedelta(minutes=30),
                 divertibility=Divertibility.DIVERTIBLE,
                 remaining_duty_minutes=rng.randint(180, 480),
                 is_manned=True,
                 ia_rated=rng.random() > 0.15,
-                foreign_government=False,
+                foreign_government=foreign,
                 seat_level=seat_level,
                 nominal_payload_gallons=payload,
                 payload_basis=PayloadBasis.ASSUMED,
@@ -255,7 +293,7 @@ def _make_aircraft(rng: random.Random, sites: list[Site], count: int) -> list[Ai
                 supported_materials=materials,
                 mission_capabilities=capabilities,
                 cruise_speed_knots=None,
-                night_capable=False,
+                night_capable=night_capable,
                 supervision_roles=(),
                 endorsements=(),
                 source_ids=(SYNTHETIC,),
@@ -266,8 +304,55 @@ def _make_aircraft(rng: random.Random, sites: list[Site], count: int) -> list[Ai
     return aircraft
 
 
+def _commit_aircraft(
+    rng: random.Random,
+    aircraft: list[Aircraft],
+    incidents: list[Incident],
+) -> tuple[list[Aircraft], list[Incident]]:
+    """Put aircraft on incidents before t=0, one protected and one divertible.
+
+    Both are needed, and for different reasons. The protected aircraft exercises the IC
+    No Divert path (CA_CISRM_2026 p.79) and the supervision its presence demands. The
+    divertible one exercises the divert penalty and the NO_DIVERT_PROTECTED deviation
+    reason -- otherwise both are dead code in a corpus where every aircraft starts
+    uncommitted at its home base.
+    """
+    if len(aircraft) < 2 or not incidents:
+        return aircraft, incidents
+
+    def commit(index: int, incident: Incident, divertibility: Divertibility) -> None:
+        aircraft[index] = aircraft[index].model_copy(
+            update={
+                "current_status": AircraftStatus.ON_INCIDENT,
+                "current_location_id": incident.incident_id,
+                "assigned_incident_id": incident.incident_id,
+                "divertibility": divertibility,
+            }
+        )
+
+    protected_index, divertible_index = rng.sample(range(len(aircraft)), 2)
+    protected_incident = incidents[rng.randrange(len(incidents))]
+    divertible_incident = incidents[rng.randrange(len(incidents))]
+
+    commit(protected_index, protected_incident, Divertibility.NO_DIVERT)
+    commit(divertible_index, divertible_incident, Divertibility.DIVERTIBLE)
+
+    protected_id = aircraft[protected_index].aircraft_id
+    incidents = [
+        i.model_copy(update={"no_divert_aircraft_ids": (protected_id,)})
+        if i.incident_id == protected_incident.incident_id
+        else i
+        for i in incidents
+    ]
+    return aircraft, incidents
+
+
 def _make_supervision(
-    rng: random.Random, sites: list[Site], count: int
+    rng: random.Random,
+    sites: list[Site],
+    count: int,
+    decision_time: datetime,
+    supervision_groups: list[str],
 ) -> list[SupervisionResource]:
     bases = [s for s in sites if s.site_type is SiteType.AIRTANKER_BASE]
     resources: list[SupervisionResource] = []
@@ -278,22 +363,52 @@ def _make_supervision(
         if role in {SupervisionRole.LEAD, SupervisionRole.ASM}:
             endorsements = ["VLAT_LEAD", "MAFFS_LEAD"]
 
+        extra: dict = {}
+        # One ATGS may cover a declared group of starts. Never inferred from proximity:
+        # the scenario has to say so.
+        if role is SupervisionRole.ATGS and supervision_groups and index == 0:
+            extra = {
+                "coverage_mode": CoverageMode.MULTIPLE_STARTS,
+                "supervision_group_id": supervision_groups[0],
+                "max_simultaneous_incidents": 2,
+                "coverage_basis": "incidents managed as one area of operation",
+                "manual_approval_required": True,
+            }
+
         resources.append(
             SupervisionResource(
                 supervision_resource_id=f"SYN-SUP-{index:02d}",
                 supervision_role=role,
                 current_location_id=rng.choice(bases).site_id,
-                available_at=BASE_DATE.replace(hour=13, minute=0),
+                available_at=decision_time,
                 endorsements=tuple(endorsements),
                 source_ids=(SYNTHETIC,),
+                **extra,
             )
         )
 
     return resources
 
 
-def _make_incidents(rng: random.Random, count: int) -> list[Incident]:
+def _make_incidents(
+    rng: random.Random,
+    count: int,
+    decision_time: datetime,
+) -> tuple[list[Incident], list[str]]:
+    """Incidents, plus any supervision groups they declare.
+
+    A group is what lets one ATGS cover more than one start. It is stated here rather than
+    inferred later, because proximity alone never implies shared coverage.
+    """
     incidents: list[Incident] = []
+    groups: list[str] = []
+
+    # Two nearby starts occasionally get managed as one area of operation.
+    grouped = rng.random() < 0.25 and count >= 2
+    group_id = "SYN-GROUP-A" if grouped else None
+    if group_id:
+        groups.append(group_id)
+
     for index in range(count):
         latitude, longitude = _point(rng)
         wants_retardant = rng.random() > 0.35
@@ -302,6 +417,9 @@ def _make_incidents(rng: random.Random, count: int) -> list[Incident]:
             if wants_retardant
             else (MissionCapability.WATER_DROP,)
         )
+        # Night operations are a separate branch: requested by the IC or aerial supervisor
+        # and approved (CA_CISRM_2026 p.97), never a default.
+        night = rng.random() < 0.12
 
         # An EXPLICIT, documented cap. Never derived from acreage or incident level.
         cap = DemandCap(
@@ -331,14 +449,15 @@ def _make_incidents(rng: random.Random, count: int) -> list[Incident]:
                     else VisibilityCondition.GOOD
                 ),
                 turbulence_or_weather_complexity=rng.random() > 0.9,
-                night_ops_authorized=False,
+                night_ops_authorized=night,
                 supervision_requested_by=((SupervisionRole.ATGS,) if rng.random() > 0.85 else ()),
-                status_as_of=BASE_DATE.replace(hour=12, minute=45),
+                supervision_group_id=group_id if index < 2 else None,
+                status_as_of=decision_time - timedelta(minutes=15),
                 source_ids=(SYNTHETIC,),
             )
         )
 
-    return incidents
+    return incidents, groups
 
 
 def generate_scenario(
@@ -350,6 +469,7 @@ def generate_scenario(
     supervision_count: int | None = None,
     evaluation_window_minutes: int = 240,
     use_real_bases: bool = False,
+    decision_hour: int | None = None,
 ) -> Scenario:
     """Build one reproducible synthetic scenario.
 
@@ -360,6 +480,11 @@ def generate_scenario(
     The scenario's ``default_field_source`` remains SYNTHETIC_SCENARIO and the real sites
     carry per-record source overrides -- which is exactly what the provenance design is
     for, and what stops a mixed scenario from claiming more authority than it has.
+
+    ``decision_hour`` moves t=0 through the day. It matters more than it looks: a corpus
+    decided only at midday can never place a drop inside the low-light band either side of
+    sunset, so the multi-engine low-light rule would never fire and the zero-violations
+    result would say nothing about it.
     """
     rng = random.Random(seed)
 
@@ -367,6 +492,12 @@ def generate_scenario(
     incident_count = incident_count if incident_count is not None else rng.randint(2, 6)
     aircraft_count = aircraft_count if aircraft_count is not None else rng.randint(5, 14)
     supervision_count = supervision_count if supervision_count is not None else rng.randint(2, 5)
+
+    if decision_hour is None:
+        # Weighted toward the middle of the day, but late enough often enough that drops
+        # land in the sunset band.
+        decision_hour = rng.choice([9, 11, 13, 13, 13, 15, 17, 17])
+    decision_time = BASE_DATE.replace(hour=decision_hour, minute=0)
 
     if use_real_bases:
         from tankerline.sites import load_cisrm_sites
@@ -376,9 +507,12 @@ def generate_scenario(
     else:
         sites = _make_sites(rng, site_count)
 
-    aircraft = _make_aircraft(rng, sites, aircraft_count)
-    supervision = _make_supervision(rng, sites, supervision_count)
-    incidents = _make_incidents(rng, incident_count)
+    # Incidents first: aircraft may already be committed to one, and a supervisor may
+    # cover a declared group of them.
+    incidents, groups = _make_incidents(rng, incident_count, decision_time)
+    aircraft = _make_aircraft(rng, sites, aircraft_count, decision_time)
+    aircraft, incidents = _commit_aircraft(rng, aircraft, incidents)
+    supervision = _make_supervision(rng, sites, supervision_count, decision_time, groups)
 
     light_times = tuple(
         _light_times(site.site_id)
@@ -388,7 +522,7 @@ def generate_scenario(
 
     return Scenario(
         scenario_id=f"{'REALBASE' if use_real_bases else 'SYN'}-{seed:06d}",
-        decision_time=BASE_DATE.replace(hour=13, minute=0),
+        decision_time=decision_time,
         evaluation_window_minutes=evaluation_window_minutes,
         supervision_constraints_enabled=True,
         allow_policy_relaxation=False,
