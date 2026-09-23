@@ -76,6 +76,48 @@ def _light_times(base_site_id: str) -> LightTimes:
     )
 
 
+def _support_sites(rng: random.Random, count: int) -> list[Site]:
+    """Dip sites and helibases.
+
+    Always synthetic, even alongside real bases: CISRM p.107 lists airtanker and reload
+    bases only, so there is no public table of dip sites to draw real ones from. Inventing
+    them is acceptable because they are flagged; inventing a *base* would not be.
+    """
+    sites: list[Site] = []
+
+    for index in range(max(2, count // 2)):
+        latitude, longitude = _point(rng)
+        sites.append(
+            Site(
+                site_id=f"SYN-DIP-{index:02d}",
+                site_name=f"Synthetic Water Dip Site {index:02d}",
+                site_type=SiteType.WATER_DIP_SITE,
+                latitude=latitude,
+                longitude=longitude,
+                operational_status=SiteOperationalStatus.OPEN,
+                available_materials=(Material.WATER,),
+                source_ids=(SYNTHETIC,),
+            )
+        )
+
+    for index in range(max(1, count // 3)):
+        latitude, longitude = _point(rng)
+        sites.append(
+            Site(
+                site_id=f"SYN-HEL-{index:02d}",
+                site_name=f"Synthetic Helibase {index:02d}",
+                site_type=SiteType.HELIBASE,
+                latitude=latitude,
+                longitude=longitude,
+                operational_status=SiteOperationalStatus.OPEN,
+                available_materials=(Material.WATER, Material.FUEL),
+                source_ids=(SYNTHETIC,),
+            )
+        )
+
+    return sites
+
+
 def _make_sites(rng: random.Random, count: int) -> list[Site]:
     """Airtanker bases, reload bases, dip sites and helibases."""
     sites: list[Site] = []
@@ -143,8 +185,10 @@ def _make_aircraft(rng: random.Random, sites: list[Site], count: int) -> list[Ai
     helibases = [s for s in sites if s.site_type is SiteType.HELIBASE] or airtanker_bases
     vlat_bases = [
         s
-        for s in airtanker_bases
-        if s.approved_aircraft_codes and ApprovedAircraftCode.V in s.approved_aircraft_codes
+        for s in sites
+        if not s.compatibility_is_unspecified
+        and s.approved_aircraft_codes
+        and ApprovedAircraftCode.V in s.approved_aircraft_codes
     ]
 
     aircraft: list[Aircraft] = []
@@ -305,10 +349,17 @@ def generate_scenario(
     site_count: int | None = None,
     supervision_count: int | None = None,
     evaluation_window_minutes: int = 240,
+    use_real_bases: bool = False,
 ) -> Scenario:
     """Build one reproducible synthetic scenario.
 
     The same seed always produces exactly the same scenario.
+
+    With ``use_real_bases``, airtanker and reload bases come from CISRM p.107 positioned
+    by FAA NASR coordinates, while incidents, aircraft and supervision stay fabricated.
+    The scenario's ``default_field_source`` remains SYNTHETIC_SCENARIO and the real sites
+    carry per-record source overrides -- which is exactly what the provenance design is
+    for, and what stops a mixed scenario from claiming more authority than it has.
     """
     rng = random.Random(seed)
 
@@ -317,17 +368,26 @@ def generate_scenario(
     aircraft_count = aircraft_count if aircraft_count is not None else rng.randint(5, 14)
     supervision_count = supervision_count if supervision_count is not None else rng.randint(2, 5)
 
-    sites = _make_sites(rng, site_count)
+    if use_real_bases:
+        from tankerline.sites import load_cisrm_sites
+
+        sites = [s for s in load_cisrm_sites() if s.has_coordinates]
+        sites += _support_sites(rng, site_count)
+    else:
+        sites = _make_sites(rng, site_count)
+
     aircraft = _make_aircraft(rng, sites, aircraft_count)
     supervision = _make_supervision(rng, sites, supervision_count)
     incidents = _make_incidents(rng, incident_count)
 
     light_times = tuple(
-        _light_times(site.site_id) for site in sites if site.site_type is SiteType.AIRTANKER_BASE
+        _light_times(site.site_id)
+        for site in sites
+        if site.site_type in {SiteType.AIRTANKER_BASE, SiteType.AIRTANKER_RELOAD_BASE}
     )
 
     return Scenario(
-        scenario_id=f"SYN-{seed:06d}",
+        scenario_id=f"{'REALBASE' if use_real_bases else 'SYN'}-{seed:06d}",
         decision_time=BASE_DATE.replace(hour=13, minute=0),
         evaluation_window_minutes=evaluation_window_minutes,
         supervision_constraints_enabled=True,
