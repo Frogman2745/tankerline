@@ -125,6 +125,13 @@ def primary_material(aircraft: Aircraft, incident: Incident) -> Material | None:
     if wants_water and can_water:
         return Material.WATER
 
+    # No fallback when the incident asked for a drop this aircraft cannot make. Sending a
+    # water-only helicopter to a retardant-only request delivers nothing the incident
+    # wants, so the pair is not merely lower-value -- it is not a usable assignment.
+    if wants_retardant or wants_water:
+        return None
+
+    # The incident requested no drop mission at all, so anything it can carry applies.
     if can_retardant:
         return Material.RETARDANT
     if can_water:

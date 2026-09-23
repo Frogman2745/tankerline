@@ -459,3 +459,8 @@ class ViolationCode(StrEnum):
     ICS_TYPE_PAYLOAD_MISMATCH = "ICS_TYPE_PAYLOAD_MISMATCH"
     DISPATCHER_HARD_CONSTRAINT_VIOLATED = "DISPATCHER_HARD_CONSTRAINT_VIOLATED"
     UNASSIGNED_AIRCRAFT_IN_PLAN = "UNASSIGNED_AIRCRAFT_IN_PLAN"
+    #: The plan claims a sortie count or gallon figure the validator cannot reproduce.
+    #: Not a policy breach -- an internal inconsistency, which is worth catching loudly
+    #: because it means the solver and the checker disagree about physics.
+    CAPACITY_CLAIM_MISMATCH = "CAPACITY_CLAIM_MISMATCH"
+    SUPERVISION_ONLY_AIRCRAFT_ASSIGNED = "SUPERVISION_ONLY_AIRCRAFT_ASSIGNED"
