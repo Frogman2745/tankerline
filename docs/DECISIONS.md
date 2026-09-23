@@ -308,3 +308,50 @@ makes the VLAT reload restriction bite the way it does operationally — a VLAT 
 must reload at San Bernardino, not at the field next door — while nothing fabricated
 inherits a real source by accident. A test asserts that separation holds in both
 directions.
+
+---
+
+## D-020 — Coverage is measured, not assumed
+
+**Decision.** `tests/test_rule_coverage.py` asserts that every supervision rule fires in
+the corpus, that the generator still produces each rule's trigger conditions, and that
+diverts and varied deviation reasons occur.
+
+**Why.** "Zero hard-constraint violations across 120 scenarios" is a claim about the rules
+the corpus actually *fires*. When the claim was first made, **three of ten rules had never
+fired once** — MAFFS, foreign-government airtankers and low-light multi-engine drops were
+all untested by a result that appeared to cover them. A violations-only suite is
+structurally blind to this: a rule that never triggers contributes zero violations and
+looks indistinguishable from a rule that always passes.
+
+The generator gained MAFFS and foreign-government aircraft, night operations, declared
+supervision groups, pre-committed aircraft, and a varying `decision_hour`. The last was the
+subtle one: a corpus decided only at midday can never place a drop inside the low-light
+band either side of sunset, so that rule was unreachable no matter what aircraft existed.
+
+**What it bought immediately.** The richer corpus exposed two real defects within minutes —
+see D-021 and the night-gate fix in `validation/recompute.py`.
+
+---
+
+## D-021 — The two engines must agree on whether a scenario is answerable
+
+**Decision.** When the baseline cannot supervise an aircraft it is not permitted to remove,
+it returns INFEASIBLE with an explanation instead of a plan. A test asserts the baseline
+and the solver never disagree about feasibility.
+
+**What went wrong.** The baseline's No Divert pass assigned protected aircraft without
+checking the supervision their presence demands, so a VLAT committed under an IC No Divert
+was kept with no VLAT-endorsed Lead overhead. 17 of 120 scenarios produced a non-compliant
+baseline. The solver had been right all along: it proved those scenarios INFEASIBLE through
+an unsatisfiable hard constraint.
+
+**Why it is INFEASIBLE rather than a flagged plan.** An aircraft the IC has protected is on
+a fire whose required supervision cannot reach it. No allocation decision changes either
+fact, so there is no lawful plan to offer — and offering one anyway would put a dispatcher
+in front of a proposal that breaches policy without saying so.
+
+**Why the disagreement is the interesting part.** Two independent engines reaching opposite
+conclusions about whether a problem is even answerable is exactly the signal the two-plan
+design exists to produce. A single-engine system would have shipped the violating plan with
+nothing to contradict it.

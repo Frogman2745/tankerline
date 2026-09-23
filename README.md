@@ -45,7 +45,9 @@ just becomes harder to talk to.
 | …checked on the closest-resource baseline | 0 |
 | Solver/validator capacity agreement across 40 scenarios | exact |
 | Infeasible scenarios returning named contradicting constraints | 100% |
-| Test suite | 241 tests, 3.9 s |
+| Supervision rules exercised by the corpus | **10 of 10** |
+| Baseline/solver disagreements on feasibility | 0 |
+| Test suite | 259 tests, 5.7 s |
 | Operational parameters awaiting SME verification | **59 of 74** |
 
 Latency, cost and eval numbers arrive in Phase 4, when there is something to measure. They
@@ -209,9 +211,9 @@ that substitutes for expert review.
 
 - Deviation reasons are inferred heuristically. `UNEXPLAINED` is a real outcome, and
   preferred to asserting a cause the evidence does not support.
-- The generator does not yet produce MAFFS aircraft, foreign-government airtankers, night
-  operations, or pre-committed aircraft under No Divert — so those code paths are exercised
-  by targeted tests rather than by the 120-scenario sweep.
+- The SEAT sunset+30 deadline never binds in day operations, because the official cutoff
+  is always earlier. It is enforced and independently checked, but the sweep exercises it
+  only through night-authorised incidents.
 - The 120-scenario sweep runs on synthetic bases. Real-base scenarios are covered by
   `tests/test_sites.py` on three seeds, not across the whole sweep.
 - Base `available_materials` is inferred from site type: CISRM p.107 lists which aircraft
