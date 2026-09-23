@@ -39,6 +39,10 @@ class RuleCheck:
     unmet_group_descriptions: tuple[str, ...] = ()
 
 
+def _known(scenario: Scenario, aircraft_id: str) -> bool:
+    return any(a.aircraft_id == aircraft_id for a in scenario.aircraft)
+
+
 def _drops_in_low_light(
     capacity: RecomputedCapacity, light: IncidentLightWindow, band_minutes: int
 ) -> bool:
@@ -61,7 +65,14 @@ def rule_fired(
     params: OpsParameters,
 ) -> bool:
     """Whether this rule fires for this incident under this plan."""
-    here = plan.assignments_for(incident.incident_id)
+    # Assignments naming aircraft the scenario does not contain are skipped here. The
+    # per-assignment pass has already reported them; a checker that raised on malformed
+    # input would abandon the remaining checks and report fewer problems than exist.
+    here = [
+        a
+        for a in plan.assignments_for(incident.incident_id)
+        if _known(scenario, a.aircraft_id)
+    ]
     aircraft = [scenario.aircraft_by_id(a.aircraft_id) for a in here]
     trigger = rule.trigger
 
@@ -164,7 +175,12 @@ def check_rules(
 
             placed_roles = []
             for placement in plan.supervision_for(incident_id):
-                resource = scenario.supervision_resource(placement.supervision_resource_id)
+                try:
+                    resource = scenario.supervision_resource(
+                        placement.supervision_resource_id
+                    )
+                except KeyError:
+                    continue
                 placed_roles.append((resource.supervision_role, resource.endorsements))
 
             unmet: list[str] = []
