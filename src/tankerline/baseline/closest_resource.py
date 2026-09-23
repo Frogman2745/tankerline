@@ -125,6 +125,122 @@ def _supervisors_satisfying(
     return picked
 
 
+def _supervision_needed_for(
+    ctx: SolveContext,
+    incident,
+    assignments: list[Assignment],
+    existing: list[SupervisionAssignment],
+    used_supervisors: dict[str, int],
+) -> list[SupervisionAssignment] | None:
+    """Extra supervisors required by ``assignments``, or None if they cannot be provided.
+
+    Shared by both passes. The No Divert pass originally skipped this, which meant a VLAT
+    already committed under an IC No Divert was kept without the VLAT-endorsed Lead its
+    rule requires -- the aircraft cannot be dropped, so the supervisor has to be found.
+    """
+    needed: list[SupervisionAssignment] = []
+    incident_id = incident.incident_id
+
+    for rule in ctx.ruleset.applicable_to(night_ops_authorized=incident.night_ops_authorized):
+        if rule.severity is not Severity.OVERHEAD_REQUIRED:
+            continue
+        if not rule_fires_for(ctx, rule, incident_id, assignments, existing + needed):
+            continue
+
+        placed = [
+            s.supervision_resource_id for s in existing + needed if s.incident_id == incident_id
+        ]
+        if all(
+            any(
+                group.is_satisfied_by(
+                    ctx.scenario.supervision_resource(rid).supervision_role,
+                    ctx.scenario.supervision_resource(rid).endorsements,
+                    ctx.ruleset.role_satisfaction,
+                )
+                for rid in placed
+            )
+            for group in rule.requirement.all_of
+        ):
+            continue
+
+        picks = _supervisors_satisfying(ctx, rule, incident_id, used_supervisors)
+        if picks is None:
+            return None
+
+        for resource_id in picks:
+            if any(
+                s.supervision_resource_id == resource_id and s.incident_id == incident_id
+                for s in existing + needed
+            ):
+                continue
+            reach = ctx.supervision_reach[(resource_id, incident_id)]
+            needed.append(
+                SupervisionAssignment(
+                    supervision_resource_id=resource_id,
+                    incident_id=incident_id,
+                    distance_nm=reach.distance_nm,
+                    estimated_arrival_at=reach.arrival_at or ctx.scenario.decision_time,
+                    satisfies_rule_ids=(rule.rule_id,),
+                )
+            )
+
+    return needed
+
+
+def _record(
+    supervisors: list[SupervisionAssignment],
+    used_supervisors: dict[str, int],
+    placements: list[SupervisionAssignment],
+) -> None:
+    for placement in placements:
+        supervisors.append(placement)
+        used_supervisors[placement.supervision_resource_id] = (
+            used_supervisors.get(placement.supervision_resource_id, 0) + 1
+        )
+
+
+def _no_lawful_plan(
+    ctx: SolveContext,
+    incident,
+    chosen: list[Assignment],
+    plan_label: str,
+) -> AssignmentPlan:
+    """No baseline exists, because an unremovable commitment cannot be supervised."""
+    protected = [
+        a.aircraft_id
+        for a in chosen
+        if a.incident_id == incident.incident_id
+        and a.aircraft_id in incident.no_divert_aircraft_ids
+    ]
+    unmet = [
+        f"{rule.rule_id} requires {rule.requirement.describe()} ({rule.citation})"
+        for rule in ctx.ruleset.applicable_to(night_ops_authorized=incident.night_ops_authorized)
+        if rule.severity is Severity.OVERHEAD_REQUIRED
+        and rule_fires_for(ctx, rule, incident.incident_id, chosen, [])
+    ]
+
+    explanation = "\n".join(
+        [
+            f"No closest-resource plan exists. {', '.join(protected) or 'An aircraft'} is on "
+            f"{incident.incident_id} under an IC No Divert and cannot be reassigned "
+            "(CA_CISRM_2026 p.79), but the supervision its presence requires cannot be "
+            "provided:",
+            *[f"  - {line}" for line in unmet],
+            "",
+            "No reachable supervision resource satisfies these. Standard practice cannot "
+            "produce a compliant allocation, so none is offered.",
+        ]
+    )
+
+    return AssignmentPlan(
+        plan_label=plan_label,
+        scenario_id=ctx.scenario.scenario_id,
+        decision_time=ctx.scenario.decision_time,
+        solver_status=SolverStatus.INFEASIBLE,
+        infeasibility_explanation=explanation,
+    )
+
+
 def build_baseline_plan(
     ctx: SolveContext, *, plan_label: str = "closest_resource"
 ) -> AssignmentPlan:
@@ -152,6 +268,23 @@ def build_baseline_plan(
             chosen.append(_assignment_from(ctx, aircraft_id, incident.incident_id))
             used_aircraft.add(aircraft_id)
 
+    # A protected aircraft triggers supervision like any other. It cannot be dropped to
+    # dodge the requirement, so the supervisor is found for it before anything else
+    # competes for one.
+    #
+    # If none can be found, the scenario has no lawful plan at all: an aircraft the IC has
+    # protected is on a fire whose required supervision cannot reach it, and no allocation
+    # decision can change either fact. The solver reaches the same conclusion by way of an
+    # unsatisfiable hard constraint. Returning a plan here instead would mean the two
+    # engines disagreed about whether the scenario is even answerable.
+    for incident in ctx.scenario.incidents:
+        if not any(a.incident_id == incident.incident_id for a in chosen):
+            continue
+        placements = _supervision_needed_for(ctx, incident, chosen, supervisors, used_supervisors)
+        if placements is None:
+            return _no_lawful_plan(ctx, incident, chosen, plan_label)
+        _record(supervisors, used_supervisors, placements)
+
     for incident in _incident_order(ctx):
         incident_id = incident.incident_id
 
@@ -174,56 +307,10 @@ def build_baseline_plan(
                 break
 
             tentative = chosen + [_assignment_from(ctx, aircraft_id, incident_id)]
-            needed: list[SupervisionAssignment] = []
-            blocked = False
-
-            for rule in ctx.ruleset.applicable_to(
-                night_ops_authorized=incident.night_ops_authorized
-            ):
-                if rule.severity is not Severity.OVERHEAD_REQUIRED:
-                    continue
-                if not rule_fires_for(ctx, rule, incident_id, tentative, supervisors + needed):
-                    continue
-
-                already = [
-                    s.supervision_resource_id
-                    for s in supervisors + needed
-                    if s.incident_id == incident_id
-                ]
-                satisfied = all(
-                    any(
-                        group.is_satisfied_by(
-                            ctx.scenario.supervision_resource(rid).supervision_role,
-                            ctx.scenario.supervision_resource(rid).endorsements,
-                            ctx.ruleset.role_satisfaction,
-                        )
-                        for rid in already
-                    )
-                    for group in rule.requirement.all_of
-                )
-                if satisfied:
-                    continue
-
-                picks = _supervisors_satisfying(ctx, rule, incident_id, used_supervisors)
-                if picks is None:
-                    blocked = True
-                    break
-                for resource_id in picks:
-                    if any(
-                        s.supervision_resource_id == resource_id and s.incident_id == incident_id
-                        for s in supervisors + needed
-                    ):
-                        continue
-                    reach = ctx.supervision_reach[(resource_id, incident_id)]
-                    needed.append(
-                        SupervisionAssignment(
-                            supervision_resource_id=resource_id,
-                            incident_id=incident_id,
-                            distance_nm=reach.distance_nm,
-                            estimated_arrival_at=reach.arrival_at or ctx.scenario.decision_time,
-                            satisfies_rule_ids=(rule.rule_id,),
-                        )
-                    )
+            needed = _supervision_needed_for(
+                ctx, incident, tentative, supervisors, used_supervisors
+            )
+            blocked = needed is None
 
             if blocked:
                 # Adding this aircraft would demand supervision the scenario cannot
@@ -233,11 +320,7 @@ def build_baseline_plan(
 
             chosen = tentative
             used_aircraft.add(aircraft_id)
-            for placement in needed:
-                supervisors.append(placement)
-                used_supervisors[placement.supervision_resource_id] = (
-                    used_supervisors.get(placement.supervision_resource_id, 0) + 1
-                )
+            _record(supervisors, used_supervisors, needed or [])
 
             choices.append(
                 BaselineChoice(
