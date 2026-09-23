@@ -210,6 +210,31 @@ def recompute_capacity(
     """Independently derive what this aircraft could deliver to this incident."""
     category = aircraft.aircraft_category
 
+    def nothing(problem: str, *, reachable: bool = True, distance: float = 0.0):
+        return RecomputedCapacity(
+            reachable=reachable,
+            distance_nm=distance,
+            refill_site_id=None,
+            refill_compatibility_unknown=False,
+            material=None,
+            first_arrival_at=None,
+            cycle_minutes=0.0,
+            sorties=0,
+            gallons=0.0,
+            first_sortie_minutes=0.0,
+            effective_end=None,
+            problem=problem,
+        )
+
+    # Night operations are a separate branch (CA_CISRM_2026 p.97). An aircraft that may not
+    # legally fly this incident delivers nothing to it, so its capacity here is zero rather
+    # than "whatever the daylight arithmetic would have given".
+    if incident.night_ops_authorized:
+        if not aircraft.night_capable:
+            return nothing(f"{aircraft.aircraft_id} is not night capable")
+        if MissionCapability.NIGHT_OPERATIONS not in aircraft.mission_capabilities:
+            return nothing(f"{aircraft.aircraft_id} lacks the NIGHT_OPERATIONS capability")
+
     distance = _distance(origin[0], origin[1], incident.latitude, incident.longitude, params)
     radius = params.max_response_radius_nm(category)
     if distance > radius:
