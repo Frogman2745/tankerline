@@ -1,0 +1,11 @@
+# Load TLS roots from the operating system's certificate store rather than the bundled
+# webpki roots.
+#
+# Required on machines behind a TLS-inspecting proxy, where uv otherwise fails every
+# network operation with `invalid peer certificate: UnknownIssuer` -- including the
+# interpreter download, which makes the Python 3.12 pin unsatisfiable.
+#
+# Harmless elsewhere: the OS trust store is a superset of the bundled roots on any
+# ordinary machine, so this costs nothing and removes a setup step that would otherwise
+# have to be remembered.
+system-certs = true
