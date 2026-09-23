@@ -1,0 +1,87 @@
+# Airtanker bases, reload bases and MAFFS operating bases.
+#
+# Source: CA_CISRM_2026, printed pages 107 (airtanker and reload bases) and 108 (MAFFS
+# operating bases). Transcribed by the project subject-matter expert on 2026-09-23.
+#
+# TRANSCRIPTION RULES OBSERVED HERE
+#   * `source_label` is VERBATIM from the source table, including its typography. The
+#     Redding airtanker row prints "T95" without a hyphen; that is preserved. Normalised
+#     identifiers, if ever needed, belong in a separate derived field - never by editing
+#     the transcription.
+#   * Bishop's approved-aircraft cell is BLANK in the source. It is recorded as
+#     SOURCE_UNSPECIFIED, which is NOT the same as an empty approved set. Treating a blank
+#     cell as "no aircraft approved" would silently invent a restriction the source does
+#     not state; treating it as "all approved" would invent a permission. Routing refuses
+#     to make a compatibility decision for SOURCE_UNSPECIFIED sites and reports why.
+#   * MAFFS `faa_arpt_id` values are a CROSSWALK to FAA APT_BASE.ARPT_ID, not values
+#     transcribed from page 108 - the CISRM MAFFS table prints no FAA identifiers. Each
+#     carries id_provenance: FAA_APT_BASE_CROSSWALK so the distinction survives in output.
+#   * Coordinates are NOT stored here. They come from FAA_NASR_APT_BASE_2026_09_03 via
+#     scripts/ingest_faa_apt.py, joined on ARPT_ID.
+#
+# The source states that additional reload bases may be approved. This file is therefore
+# not a closed set.
+
+source_id: CA_CISRM_2026
+
+aircraft_code_legend:
+  S2: CAL FIRE Air Tanker
+  L: Large Air Tanker (LAT)
+  M: MAFFS
+  S: Single Engine Air Tanker (SEAT)
+  V: Very Large Air Tanker (VLAT)
+
+maffs_remark_legend:
+  R: Reload
+  H: Hub
+  F: Full Activation
+
+airtanker_bases:
+  source_page: "107"
+  rows:
+    - {gacc: North Ops, source_label: "Chester (O05)", faa_arpt_id: O05, agency: USFS, approved_codes: [S2, L, S]}
+    - {gacc: North Ops, source_label: "T-93 Chico (CIC)", faa_arpt_id: CIC, agency: CAL FIRE, approved_codes: [S2, L, M, S]}
+    - {gacc: North Ops, source_label: "T-88, T-89 Grass Valley (GOO)", faa_arpt_id: GOO, agency: CAL FIRE/USFS, approved_codes: [S2, S]}
+    - {gacc: North Ops, source_label: "Klamath Falls, OR (LMT)", faa_arpt_id: LMT, agency: USFS, approved_codes: [S2, L, S, M]}
+    - {gacc: North Ops, source_label: "T-94, T95 Redding (RDD)", faa_arpt_id: RDD, agency: CAL FIRE/USFS, approved_codes: [S2, L, S, M]}
+    - {gacc: North Ops, source_label: "T-96 Rohnerville (FOT)", faa_arpt_id: FOT, agency: CAL FIRE, approved_codes: [S2, L, S]}
+    - {gacc: North Ops, source_label: "T-85, T-86 Sonoma (STS)", faa_arpt_id: STS, agency: CAL FIRE, approved_codes: [S2, L, S]}
+    - {gacc: North Ops, source_label: "Stead, NV (RTS)", faa_arpt_id: RTS, agency: BLM, approved_codes: [S2, L, S, M]}
+    - {gacc: North Ops, source_label: "T-90, T-91 Ukiah (UKI)", faa_arpt_id: UKI, agency: CAL FIRE, approved_codes: [S2, S]}
+    - {gacc: South Ops, source_label: "T-82, T-83 Columbia (O22)", faa_arpt_id: O22, agency: CAL FIRE, approved_codes: [S2, S]}
+    - {gacc: South Ops, source_label: "T-122 Fresno (FAT)", faa_arpt_id: FAT, agency: USFS/CAL FIRE, approved_codes: [S2, L, S, M]}
+    - {gacc: South Ops, source_label: "T-72, T-73 Hemet/Ryan (HMT)", faa_arpt_id: HMT, agency: CAL FIRE, approved_codes: [S2, S]}
+    - {gacc: South Ops, source_label: "T-79, T-80 Hollister (CVH)", faa_arpt_id: CVH, agency: CAL FIRE, approved_codes: [S2, S]}
+    - {gacc: South Ops, source_label: "Lancaster (WJF)", faa_arpt_id: WJF, agency: USFS, approved_codes: [S2, L, S]}
+    - {gacc: South Ops, source_label: "T-74, T-75 Paso Robles (PRB)", faa_arpt_id: PRB, agency: CAL FIRE, approved_codes: [S2, L, S, M]}
+    - {gacc: South Ops, source_label: "T-76, T-78 Porterville (PTV)", faa_arpt_id: PTV, agency: USFS/CAL FIRE, approved_codes: [S2, L, S]}
+    - {gacc: South Ops, source_label: "T-70, T-71 Ramona (RNM)", faa_arpt_id: RNM, agency: CAL FIRE, approved_codes: [S2, S]}
+    - {gacc: South Ops, source_label: "San Bernardino (SBD)", faa_arpt_id: SBD, agency: USFS/BLM, approved_codes: [S2, L, S, M, V]}
+    - {gacc: South Ops, source_label: "Santa Maria (SMX)", faa_arpt_id: SMX, agency: USFS, approved_codes: [S2, L, S, M, V]}
+
+reload_bases:
+  source_page: "107"
+  rows:
+    - {gacc: North Ops, source_label: "T-100, T-121 McClellan (MCC)", faa_arpt_id: MCC, agency: CAL FIRE, approved_codes: [S2, L, S, V]}
+    - {gacc: North Ops, source_label: "Siskiyou (SIY)", faa_arpt_id: SIY, agency: USFS, approved_codes: [S2, L, M, S]}
+    - {gacc: North Ops, source_label: "Redding (RDD)", faa_arpt_id: RDD, agency: CAL FIRE/USFS, approved_codes: [S2, L, M]}
+    - {gacc: South Ops, source_label: "Bishop (BIH)", faa_arpt_id: BIH, agency: USFS/BLM, approved_codes: SOURCE_UNSPECIFIED}
+    - {gacc: South Ops, source_label: "Brown Field (SDM)", faa_arpt_id: SDM, agency: CAL FIRE, approved_codes: [S]}
+    - {gacc: South Ops, source_label: "Channel Islands (NTD)", faa_arpt_id: NTD, agency: CAL FIRE, approved_codes: [S2, L, S]}
+
+maffs_bases:
+  source_page: "108"
+  id_provenance_note: >-
+    The CISRM page 108 table prints no FAA identifiers. Every faa_arpt_id below is a
+    cross-reference to FAA APT_BASE.ARPT_ID, not a transcribed source value.
+  rows:
+    - {gacc: North Ops, airport_name: Chico, location: Chico, remarks: "R", faa_arpt_id: CIC, id_provenance: FAA_APT_BASE_CROSSWALK}
+    - {gacc: North Ops, airport_name: McClellan ATB, location: Sacramento, remarks: "H/F Portable Retardant Plant", faa_arpt_id: MCC, id_provenance: FAA_APT_BASE_CROSSWALK}
+    - {gacc: South Ops, airport_name: Fox, location: Lancaster, remarks: "R", faa_arpt_id: WJF, id_provenance: FAA_APT_BASE_CROSSWALK}
+    - {gacc: South Ops, airport_name: Fresno Air Terminal, location: Fresno, remarks: "R limit 4 Aircraft", faa_arpt_id: FAT, id_provenance: FAA_APT_BASE_CROSSWALK}
+    - {gacc: South Ops, airport_name: NTD Channel Islands ANGS, location: Ventura, remarks: "H/F Portable Retardant Plant", faa_arpt_id: NTD, id_provenance: FAA_APT_BASE_CROSSWALK}
+    - {gacc: South Ops, airport_name: Paso Robles Base, location: Paso Robles, remarks: "R", faa_arpt_id: PRB, id_provenance: FAA_APT_BASE_CROSSWALK}
+    - {gacc: South Ops, airport_name: San Bernardino International, location: San Bernardino, remarks: "R/H/F/ Portable Retardant Plant", faa_arpt_id: SBD, id_provenance: FAA_APT_BASE_CROSSWALK}
+    - {gacc: South Ops, airport_name: Santa Maria, location: Santa Maria, remarks: "R", faa_arpt_id: SMX, id_provenance: FAA_APT_BASE_CROSSWALK}
+    - {gacc: Northwest, airport_name: Kingsley Field, location: "Klamath Falls, OR", remarks: "R/H/F", faa_arpt_id: LMT, id_provenance: FAA_APT_BASE_CROSSWALK}
+    - {gacc: Great Basin, airport_name: Reno/Stead, location: "Reno, NV", remarks: "R", faa_arpt_id: RTS, id_provenance: FAA_APT_BASE_CROSSWALK}

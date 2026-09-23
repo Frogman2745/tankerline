@@ -1,0 +1,212 @@
+# Tankerline source catalog.
+#
+# Every operationally meaningful value in a scenario or plan resolves to a source_id
+# listed here. A source_id not in this catalog is a load-time error.
+#
+# VERIFICATION POLICY
+#   VERIFIED       - checked against the document text by the named verifier on the named
+#                    date.
+#   UNVERIFIED     - the document is real and the expected content is described, but the
+#                    exact page has not been confirmed. Values may be USED but output must
+#                    FLAG them. Never cite an UNVERIFIED source as authoritative.
+#   NOT_APPLICABLE - synthetic, derived, or assumption pseudo-sources.
+#
+# The author of this codebase has NOT personally read the CISRM or PMS 505 documents.
+# Those entries were verified against document text by the project subject-matter expert;
+# `verified_by` records this so no reader mistakes a transcription for an independent
+# reading.
+
+sources:
+
+  - source_id: CA_CISRM_2026
+    authority: California Interagency
+    document_title: 2026 California Interagency Standards for Resource Mobilization
+    document_version: "2026"
+    publication_date: "2026"
+    url: https://gacc.nifc.gov/oscc/CISRM/2026/2026_CISRM_Full_Document.pdf
+    page_or_section: Chapter 50 - cited per rule; see page_map
+    jurisdiction: California interagency
+    source_type: PRIMARY_PUBLIC_GUIDANCE
+    retrieved_at: "2026-09-23"
+    verification_status: VERIFIED
+    verified_by: SME
+    verified_on: "2026-09-23"
+    supports_fields:
+      - aircraft_status
+      - aerial_supervision
+      - airtanker_capacity
+      - reload_base_compatibility
+      - closest_resource
+      - divert_policy
+      - light_times
+      - night_ops
+    page_map:
+      aircraft_status_changes: "76"
+      closest_resource_concept: "77"
+      divert_and_no_divert: "79"
+      required_ordered_over_assigned: "88"
+      supervision_requirements_chart: "89-90"
+      asm_dual_role_night_exclusion_light_times: "90"
+      airtanker_ics_types_and_vlat_reload: "91"
+      night_aviation_operations: "97"
+      mobile_retardant_base: "98"
+      airtanker_and_reload_bases: "107"
+      maffs_operating_bases: "108"
+    notes: ""
+
+  - source_id: NWCG_PMS_505_2025
+    authority: National Wildfire Coordinating Group
+    document_title: NWCG Standards for Aerial Supervision
+    document_version: PMS 505, December 2025
+    publication_date: "2025-12"
+    url: https://fs-prod-nwcg.s3.us-gov-west-1.amazonaws.com/s3fs-public/publication/pms505.pdf
+    page_or_section: pp. 41, 42, 99
+    jurisdiction: Federal interagency
+    source_type: PRIMARY_PUBLIC_GUIDANCE
+    retrieved_at: "2026-09-23"
+    verification_status: VERIFIED
+    verified_by: SME
+    verified_on: "2026-09-23"
+    supports_fields:
+      - tactical_resource_definition
+      - aerial_supervision
+      - atgs_multiple_fire_responsibilities
+      - federal_congested_area_supervision
+    page_map:
+      federal_supervision_table: "41-42"
+      atgs_multiple_fire_responsibilities: "99"
+    notes: >-
+      Supplies the tactical-vs-supervision resource distinction and the ATGS
+      multiple-start responsibilities. The FEDERAL policy profile derived from this
+      source is NOT enabled in Phase 0; its congested-area handling differs materially
+      from the California profile and must not be conflated with it.
+
+  - source_id: FAA_NASR_APT_BASE_2026_09_03
+    authority: Federal Aviation Administration
+    document_title: FAA 28-Day NASR Subscription - Airports and Other Landing Facilities (APT), CSV
+    document_version: Effective 2026-09-03
+    publication_date: "2026-09-03"
+    url: https://nfdc.faa.gov/webContent/28DaySub/extra/03_Sep_2026_APT_CSV.zip
+    page_or_section: APT_BASE.csv
+    jurisdiction: United States
+    source_type: PUBLIC_DATASET
+    retrieved_at: "2026-09-23"
+    verification_status: VERIFIED
+    verified_by: SME
+    verified_on: "2026-09-23"
+    supports_fields:
+      - site_latitude
+      - site_longitude
+      - site_name
+      - faa_arpt_id
+    notes: >-
+      Join CISRM three-character identifiers on ARPT_ID, never on ICAO_ID alone -
+      locations such as Chester (O05) carry no four-character ICAO identifier in this
+      dataset. SITE_NO is retained as the authoritative record key.
+
+  - source_id: NIFC_RED_BOOK_2026
+    authority: National Interagency Fire Center
+    document_title: Interagency Standards for Fire and Fire Aviation Operations (Red Book)
+    document_version: "2026"
+    publication_date: "2026"
+    url: https://www.nifc.gov/sites/default/files/redbook-files/RedBook_Final_Errata_1.pdf
+    page_or_section: UNCONFIRMED - aerial supervision chapter
+    jurisdiction: Federal interagency
+    source_type: PRIMARY_PUBLIC_GUIDANCE
+    retrieved_at: "2026-09-23"
+    verification_status: UNVERIFIED
+    supports_fields:
+      - aerial_supervision
+    notes: UNVERIFIED - confirm page
+
+  - source_id: NWCG_S270_HELICOPTER_OPERATIONS
+    authority: National Wildfire Coordinating Group
+    document_title: S-270 Basic Air Operations
+    document_version: S-270
+    publication_date: ""
+    url: https://training.nwcg.gov/dl/s270/s-270-sw.pdf
+    page_or_section: UNCONFIRMED - bucket dipping, snorkel filling, ground filling
+    jurisdiction: Federal interagency
+    source_type: TRAINING_GUIDANCE
+    retrieved_at: "2026-09-23"
+    verification_status: UNVERIFIED
+    supports_fields:
+      - helicopter_refill_operations
+    notes: UNVERIFIED - confirm page
+
+  - source_id: CALFIRE_S70_SPEC
+    authority: CAL FIRE
+    document_title: CAL FIRE S-70i Firehawk program page
+    document_version: ""
+    publication_date: ""
+    url: https://www.fire.ca.gov/what-we-do/fire-protection/aviation-program/cal-fire-s-70
+    page_or_section: UNCONFIRMED - payload, speed, endurance
+    jurisdiction: California
+    source_type: AGENCY_AIRCRAFT_SPECIFICATION
+    retrieved_at: "2026-09-23"
+    verification_status: UNVERIFIED
+    supports_fields:
+      - nominal_payload_gallons
+      - cruise_speed_knots
+      - endurance_minutes
+      - night_capable
+    notes: UNVERIFIED - confirm payload/speed/endurance on page
+
+  - source_id: CALFIRE_UH1H_SPEC
+    authority: CAL FIRE
+    document_title: CAL FIRE UH-1H Super Huey program page
+    document_version: ""
+    publication_date: ""
+    url: https://www.fire.ca.gov/what-we-do/fire-protection/aviation-program/cal-fire-uh-1h
+    page_or_section: UNCONFIRMED - payload, speed, endurance
+    jurisdiction: California
+    source_type: AGENCY_AIRCRAFT_SPECIFICATION
+    retrieved_at: "2026-09-23"
+    verification_status: UNVERIFIED
+    supports_fields:
+      - nominal_payload_gallons
+      - cruise_speed_knots
+      - endurance_minutes
+    notes: UNVERIFIED - confirm payload/speed/endurance on page
+
+  - source_id: SYNTHETIC_SCENARIO
+    authority: Tankerline
+    document_title: Seeded synthetic scenario generator
+    document_version: "0.1"
+    publication_date: "2026-09-23"
+    url: ""
+    page_or_section: src/tankerline/generator/synthetic.py
+    jurisdiction: none
+    source_type: SYNTHETIC_SCENARIO
+    retrieved_at: "2026-09-23"
+    verification_status: NOT_APPLICABLE
+    supports_fields: []
+    notes: Fabricated data for testing. Never represents a real incident or aircraft.
+
+  - source_id: MODEL_ASSUMPTION
+    authority: Tankerline
+    document_title: Explicit modelling assumption
+    document_version: "0.1"
+    publication_date: "2026-09-23"
+    url: ""
+    page_or_section: config/ops_parameters.yaml
+    jurisdiction: none
+    source_type: MODEL_ASSUMPTION
+    retrieved_at: "2026-09-23"
+    verification_status: NOT_APPLICABLE
+    supports_fields: []
+    notes: Placeholder values awaiting SME verification. Not operational figures.
+
+  - source_id: DERIVED_VALUE
+    authority: Tankerline
+    document_title: Value computed from other sourced inputs
+    document_version: "0.1"
+    publication_date: "2026-09-23"
+    url: ""
+    page_or_section: ""
+    jurisdiction: none
+    source_type: DERIVED_VALUE
+    retrieved_at: "2026-09-23"
+    verification_status: NOT_APPLICABLE
+    supports_fields: []
+    notes: Derived values retain calculation_method and calculation_inputs.
