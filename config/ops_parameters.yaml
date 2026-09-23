@@ -1,0 +1,275 @@
+# Tankerline operational parameters.
+#
+# EVERY operational limit in the system lives in this file. No operational figure is
+# stated as fact in code or documentation.
+#
+# TWO KINDS OF VALUE APPEAR HERE, AND THE DIFFERENCE MATTERS
+#
+#   # TODO(SME): verify
+#       A PLACEHOLDER. The author of this codebase has no basis for the number. It exists
+#       so the model runs, and it is wrong until the subject-matter expert replaces it.
+#       Every such value also carries source: MODEL_ASSUMPTION.
+#
+#   # SOURCED: <source_id> p.<page>
+#       Transcribed from a verified source. NOT a placeholder, and NOT to be marked
+#       TODO(SME) -- doing so would imply the project doubts a figure it has a citation
+#       for, and would bury the placeholders that genuinely need attention in noise.
+#
+# Anything with no marking at all is a bug. A test asserts that every leaf value under
+# `parameters` carries either an assumption flag or a source.
+
+meta:
+  version: "0.1.0"
+  policy_profile: CALIFORNIA_CISRM_2026
+  not_for_operational_use: true
+
+parameters:
+
+  # ------------------------------------------------------------------ planning window
+
+  planning:
+    default_evaluation_window_minutes:
+      value: 240
+      source: MODEL_ASSUMPTION
+      note: "TODO(SME): verify. How long a t=0 allocation snapshot is scored over."
+
+    mobilization_time_minutes:
+      # Time between the decision and wheels-up, for a resource that is available.
+      # Enters the closest-resource baseline directly:
+      #   arrival = max(decision_time, available_at) + mobilization + travel
+      by_category:
+        HELICOPTER:                {value: 10, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        MULTI_ENGINE_AIRTANKER:    {value: 15, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        SINGLE_ENGINE_AIRTANKER:   {value: 10, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        VLAT:                      {value: 25, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        MAFFS:                     {value: 30, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        AIR_TACTICAL:              {value: 10, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        LEAD_PLANE:                {value: 10, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        ASM:                       {value: 10, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        WATER_SCOOPER:             {value: 15, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+
+  # ----------------------------------------------------------------------- cycle time
+
+  cycle:
+    # Ground time at a refill site: the aircraft is stopped, taking on payload.
+    service_time_minutes:
+      by_delivery_system:
+        BUCKET:                    {value: 2,  source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        FIXED_TANK_SNORKEL:        {value: 3,  source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        FIXED_TANK_GROUND_FILL:    {value: 8,  source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        AIRTANKER_FIXED_TANK:      {value: 12, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        SCOOPER:                   {value: 0,  source: MODEL_ASSUMPTION}  # not modelled in Phase 0
+        NONE:                      {value: 0,  source: MODEL_ASSUMPTION}
+
+    # Everything that is not flying and not loading: taxi, queue, checks.
+    turnaround_time_minutes:
+      by_category:
+        HELICOPTER:                {value: 3,  source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        MULTI_ENGINE_AIRTANKER:    {value: 10, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        SINGLE_ENGINE_AIRTANKER:   {value: 8,  source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        VLAT:                      {value: 20, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        MAFFS:                     {value: 20, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        WATER_SCOOPER:             {value: 5,  source: MODEL_ASSUMPTION}  # TODO(SME): verify
+
+    # Fallback cruise speeds, used only when an aircraft record carries none.
+    default_cruise_speed_knots:
+      by_category:
+        HELICOPTER:                {value: 120, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        MULTI_ENGINE_AIRTANKER:    {value: 300, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        SINGLE_ENGINE_AIRTANKER:   {value: 150, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        VLAT:                      {value: 440, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        MAFFS:                     {value: 300, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        AIR_TACTICAL:              {value: 180, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        LEAD_PLANE:                {value: 200, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        ASM:                       {value: 200, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        WATER_SCOOPER:             {value: 200, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+
+    # Maximum straight-line distance from origin to incident considered reachable.
+    # A crude stand-in for range, endurance and fuel planning, none of which Phase 0
+    # models. Deliberately generous so it bites rarely and visibly.
+    max_response_radius_nm:
+      by_category:
+        HELICOPTER:                {value: 150, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        MULTI_ENGINE_AIRTANKER:    {value: 500, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        SINGLE_ENGINE_AIRTANKER:   {value: 250, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        VLAT:                      {value: 800, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        MAFFS:                     {value: 600, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        AIR_TACTICAL:              {value: 300, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        LEAD_PLANE:                {value: 300, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        ASM:                       {value: 300, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        WATER_SCOOPER:             {value: 300, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+
+  # ---------------------------------------------------------------------------- duty
+
+  duty:
+    # Phase 0 enforces exactly one duty check: the first sortie must fit inside the crew's
+    # remaining duty. Full duty accounting is Phase 5.
+    enforce_first_sortie_only:
+      value: true
+      source: MODEL_ASSUMPTION
+      note: "Scope decision, not an operational limit. Phase 5 replaces this."
+
+    minimum_remaining_duty_minutes:
+      value: 30
+      source: MODEL_ASSUMPTION
+      note: "TODO(SME): verify. Floor below which a crew is not launched at all."
+
+  # --------------------------------------------------------------------------- light
+
+  light:
+    # Official sunrise, start-up, cutoff and sunset come from the airtanker base NEAREST
+    # THE FIRE and are scenario inputs (CA_CISRM_2026 p.90). Astronomically computed times
+    # are a fallback only, and always stamp an assumption flag.
+    allow_computed_fallback:
+      value: true
+      source: MODEL_ASSUMPTION
+      note: "When true, a missing official time is computed and flagged, not fatal."
+
+    low_light_band_minutes:
+      value: 30
+      # SOURCED: CA_CISRM_2026 p.89-90
+      source: CA_CISRM_2026
+      citation_page: "89-90"
+      note: >-
+        Multi-engine airtanker retardant drops within this many minutes either side of
+        official sunrise or sunset trigger a supervision requirement.
+
+    seat_on_ground_by_sunset_plus_minutes:
+      value: 30
+      # SOURCED: CA_CISRM_2026 p.89-90
+      source: CA_CISRM_2026
+      citation_page: "89-90"
+      note: >-
+        SEATs shall be on the ground by official sunset plus this many minutes. This is a
+        hard deadline, not a supervision rule -- it truncates a SEAT's sortie count rather
+        than demanding a supervisor.
+
+  # ------------------------------------------------------------------------ airtanker
+
+  airtanker:
+    # SOURCED: CA_CISRM_2026 p.91. Used to validate that a declared ICS type is consistent
+    # with the aircraft's nominal payload.
+    ics_type_capacity_bands_gallons:
+      source: CA_CISRM_2026
+      citation_page: "91"
+      bands:
+        VLAT:   {minimum: 6000, maximum: null,  ics_type: "1"}
+        TYPE_1: {minimum: 3000, maximum: 5999,  ics_type: "1"}
+        TYPE_2: {minimum: 1800, maximum: 2999,  ics_type: "2"}
+        TYPE_3: {minimum: 800,  maximum: 1799,  ics_type: "3"}
+        TYPE_4: {minimum: 0,    maximum: 799,   ics_type: "4"}
+
+    # SOURCED: CA_CISRM_2026 p.91, p.107. VLATs reload only at bases approved for VLAT.
+    vlat_requires_approved_reload_base:
+      value: true
+      source: CA_CISRM_2026
+      citation_page: "91"
+
+  # ----------------------------------------------------------------------------- wind
+
+  wind:
+    # Maximum sustained wind at the incident at which a category may work.
+    # No public source for these was available to the author; every value is a placeholder.
+    max_sustained_wind_knots:
+      by_category:
+        HELICOPTER:                {value: 30, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        MULTI_ENGINE_AIRTANKER:    {value: 35, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        SINGLE_ENGINE_AIRTANKER:   {value: 25, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        VLAT:                      {value: 35, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        MAFFS:                     {value: 35, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        AIR_TACTICAL:              {value: 40, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        LEAD_PLANE:                {value: 40, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        ASM:                       {value: 40, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+        WATER_SCOOPER:             {value: 30, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+
+  # ----------------------------------------------------------------- value at risk
+
+  value_at_risk:
+    # Turns incident attributes into the score the objective weights by. There is no
+    # public basis for any of these; they are the single most important thing for the SME
+    # to replace, because they encode what the tool considers worth protecting.
+    weights:
+      base:                        {value: 10,  source: MODEL_ASSUMPTION}  # TODO(SME): verify
+      priority_multiplier:         {value: 20,  source: MODEL_ASSUMPTION}  # TODO(SME): verify
+      congested_or_wui_bonus:      {value: 40,  source: MODEL_ASSUMPTION}  # TODO(SME): verify
+      initial_attack_bonus:        {value: 15,  source: MODEL_ASSUMPTION}  # TODO(SME): verify
+
+    # When an incident carries an explicit value_at_risk_score, use it rather than
+    # computing one from attributes.
+    prefer_explicit_score:
+      value: true
+      source: MODEL_ASSUMPTION
+
+  # -------------------------------------------------------------------- objective
+
+  objective:
+    # All terms are integer-scaled; CP-SAT does not do floating point.
+    gallons_scale:
+      value: 1
+      source: MODEL_ASSUMPTION
+      note: "Gallons are already integral at the resolution that matters."
+
+    value_weight_scale:
+      value: 1000
+      source: MODEL_ASSUMPTION
+      note: "Fixed-point denominator for value-at-risk weights."
+
+    weights:
+      delivered_capacity:          {value: 1000, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+      requested_type_match:        {value: 5000, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+      divert_penalty:              {value: 8000, source: MODEL_ASSUMPTION}  # TODO(SME): verify
+      unmet_recommended_supervision_penalty:
+                                   {value: 20000, source: MODEL_ASSUMPTION} # TODO(SME): verify
+
+    # Deliberately absent: any penalty on deviating from the closest-resource baseline.
+    # Surfacing deviations is the tool's purpose; penalising them would suppress the
+    # output the whole thing exists to produce.
+
+  # -------------------------------------------------------------------- supervision
+
+  supervision:
+    default_max_incidents_per_supervisor:
+      value: 1
+      source: MODEL_ASSUMPTION
+      note: >-
+        One ATGS can support multiple fire starts (NWCG_PMS_505_2025 p.99), but proximity
+        alone never implies simultaneous coverage. Anything above one requires the
+        scenario to state an explicit supervision group.
+
+    require_manual_approval_for_shared_coverage:
+      value: true
+      source: MODEL_ASSUMPTION
+      note: "TODO(SME): verify whether shared coverage needs dispatch/operations sign-off."
+
+  # ------------------------------------------------------------------------ geometry
+
+  geometry:
+    earth_radius_nm:
+      value: 3440.065
+      source: DERIVED_VALUE
+      note: "Mean Earth radius in nautical miles. Not an operational parameter."
+
+    # Multiplier applied to great-circle distance to approximate a real routing.
+    # Phase 0 models no terrain, airspace or TFRs; this is the crudest possible stand-in.
+    route_factor:
+      value: 1.0
+      source: MODEL_ASSUMPTION
+      note: "TODO(SME): verify. 1.0 means straight-line distance is used unmodified."
+
+  # -------------------------------------------------------------------------- solver
+
+  solver:
+    max_time_seconds:
+      value: 30
+      source: MODEL_ASSUMPTION
+      note: "Engineering limit, not an operational one."
+
+    num_workers:
+      value: 8
+      source: MODEL_ASSUMPTION
+      note: "Engineering limit. Determinism is preserved by a fixed random seed."
+
+    random_seed:
+      value: 20260923
+      source: MODEL_ASSUMPTION
+      note: "Fixed so the same scenario always yields the same plan."
