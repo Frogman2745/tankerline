@@ -32,6 +32,36 @@ def test_the_same_scenario_produces_the_same_plan(seed, params, ruleset, catalog
     assert first.baseline_plan.assignments == second.baseline_plan.assignments
 
 
+@pytest.mark.parametrize("seed", [13, 3, 21])
+def test_repeated_solves_never_diverge(seed, params, ruleset) -> None:
+    """Solving twice is not enough to catch this, which is how it was missed.
+
+    A fixed random seed does NOT make CP-SAT deterministic on its own. With a portfolio
+    of workers, tied optima are resolved by whichever worker finishes first, and seed 13
+    returned two different assignment sets with an identical objective value roughly one
+    run in six. The suite caught it as a flake before it was understood as a bug.
+
+    An audit record pins the configuration that produced a plan. If the same configuration
+    can produce two plans, the record proves nothing.
+    """
+    from tankerline.solver.context import build_context
+    from tankerline.solver.model import solve
+
+    context = build_context(generate_scenario(seed), params, ruleset)
+    signatures = {
+        tuple(sorted((a.aircraft_id, a.incident_id) for a in solve(context).assignments))
+        for _ in range(8)
+    }
+    assert len(signatures) == 1, (
+        f"seed {seed} produced {len(signatures)} different plans from one configuration"
+    )
+
+
+def test_the_solver_runs_single_threaded_for_determinism(params) -> None:
+    """Pins the fix. Raising this reintroduces the tied-optima race."""
+    assert params.solver_num_workers == 1
+
+
 # ------------------------------------------------------------------ demand caps
 
 

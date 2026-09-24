@@ -277,9 +277,15 @@ parameters:
       note: "Engineering limit, not an operational one."
 
     num_workers:
-      value: 8
+      value: 1
       source: MODEL_ASSUMPTION
-      note: "Engineering limit. Determinism is preserved by a fixed random seed."
+      note: >-
+        ONE worker, for determinism. A fixed random seed is NOT sufficient: with a
+        portfolio of 8 workers, tied optima are resolved by whichever worker finishes
+        first, and one scenario in six returned two different assignment sets with an
+        identical objective value. An audit record that cannot be reproduced is not an
+        audit record. Single-worker search is also ~3x faster here (5 ms against 16 ms),
+        because the portfolio overhead dominates on problems this small.
 
     random_seed:
       value: 20260923
