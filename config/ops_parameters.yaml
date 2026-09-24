@@ -227,6 +227,11 @@ parameters:
                                    {value: 250000, source: MODEL_ASSUMPTION, todo_sme: true} # TODO(SME): verify
       relaxed_overhead_supervision_penalty:
                                    {value: 5000000, source: MODEL_ASSUMPTION, todo_sme: true} # TODO(SME): verify
+      # Weight given to a SOFT dispatcher preference parsed from natural language
+      # ("prefer TANKER 101 on Hobo if you can"). How much a stated preference is worth
+      # against delivered capacity is a policy judgement, not an engineering constant,
+      # which is why it lives here rather than in the parser.
+      soft_dispatcher_preference:  {value: 50000, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
 
     # Deliberately absent: any penalty on deviating from the closest-resource baseline.
     # Surfacing deviations is the tool's purpose; penalising them would suppress the

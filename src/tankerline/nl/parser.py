@@ -20,6 +20,7 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, field
 
+from tankerline.config.parameters import OpsParameters
 from tankerline.domain.constraint import (
     ConstraintKind,
     ConstraintStrength,
@@ -30,16 +31,9 @@ from tankerline.nl.grounding import Resolution, ResolutionMethod, ScenarioVocabu
 from tankerline.nl.provider import (
     ConstraintProposal,
     LLMProvider,
-    ProviderResponse,
     ProviderUnavailableError,
     Usage,
 )
-
-#: Default penalty for a soft constraint the dispatcher did not weight.
-#:
-#: TODO(SME): verify. A soft constraint's weight is a policy judgement about how much a
-#: preference is worth against delivered capacity.
-DEFAULT_SOFT_PENALTY = 50_000
 
 #: Kinds requiring a count operand.
 NEEDS_COUNT = {
@@ -102,8 +96,15 @@ class ParseResult:
 class ConstraintParser:
     """Parses dispatcher prose into validated, grounded constraints."""
 
-    def __init__(self, provider: LLMProvider) -> None:
+    def __init__(self, provider: LLMProvider, params: OpsParameters | None = None) -> None:
         self.provider = provider
+        # How much a stated preference is worth against delivered capacity is a policy
+        # judgement, so the weight comes from ops_parameters.yaml like every other one.
+        self._params = params or OpsParameters.load()
+
+    @property
+    def soft_penalty(self) -> int:
+        return self._params.objective_weight("soft_dispatcher_preference")
 
     def parse(self, utterance: str, scenario: Scenario) -> ParseResult:
         """Parse one utterance against one scenario."""
@@ -233,7 +234,7 @@ class ConstraintParser:
                 aircraft_id=aircraft_resolution.resolved_id if aircraft_resolution else None,
                 incident_id=incident_resolution.resolved_id if incident_resolution else None,
                 count=proposal.count,
-                penalty=(DEFAULT_SOFT_PENALTY if strength is ConstraintStrength.SOFT else 0),
+                penalty=(self.soft_penalty if strength is ConstraintStrength.SOFT else 0),
                 origin_text=proposal.source_text or utterance,
                 rationale=proposal.rationale or None,
                 source_ids=("USER_PROVIDED",),
@@ -259,19 +260,9 @@ def apply_to_scenario(scenario: Scenario, result: ParseResult) -> Scenario:
     )
 
 
-def parse_all(
-    parser: ConstraintParser,
-    utterances: tuple[str, ...],
-    scenario: Scenario,
-) -> tuple[ParseResult, ...]:
-    return tuple(parser.parse(utterance, scenario) for utterance in utterances)
-
-
 __all__ = [
     "ConstraintParser",
     "ParseResult",
     "Rejection",
-    "ProviderResponse",
     "apply_to_scenario",
-    "parse_all",
 ]
