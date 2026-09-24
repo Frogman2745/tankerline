@@ -577,6 +577,14 @@ Known, unfixed, and not going to be fixed by more code:
   seeing which two questions failed, over 21 questions — selection on the evaluation set,
   not fixed by the result being large. What limits the risk is that it has no tunable
   parameter to fit: one jurisdiction statement, on or off.
+- **Every time-of-day limit is enforced against the last drop, not the landing.** The
+  model has no concept of an aircraft flying home, so a plan whose final drop lands one
+  minute inside the official daylight cutoff passes the check and is then airborne for the
+  whole return leg. 826 of 948 late-day assignments finish within an hour of the cutoff,
+  and the tightest has 0.1 minutes of slack against a 188 nm leg back. Found during the
+  DATA_SPEC gap analysis, reproducible with `python scripts/show_return_leg_gap.py`, and
+  **not fixed** — the correction needs two SME answers first. See
+  [docs/GAP_ANALYSIS.md](docs/GAP_ANALYSIS.md) item 3.
 - **No language model has been run.** Every parsing figure comes from a keyword stub.
 - **Nothing is deployed, and no CI build has run yet.**
 
@@ -610,6 +618,7 @@ data/sources/catalog.yaml       source records with verification status
 data/sites/cisrm_bases.yaml     CISRM p.107/p.108 base tables, transcribed verbatim
 docs/SPEC.md                    objective, architecture principle, scope, roadmap
 docs/DECISIONS.md               design decisions and their rationale (D-001..D-041)
+docs/GAP_ANALYSIS.md            code vs DATA_SPEC, with the open timing conflict
 src/tankerline/domain/          Pydantic domain model
 src/tankerline/solver/          CP-SAT model, infeasibility explanation
 src/tankerline/baseline/        closest-resource greedy planner
