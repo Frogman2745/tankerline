@@ -171,6 +171,13 @@ class SupervisionRule(Provenanced):
     #: incident whose night_ops_authorized gate is open.
     applies_to_night_ops: bool = False
 
+    #: Phrases that must appear on the cited page of the primary source.
+    #:
+    #: These make the citation checkable rather than decorative. A rule whose anchors no
+    #: longer appear at its cited page has drifted from the document that justifies it,
+    #: and tests/test_sop_rule_provenance.py fails rather than letting the citation rot.
+    source_anchors: tuple[str, ...] = ()
+
     @property
     def is_hard(self) -> bool:
         """Whether this rule enters the CP-SAT model as a hard constraint."""

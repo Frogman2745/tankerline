@@ -52,6 +52,11 @@ rules:
     severity: RECOMMENDED
     policy_profile: CALIFORNIA_CISRM_2026
     applies_to_night_ops: false
+    # Phrases that must appear on the cited page of the real document.
+    # tests/test_sop_rule_provenance.py checks these against the PDF,
+    # so a rule cannot drift away from the source that justifies it.
+    source_anchors:
+      - "three or more aircraft over/assigned"
     citation: {source_id: CA_CISRM_2026, page: "89-90"}
 
   # ------------------------------------------------------- OVERHEAD_REQUIRED (hard)
@@ -68,6 +73,11 @@ rules:
     severity: OVERHEAD_REQUIRED
     policy_profile: CALIFORNIA_CISRM_2026
     applies_to_night_ops: false
+    # Phrases that must appear on the cited page of the real document.
+    # tests/test_sop_rule_provenance.py checks these against the PDF,
+    # so a rule cannot drift away from the source that justifies it.
+    source_anchors:
+      - "Airtanker not IA rated"
     citation: {source_id: CA_CISRM_2026, page: "89-90"}
 
   - rule_id: CA_MAFFS
@@ -82,6 +92,11 @@ rules:
     severity: OVERHEAD_REQUIRED
     policy_profile: CALIFORNIA_CISRM_2026
     applies_to_night_ops: false
+    # Phrases that must appear on the cited page of the real document.
+    # tests/test_sop_rule_provenance.py checks these against the PDF,
+    # so a rule cannot drift away from the source that justifies it.
+    source_anchors:
+      - "MAFFS Endorsed"
     citation: {source_id: CA_CISRM_2026, page: "89-90"}
 
   - rule_id: CA_VLAT
@@ -96,6 +111,11 @@ rules:
     severity: OVERHEAD_REQUIRED
     policy_profile: CALIFORNIA_CISRM_2026
     applies_to_night_ops: false
+    # Phrases that must appear on the cited page of the real document.
+    # tests/test_sop_rule_provenance.py checks these against the PDF,
+    # so a rule cannot drift away from the source that justifies it.
+    source_anchors:
+      - "VLAT Endorsed"
     citation: {source_id: CA_CISRM_2026, page: "89-90"}
 
   - rule_id: CA_REQUESTED
@@ -112,6 +132,11 @@ rules:
     severity: OVERHEAD_REQUIRED
     policy_profile: CALIFORNIA_CISRM_2026
     applies_to_night_ops: false
+    # Phrases that must appear on the cited page of the real document.
+    # tests/test_sop_rule_provenance.py checks these against the PDF,
+    # so a rule cannot drift away from the source that justifies it.
+    source_anchors:
+      - "When requested by airtanker, ATGS, Lead, ATCO, or ASM"
     citation: {source_id: CA_CISRM_2026, page: "89-90"}
 
   - rule_id: CA_FOREIGN_GOVERNMENT
@@ -126,6 +151,11 @@ rules:
     severity: OVERHEAD_REQUIRED
     policy_profile: CALIFORNIA_CISRM_2026
     applies_to_night_ops: false
+    # Phrases that must appear on the cited page of the real document.
+    # tests/test_sop_rule_provenance.py checks these against the PDF,
+    # so a rule cannot drift away from the source that justifies it.
+    source_anchors:
+      - "Foreign Government airtankers"
     citation: {source_id: CA_CISRM_2026, page: "89-90"}
 
   - rule_id: CA_LOW_LIGHT_MULTI_ENGINE
@@ -143,6 +173,12 @@ rules:
     severity: OVERHEAD_REQUIRED
     policy_profile: CALIFORNIA_CISRM_2026
     applies_to_night_ops: false
+    # Phrases that must appear on the cited page of the real document.
+    # tests/test_sop_rule_provenance.py checks these against the PDF,
+    # so a rule cannot drift away from the source that justifies it.
+    source_anchors:
+      - "Multi-engine airtanker"
+      - "30 minutes after sunset"
     citation: {source_id: CA_CISRM_2026, page: "89-90"}
 
   - rule_id: CA_LEVEL_2_SEAT
@@ -164,6 +200,11 @@ rules:
     severity: OVERHEAD_REQUIRED
     policy_profile: CALIFORNIA_CISRM_2026
     applies_to_night_ops: false
+    # Phrases that must appear on the cited page of the real document.
+    # tests/test_sop_rule_provenance.py checks these against the PDF,
+    # so a rule cannot drift away from the source that justifies it.
+    source_anchors:
+      - "more than one other tactical aircraft"
     citation: {source_id: CA_CISRM_2026, page: "89-90"}
 
   # ------------------------------------------------ ORDER_REQUIRED (action item only)
@@ -183,6 +224,12 @@ rules:
     severity: ORDER_REQUIRED
     policy_profile: CALIFORNIA_CISRM_2026
     applies_to_night_ops: false
+    # Phrases that must appear on the cited page of the real document.
+    # tests/test_sop_rule_provenance.py checks these against the PDF,
+    # so a rule cannot drift away from the source that justifies it.
+    source_anchors:
+      - "Retardant drops in congested"
+      - "May use if no"
     citation: {source_id: CA_CISRM_2026, page: "89-90"}
 
   - rule_id: CA_WEATHER_COMPLEXITY
@@ -197,6 +244,11 @@ rules:
     severity: ORDER_REQUIRED
     policy_profile: CALIFORNIA_CISRM_2026
     applies_to_night_ops: false
+    # Phrases that must appear on the cited page of the real document.
+    # tests/test_sop_rule_provenance.py checks these against the PDF,
+    # so a rule cannot drift away from the source that justifies it.
+    source_anchors:
+      - "marginal weather, poor visibility, or turbulence"
     citation: {source_id: CA_CISRM_2026, page: "89-90"}
 
 # Which roles a role can satisfy. An ASM performs Lead and ATGS duties simultaneously
