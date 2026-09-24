@@ -69,10 +69,9 @@ def report(title: str, declared: list[str], present: set[str], *, show_extra: bo
     status = (
         "MATCHES" if not missing else ("PARTIAL" if len(missing) < len(declared_set) else "MISSING")
     )
+    present_count = len(declared_set) - len(missing)
     print(f"\n{title}")
-    print(
-        f"  verdict: {status}   ({len(declared_set) - len(missing)}/{len(declared_set)} declared items present)"
-    )
+    print(f"  verdict: {status}   ({present_count}/{len(declared_set)} declared present)")
     if missing:
         print(f"  MISSING from code : {', '.join(missing)}")
     if extra and show_extra:

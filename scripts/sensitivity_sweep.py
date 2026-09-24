@@ -1,0 +1,331 @@
+"""Which placeholder parameters actually change the plan?
+
+    python scripts/sensitivity_sweep.py
+    python scripts/sensitivity_sweep.py --seeds 50 --json
+
+Sixty of seventy-five operational parameters are unverified placeholders. They are not
+equally worth an SME's time: some change the answer on almost every scenario, and some
+change nothing at all because nothing in the corpus reaches them. This ranks them by how
+often varying one flips the plan, so verification effort goes where it moves the output.
+
+HOW IT WORKS. Run the corpus once with the shipped values to get a baseline plan per seed.
+Then, for each parameter, re-run the whole corpus with that parameter at the low end of a
+plausible range and again at the high end, and count the seeds whose plan differs. One
+parameter moves at a time; interactions are not measured and are not claimed.
+
+THE RANGES ARE MINE, NOT AN SME'S. Every range below is a stated modelling assumption by
+the author of this script, who is not a wildfire aviation expert. They are chosen to be
+plausible rather than extreme -- a range wide enough to make anything look sensitive
+proves nothing. The ranges are printed with the results so the ranking can be read as
+"sensitive across THIS band" rather than as a property of the parameter itself.
+
+WHAT "CHANGED" MEANS. The plan signature is the set of (aircraft, incident) pairs plus the
+solver status. A parameter that shifts gallons or timing without moving a single aircraft
+scores zero here, which is the intended reading: this measures allocation decisions, not
+arithmetic.
+"""
+
+from __future__ import annotations
+
+import argparse
+import copy
+import json
+import sys
+import time
+from dataclasses import asdict, dataclass, field
+
+import yaml
+
+from tankerline.config.parameters import DEFAULT_PARAMETERS_PATH, OpsParameters
+from tankerline.config.rules import RuleSet
+from tankerline.generator.synthetic import generate_scenario
+from tankerline.run import run_allocation
+
+#: (dotted-path prefix, low multiplier, high multiplier, why this band is plausible).
+#: Applied to whatever the shipped value is, so a 10-minute mobilization is tested at 5
+#: and 20 while a 30-minute one is tested at 15 and 60.
+FAMILY_BANDS: list[tuple[str, float, float, str]] = [
+    (
+        "planning.mobilization_time_minutes",
+        0.5,
+        2.0,
+        "wheels-up delay varies with crew readiness and time of day",
+    ),
+    (
+        "cycle.service_time_minutes",
+        0.5,
+        2.0,
+        "loading rate varies with base equipment and queueing",
+    ),
+    (
+        "cycle.turnaround_time_minutes",
+        0.5,
+        2.0,
+        "ground time varies with base congestion",
+    ),
+    (
+        "cycle.default_cruise_speed_knots",
+        0.8,
+        1.2,
+        "published cruise varies less than timing; +/-20% covers load and wind",
+    ),
+    (
+        "cycle.max_response_radius_nm",
+        0.6,
+        1.4,
+        "a policy limit rather than a physical one, so a wider band is plausible",
+    ),
+    (
+        "wind.max_sustained_wind_knots",
+        0.6,
+        1.4,
+        "category wind limits differ between agencies and airframes",
+    ),
+    (
+        "value_at_risk.weights",
+        0.25,
+        4.0,
+        "relative weights are pure modelling choice; a 16x spread is fair game",
+    ),
+    (
+        "objective.weights",
+        0.25,
+        4.0,
+        "relative weights are pure modelling choice; a 16x spread is fair game",
+    ),
+    # The four below are flagged by a TODO(SME) note rather than by `todo_sme: true`.
+    # scripts/todo_sme.py counts them (60 of 75); a scan keyed only on the boolean field
+    # misses them -- and they are exactly the ones likely to dominate, because they scale
+    # the whole scoring window and every distance in the model.
+    (
+        "planning.default_evaluation_window_minutes",
+        0.5,
+        2.0,
+        "how far ahead a plan is scored is a policy choice, not a measurement",
+    ),
+    (
+        "duty.minimum_remaining_duty_minutes",
+        0.5,
+        3.0,
+        "the floor for accepting a first sortie; agency duty rules differ",
+    ),
+    (
+        "geometry.route_factor",
+        1.0,
+        1.3,
+        "great-circle vs flown track; 1.0 is straight-line and cannot go lower",
+    ),
+]
+
+
+@dataclass
+class PlanSignature:
+    assignments: frozenset
+    status: str
+    unmet_incidents: frozenset
+    supervision: frozenset
+
+    def differs_from(self, other: PlanSignature) -> list[str]:
+        what: list[str] = []
+        if self.status != other.status:
+            what.append("feasibility")
+        if self.assignments != other.assignments:
+            what.append("assignments")
+        if self.unmet_incidents != other.unmet_incidents:
+            what.append("unmet demand")
+        if self.supervision != other.supervision:
+            what.append("supervision")
+        return what
+
+
+@dataclass
+class Result:
+    parameter: str
+    placeholder: float
+    low: float
+    high: float
+    rationale: str
+    seeds_changed: int
+    seeds_total: int
+    changes: dict[str, int] = field(default_factory=dict)
+
+    @property
+    def percent_changed(self) -> float:
+        return 100.0 * self.seeds_changed / self.seeds_total if self.seeds_total else 0.0
+
+    @property
+    def what_changed(self) -> str:
+        if not self.changes:
+            return "nothing"
+        return ", ".join(
+            f"{kind} ({count})" for kind, count in sorted(self.changes.items(), key=lambda x: -x[1])
+        )
+
+
+def signature_of(result) -> PlanSignature:
+    plan = result.optimized_plan
+    return PlanSignature(
+        assignments=frozenset((a.aircraft_id, a.incident_id) for a in plan.assignments),
+        status=plan.solver_status.value,
+        unmet_incidents=frozenset(u.incident_id for u in plan.unmet_demand),
+        supervision=frozenset(
+            (s.supervision_resource_id, s.incident_id) for s in plan.supervision_assignments
+        ),
+    )
+
+
+def placeholder_paths(raw: dict) -> list[tuple[str, int]]:
+    """Every dotted path under `parameters:` carrying todo_sme with a numeric value."""
+    found: list[tuple[str, int]] = []
+
+    def walk(node, path: str) -> None:
+        if not isinstance(node, dict):
+            return
+        if "value" in node and not isinstance(node["value"], dict):
+            # Match scripts/todo_sme.py: the boolean field OR a TODO(SME) note. Keying
+            # only on the boolean silently skipped four parameters, including the
+            # evaluation window and the route factor.
+            flagged = node.get("todo_sme") or "TODO(SME)" in str(node.get("note", ""))
+            numeric = isinstance(node["value"], (int, float)) and not isinstance(
+                node["value"], bool
+            )
+            if flagged and numeric:
+                found.append((path, node["value"]))
+            return
+        for key, child in node.items():
+            walk(child, f"{path}.{key}" if path else key)
+
+    walk(raw.get("parameters", {}), "")
+    return found
+
+
+def band_for(path: str) -> tuple[float, float, str] | None:
+    for prefix, low, high, why in FAMILY_BANDS:
+        if path.startswith(prefix):
+            return low, high, why
+    return None
+
+
+def set_at(raw: dict, dotted: str, value) -> None:
+    node = raw["parameters"]
+    parts = dotted.split(".")
+    for part in parts:
+        node = node[part]
+    node["value"] = value
+
+
+def baseline_signatures(seeds: range, params: OpsParameters, ruleset: RuleSet) -> dict:
+    return {
+        seed: signature_of(run_allocation(generate_scenario(seed), params, ruleset))
+        for seed in seeds
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--seeds", type=int, default=50)
+    parser.add_argument("--json", action="store_true")
+    parser.add_argument("--top", type=int, default=100)
+    args = parser.parse_args(argv)
+
+    seeds = range(args.seeds)
+    raw = yaml.safe_load(DEFAULT_PARAMETERS_PATH.read_text(encoding="utf-8"))
+    ruleset = RuleSet.load()
+
+    started = time.perf_counter()
+    base = baseline_signatures(seeds, OpsParameters(copy.deepcopy(raw)), ruleset)
+    if not args.json:
+        print(
+            f"baseline: {len(base)} seeds in {time.perf_counter() - started:.1f}s", file=sys.stderr
+        )
+
+    candidates = placeholder_paths(raw)
+    results: list[Result] = []
+    skipped: list[str] = []
+
+    for index, (path, shipped) in enumerate(candidates, 1):
+        band = band_for(path)
+        if band is None:
+            skipped.append(path)
+            continue
+        low_mult, high_mult, why = band
+        if isinstance(shipped, float):
+            low, high = round(shipped * low_mult, 3), round(shipped * high_mult, 3)
+        else:
+            low = max(1, round(shipped * low_mult)) if shipped else 0
+            high = max(1, round(shipped * high_mult)) if shipped else 0
+
+        changed_seeds: set[int] = set()
+        changes: dict[str, int] = {}
+
+        for value in (low, high):
+            if value == shipped:
+                continue
+            variant = copy.deepcopy(raw)
+            set_at(variant, path, value)
+            params = OpsParameters(variant)
+            for seed in seeds:
+                try:
+                    signature = signature_of(
+                        run_allocation(generate_scenario(seed), params, ruleset)
+                    )
+                except Exception:  # noqa: BLE001 - a variant that cannot solve is a finding
+                    changed_seeds.add(seed)
+                    changes["error"] = changes.get("error", 0) + 1
+                    continue
+                what = signature.differs_from(base[seed])
+                if what:
+                    changed_seeds.add(seed)
+                    for kind in what:
+                        changes[kind] = changes.get(kind, 0) + 1
+
+        results.append(
+            Result(
+                parameter=path,
+                placeholder=shipped,
+                low=low,
+                high=high,
+                rationale=why,
+                seeds_changed=len(changed_seeds),
+                seeds_total=len(seeds),
+                changes=changes,
+            )
+        )
+        if not args.json:
+            print(f"  [{index}/{len(candidates)}] {path}", file=sys.stderr)
+
+    results.sort(key=lambda r: (-r.seeds_changed, r.parameter))
+
+    if args.json:
+        print(json.dumps({"results": [asdict(r) for r in results], "skipped": skipped}, indent=2))
+        return 0
+
+    print()
+    print("Sensitivity of placeholder parameters")
+    print("=" * 108)
+    print(f"{len(results)} parameters, {args.seeds} seeds each, one parameter varied at a time.")
+    print("Ranges are the SCRIPT AUTHOR'S stated assumption, not an SME's. See --help.")
+    print()
+    print(f"{'parameter':<58}{'placeholder':>12}{'range':>16}{'% seeds':>9}  what changed")
+    print("-" * 108)
+    for result in results[: args.top]:
+        span = f"{result.low:g}-{result.high:g}"
+        print(
+            f"{result.parameter:<58}{result.placeholder:>12g}{span:>16}"
+            f"{result.percent_changed:>8.0f}%  {result.what_changed}"
+        )
+
+    movers = [r for r in results if r.seeds_changed]
+    print()
+    print(f"{len(movers)} of {len(results)} parameters changed at least one plan.")
+    print(f"{len(results) - len(movers)} changed nothing across {args.seeds} seeds.")
+    if skipped:
+        print(f"{len(skipped)} placeholder(s) had no band defined and were skipped: {skipped}")
+    print()
+    print("A parameter that changed nothing is not proven irrelevant -- it may simply be")
+    print("unreachable in this synthetic corpus, which is itself worth knowing.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

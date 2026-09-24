@@ -48,14 +48,15 @@ just becomes harder to talk to.
 | Supervision rules exercised by the corpus | **10 of 10** |
 | Baseline/solver disagreements on feasibility | 0 |
 | Test suite | 465 tests, 32 s (418 pass, 47 skip and 10 s without the SOP PDFs) |
-| Operational parameters awaiting SME verification | **60 of 75** |
+| Operational parameters awaiting SME verification | **60 of 75** *(9 of them wired to nothing — see below)* |
 | NL parsing: hallucinated references / assignment leaks / over-extractions | **0 / 0 / 0** |
 | NL parsing: exact match *(offline provider only -- see below)* | 50/51 |
 | Supervision rules verified against the primary source PDF | **12 of 12 anchors** |
 | SOP citation: page accuracy @5 / MRR / support @5 | **100% / 0.873 / 100%** |
 | SOP citation: answered from the wrong document | **0%** *(was 23.8%)* |
-| Plan latency, p50 / p95 *(4 incidents, 10 aircraft)* | **7.9 ms / 16.4 ms** |
+| Plan latency, p50 / p95 *(4 incidents, 10 aircraft)* | **6.7 ms / 14.5 ms** |
 | Model calls per plan | **at most 1**, never during solving |
+| Placeholder parameters that change a plan | **31 of 59 swept**; top mover `route_factor` at 66% |
 | **Expert replay: agreement with SME judgment** | **not measured &mdash; no SME has authored a case** *(and counts, not percentages, below 10 scenarios)* |
 
 **The parsing accuracy figure above was produced by a deterministic keyword stub, not by a
@@ -257,11 +258,11 @@ python scripts/benchmark.py --runs 50
 
 | | p50 | p95 |
 |---|---|---|
-| `run_allocation` — both plans, both validated | 7.9 ms | 16.4 ms |
-| CP-SAT solve alone | 5.0 ms | 10.4 ms |
+| `run_allocation` — both plans, both validated | 6.7 ms | 14.5 ms |
+| CP-SAT solve alone | 4.6 ms | 10.1 ms |
 | Independent validator alone | 0.4 ms | 0.6 ms |
 | Constraint parse, offline provider | 0.0 ms | 0.1 ms |
-| `POST /api/plan`, whole round trip in process | 11.4 ms | 21.1 ms |
+| `POST /api/plan`, whole round trip in process | 9.6 ms | 20.6 ms |
 
 Measured over 50 seeded scenarios: 2–6 incidents, 5–14 aircraft, 6–11 sites, median 4
 incidents and 10 aircraft. **Scenario size dominates these numbers, so a latency quoted
@@ -306,6 +307,10 @@ published rate card would be inventing a number this README is not entitled to.
 | NL parsing, safety | same | 0 hallucinations, 0 leaks, 0 over-extractions |
 | SOP citation, page@5 / MRR / support@5 | `python scripts/eval_sop_retrieval.py --retriever all --precedence both` | 100% / 0.873 / 100% |
 | Container contract, no daemon | `python scripts/verify_container_contract.py` | all checks pass |
+| Placeholder sensitivity | `python scripts/sensitivity_sweep.py --seeds 50` | [31 of 59 move a plan](docs/SENSITIVITY.md) |
+| Secret scan, tree and full history | `python scripts/scan_secrets.py` | 0 findings across 216 blobs |
+| Source documents match their checksums | `python scripts/fetch_sources.py --check` | 2 of 2 verified |
+| DATA_SPEC conformance | `python scripts/check_data_spec.py` | [98/98 fields, 4 conflicts](docs/GAP_ANALYSIS.md) |
 | Container build and run | `.github/workflows/ci.yml` | **never run &mdash; not yet pushed to a remote** |
 | **Expert replay** | `python scripts/eval_replay.py` | **NOT YET MEASURED** |
 
@@ -586,6 +591,14 @@ exercise the shipped path is measuring a different program.
 
 Known, unfixed, and not going to be fixed by more code:
 
+- **Nine of the placeholder parameters are wired to nothing.** Every
+  `wind.max_sustained_wind_knots.*` value is marked `TODO(SME)`, but `max_wind_knots()` has
+  no callers and there is no wind field anywhere in the domain model. They are 15% of the
+  SME review queue and verifying them would change nothing. Found by the sensitivity sweep;
+  see [docs/SENSITIVITY.md](docs/SENSITIVITY.md).
+- **The most influential value in the model is `route_factor`, and it is 1.0.** Every
+  distance is a straight line. It moves more plans than any operational limit (66% of
+  seeds) and 1.0 is the one value it certainly should not be.
 - **Every operational figure is a placeholder.** 60 of 75 parameters are marked
   `TODO(SME)`. A plan that respects them is arithmetically consistent and operationally
   unfounded.
