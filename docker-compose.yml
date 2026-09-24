@@ -1,0 +1,26 @@
+# Tankerline — NOT FOR OPERATIONAL USE.
+#
+#   docker compose up --build
+#   docker compose build --build-arg FETCH_SOP=true   # include the SOP corpus
+#
+# Then open http://localhost:8010
+
+services:
+  tankerline:
+    build:
+      context: .
+      args:
+        FETCH_SOP: "${FETCH_SOP:-false}"
+    ports:
+      - "8010:8010"
+    environment:
+      # Reminder for anyone reading `docker inspect`.
+      TANKERLINE_NOT_FOR_OPERATIONAL_USE: "1"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: unless-stopped

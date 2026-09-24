@@ -1,0 +1,19 @@
+.git
+.venv
+__pycache__
+*.py[cod]
+.pytest_cache
+.ruff_cache
+*.egg-info
+htmlcov
+.coverage
+
+# Large fetched sources. The image fetches them at build time when SOP retrieval is
+# wanted; baking a local copy in would make the image depend on the builder's machine.
+data/faa/*.zip
+data/faa/*.csv
+data/sop/*.pdf
+
+docs/
+evals/
+tests/
