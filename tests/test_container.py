@@ -121,9 +121,7 @@ def test_the_dockerignore_keeps_what_the_service_reads(dockerfile: str) -> None:
     )
     for path in required:
         excluded = [
-            p
-            for p in patterns
-            if fnmatch.fnmatch(path, p) or path.startswith(p.rstrip("/") + "/")
+            p for p in patterns if fnmatch.fnmatch(path, p) or path.startswith(p.rstrip("/") + "/")
         ]
         assert not excluded, f"{path} is excluded from the image by {excluded}"
 

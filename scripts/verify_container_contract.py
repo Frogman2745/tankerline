@@ -149,18 +149,14 @@ def main(argv: list[str] | None = None) -> int:
         for name in ("health", "meta", "ui", "js", "css", "plan"):
             check.assert_that(payload[name] == 200, f"{name} responds 200")
         check.assert_that(payload["assignments"] > 0, "a plan is produced from this layout")
-        check.assert_that(
-            payload["approval"] == "PENDING_HUMAN_APPROVAL", "approval stays pending"
-        )
+        check.assert_that(payload["approval"] == "PENDING_HUMAN_APPROVAL", "approval stays pending")
 
         # 6. healthcheck ---------------------------------------------------------------
         print("\n[6/6] checking the Dockerfile's own healthcheck command")
         dockerfile = DOCKERFILE.read_text(encoding="utf-8")
         match = re.search(r'HEALTHCHECK[^\n]*\n\s*CMD python -c "(.+?)"', dockerfile, re.DOTALL)
         if check.assert_that(match is not None, "a healthcheck is defined"):
-            check.assert_that(
-                "/api/health" in match.group(1), "the healthcheck probes /api/health"
-            )
+            check.assert_that("/api/health" in match.group(1), "the healthcheck probes /api/health")
 
     finally:
         if not args.keep and workdir.exists():

@@ -183,7 +183,7 @@ for constraint in result.constraints:
 for rejection in result.rejections:
     print("REJECTED:", rejection)
 
-constrained = apply_to_scenario(scenario, result)   # only valid constraints attach
+constrained = apply_to_scenario(scenario, result)  # only valid constraints attach
 ```
 
 Run against the real California base network — incidents and aircraft stay synthetic,
