@@ -14,3 +14,7 @@ data/faa/*.csv
 # Public SOP PDFs. Public-domain works of government, but 5.5 MB of source document does
 # not belong in the repository. scripts/fetch_sop_documents.py retrieves them.
 data/sop/*.pdf
+
+# Scratch directory for scripts/verify_container_contract.py. The script removes it on
+# exit, but --keep leaves it behind for inspection.
+.container-check/
