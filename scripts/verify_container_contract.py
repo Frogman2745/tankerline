@@ -23,6 +23,12 @@ What it checks, in the order the Dockerfile does it:
 What it cannot check: that the base image exists, that ``pip`` behaves the same on
 python:3.12-slim, that the non-root user can read what it needs, or anything about the
 runtime sandbox. Those need a real build.
+
+Those four are exactly what ``.github/workflows/ci.yml`` covers, on a hosted runner that
+already has Docker. This script remains the thing to run locally, where a daemon may not
+exist; CI is the thing that proves the image. Neither replaces the other -- this one
+catches packaging mistakes in seconds, and caught the ``__file__``-relative path bug that
+a green build would have shipped happily.
 """
 
 from __future__ import annotations
@@ -58,7 +64,18 @@ class Check:
 
 
 def run(command: list[str], cwd: Path | None = None) -> subprocess.CompletedProcess:
-    return subprocess.run(command, cwd=cwd, capture_output=True, text=True)
+    """Run a command, treating "not installed" as a failed run rather than a crash.
+
+    This script has to work on a machine that has never heard of ``uv`` -- a CI runner,
+    say. Letting FileNotFoundError escape would abort the whole verification because an
+    optional tool was missing, which is the opposite of what the fallbacks below are for.
+    """
+    try:
+        return subprocess.run(command, cwd=cwd, capture_output=True, text=True)
+    except (FileNotFoundError, NotADirectoryError):
+        return subprocess.CompletedProcess(
+            command, returncode=127, stdout="", stderr=f"{command[0]}: not found"
+        )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -102,9 +119,14 @@ def main(argv: list[str] | None = None) -> int:
             run([python, "-m", "venv", str(venv)])
         interpreter = venv / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
 
+        # uv when it is present, the venv's own pip when it is not. The thing being
+        # verified is that the wheel installs with its extra, not which installer did it.
         install = run(
             ["uv", "pip", "install", "--python", str(interpreter), f"{wheel}[api]", "httpx"]
         )
+        if install.returncode != 0:
+            install = run([str(interpreter), "-m", "pip", "install", f"{wheel}[api]", "httpx"])
+
         if not check.assert_that(install.returncode == 0, "wheel installs with its [api] extra"):
             print(install.stderr[-1500:])
             return 1

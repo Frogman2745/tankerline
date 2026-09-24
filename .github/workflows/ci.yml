@@ -1,0 +1,163 @@
+# Tankerline CI.
+#
+# The container job exists to close the four gaps that
+# `scripts/verify_container_contract.py` names and cannot check without a daemon: that the
+# base image exists, that pip behaves the same on python:3.12-slim, that the non-root user
+# can read what it needs, and that the runtime sandbox works. Each has a step below that
+# fails loudly rather than a comment claiming it is fine.
+#
+# GitHub's hosted Ubuntu runners ship with Docker, so nothing has to be installed on any
+# developer machine for this to run.
+
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  IMAGE: tankerline:ci
+  PORT: "8010"
+
+jobs:
+  test:
+    name: Lint and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[api,dev]"
+
+      - name: Ruff
+        run: |
+          ruff check .
+          ruff format --check .
+
+      # The SOP PDFs are gitignored public documents, so they are absent here and the
+      # tests that need them skip. That is the documented no-corpus path, and running it
+      # in CI means the skip logic itself stays exercised.
+      - name: Test
+        run: pytest -q
+
+      - name: Container contract, without a daemon
+        run: python scripts/verify_container_contract.py
+
+  container:
+    name: Build and run the image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # GAP 1: the base image exists and pip resolves the [api] extra on python:3.12-slim.
+      # A failure here is the whole reason this job exists.
+      - name: Build
+        run: docker build --build-arg FETCH_SOP=false -t "$IMAGE" .
+
+      # GAP 4: the runtime sandbox. Same flags as docker-compose.yml, so a plan is served
+      # from a read-only root filesystem with no new privileges and every capability
+      # dropped -- not from a permissive ad-hoc container that proves less.
+      - name: Run under the compose security settings
+        run: |
+          docker run -d --name tankerline \
+            --read-only --tmpfs /tmp \
+            --security-opt no-new-privileges:true \
+            --cap-drop ALL \
+            -p "${PORT}:${PORT}" \
+            "$IMAGE"
+
+      - name: Wait for the container's own healthcheck to report healthy
+        run: |
+          # Polls HEALTHCHECK rather than curling the endpoint directly, so the
+          # healthcheck defined in the Dockerfile is the thing under test.
+          for _ in $(seq 1 60); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' tankerline 2>/dev/null || echo starting)
+            echo "health: $status"
+            [ "$status" = "healthy" ] && exit 0
+            [ "$status" = "unhealthy" ] && break
+            sleep 2
+          done
+          echo "::error::the container never became healthy"
+          docker logs tankerline
+          exit 1
+
+      # GAP 3: the non-root user. The local script cannot check this at all.
+      - name: Assert the process is not root
+        run: |
+          uid=$(docker exec tankerline id -u)
+          name=$(docker exec tankerline id -un)
+          echo "running as $name ($uid)"
+          [ "$uid" = "10001" ] || { echo "::error::expected uid 10001, got $uid"; exit 1; }
+          [ "$name" = "tankerline" ] || { echo "::error::expected user tankerline, got $name"; exit 1; }
+
+      - name: Assert the non-root user can read the configuration it needs
+        run: |
+          for f in config/ops_parameters.yaml config/supervision_rules.yaml \
+                   config/source_precedence.yaml data/sites/cisrm_bases.yaml \
+                   data/sites/faa_coordinates.json data/sources/catalog.yaml; do
+            docker exec tankerline test -r "/app/$f" \
+              || { echo "::error::tankerline cannot read /app/$f"; exit 1; }
+            echo "readable: $f"
+          done
+
+      - name: Serve one plan
+        run: |
+          set -euo pipefail
+          code=$(curl -s -o /tmp/plan.json -w '%{http_code}' \
+            -X POST "http://127.0.0.1:${PORT}/api/plan" \
+            -H 'content-type: application/json' -d '{"seed": 13}')
+          [ "$code" = "200" ] || { echo "::error::/api/plan returned $code"; cat /tmp/plan.json; exit 1; }
+          python - <<'PY'
+          import json, sys
+          plan = json.load(open("/tmp/plan.json"))
+          assignments = plan["result"]["optimized_plan"]["assignments"]
+          approval = plan["approval"]["status"]
+          print(f"{len(assignments)} assignments, approval {approval}")
+          if not assignments:
+              sys.exit("the container produced a plan with no assignments")
+          # The architecture principle, asserted against a running container rather than
+          # against the source: nothing here is ever approved by the software.
+          if approval != "PENDING_HUMAN_APPROVAL":
+              sys.exit(f"approval status is {approval!r}, expected PENDING_HUMAN_APPROVAL")
+          PY
+
+      - name: Serve the UI and its assets
+        run: |
+          set -euo pipefail
+          for path in / /static/app.js /static/style.css /api/health /api/meta; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}${path}")
+            [ "$code" = "200" ] || { echo "::error::$path returned $code"; exit 1; }
+            echo "200 $path"
+          done
+
+      - name: A missing SOP corpus degrades one endpoint rather than the service
+        run: |
+          # Built with FETCH_SOP=false, so this must be a clean 503 and the plan endpoint
+          # above must still have worked.
+          code=$(curl -s -o /dev/null -w '%{http_code}' \
+            "http://127.0.0.1:${PORT}/api/sop/search?q=supervision")
+          echo "sop search returned $code"
+          [ "$code" = "503" ] || { echo "::error::expected 503 without the corpus, got $code"; exit 1; }
+
+      - name: Assert the root filesystem really is read-only
+        run: |
+          if docker exec tankerline sh -c 'touch /app/should-not-work' 2>/dev/null; then
+            echo "::error::the root filesystem is writable; the sandbox is not applied"
+            exit 1
+          fi
+          echo "root filesystem is read-only, as intended"
+
+      - name: Logs
+        if: always()
+        run: docker logs tankerline || true
+
+      - name: Stop
+        if: always()
+        run: docker rm -f tankerline || true

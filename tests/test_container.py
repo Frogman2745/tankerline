@@ -159,3 +159,61 @@ def test_the_verification_script_is_present_and_documented() -> None:
     prose = " ".join(script.read_text(encoding="utf-8").split())
     assert "never been built" in prose, "the script no longer says the image is unbuilt"
     assert "NOT verified" in prose, "the script no longer says what it cannot check"
+
+
+# ------------------------------------------------------------------ CI
+
+
+WORKFLOW = REPO / ".github" / "workflows" / "ci.yml"
+
+
+@pytest.fixture(scope="module")
+def workflow() -> dict:
+    import yaml
+
+    return yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+
+
+def _all_run_steps(workflow: dict, job: str) -> str:
+    return "\n".join(step.get("run", "") for step in workflow["jobs"][job]["steps"])
+
+
+def test_ci_builds_and_runs_the_image(workflow: dict) -> None:
+    """The verification script says what it cannot check. CI is where that happens."""
+    steps = _all_run_steps(workflow, "container")
+    assert "docker build" in steps
+    assert "docker run" in steps
+
+
+def test_ci_closes_the_gaps_the_local_script_names(workflow: dict) -> None:
+    """Each gap in verify_container_contract.py's docstring needs a step that covers it.
+
+    Without this, the script can go on promising that CI covers the base image and the
+    non-root user long after somebody deleted the steps that did.
+    """
+    steps = _all_run_steps(workflow, "container")
+
+    # the base image, and pip on python:3.12-slim
+    assert "docker build" in steps
+    # the non-root user, and that it can read what it needs
+    assert "id -u" in steps and "10001" in steps
+    # the runtime sandbox, with the same flags as docker-compose.yml
+    for flag in ("--read-only", "no-new-privileges:true", "--cap-drop"):
+        assert flag in steps, f"CI does not run the container with {flag}"
+    # the healthcheck the Dockerfile defines, rather than a curl that bypasses it
+    assert ".State.Health.Status" in steps
+
+
+def test_ci_asserts_nothing_is_auto_approved(workflow: dict) -> None:
+    """The architecture principle, checked against a running container.
+
+    A plan served by the image must still come back pending human approval.
+    """
+    assert "PENDING_HUMAN_APPROVAL" in _all_run_steps(workflow, "container")
+
+
+def test_ci_runs_the_tests_and_the_linter(workflow: dict) -> None:
+    steps = _all_run_steps(workflow, "test")
+    assert "pytest" in steps
+    assert "ruff check" in steps
+    assert "ruff format --check" in steps
