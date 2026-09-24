@@ -36,7 +36,7 @@ just becomes harder to talk to.
 
 ---
 
-## Status: Phases 0, 1 and 2 complete
+## Status: Phases 0-3 complete
 
 | Measure | Result |
 |---|---|
@@ -47,7 +47,7 @@ just becomes harder to talk to.
 | Infeasible scenarios returning named contradicting constraints | 100% |
 | Supervision rules exercised by the corpus | **10 of 10** |
 | Baseline/solver disagreements on feasibility | 0 |
-| Test suite | 357 tests, 15 s (315 without the SOP PDFs) |
+| Test suite | 390 tests, 25 s (348 without the SOP PDFs) |
 | Operational parameters awaiting SME verification | **59 of 74** |
 | NL parsing: hallucinated references / assignment leaks / over-extractions | **0 / 0 / 0** |
 | NL parsing: exact match *(offline provider only -- see below)* | 50/51 |
@@ -100,6 +100,14 @@ Latency and cost arrive in Phase 4, when there is something to measure.
 14. **BM25 + dense (LSA) + reciprocal rank fusion**, with a citation eval that measures
     page accuracy and *support* separately.
 
+### Phase 3
+
+15. **HTTP service** — plan, parse and SOP endpoints. No approve endpoint, no mutating
+    verb, and the disclaimer travels in every payload.
+16. **Map UI** — one page, no framework, no build step, no CDN. Renders with zero
+    network egress.
+17. **Container** — two-stage, non-root, read-only root filesystem, healthcheck.
+
 ---
 
 ## Quick start
@@ -134,6 +142,16 @@ python scripts/eval_nl_parser.py
 
 ```bash
 python scripts/fetch_sop_documents.py && python scripts/eval_sop_retrieval.py --retriever all
+```
+
+Run the service and open <http://localhost:8010>:
+
+```bash
+uvicorn tankerline.api.app:app --port 8010
+```
+
+```bash
+docker compose up --build
 ```
 
 ```python
@@ -265,6 +283,15 @@ exists so the result is not a claim about a blind checker — it hands the valid
 deliberately illegal plans and asserts the specific violation comes back — but no amount of
 that substitutes for expert review.
 
+### The container has never been built, and nothing is deployed
+
+Docker is unavailable in the environment this was developed in. The `Dockerfile` and
+`docker-compose.yml` are written and reviewed but **unbuilt and unrun**. What *was*
+verified is the layer beneath: the wheel builds, installs into a clean virtualenv, and
+serves the API and UI from a simulated container layout &mdash; which is how the
+`__file__`-relative path bug was caught. The image itself remains unverified, and there
+is no live demo.
+
 ### The hybrid retriever is not the default, because it measured worse
 
 Phase 2 was specified as hybrid BM25 + dense + RRF. It is all built and all measured:
@@ -349,6 +376,6 @@ scripts/todo_sme.py             generated TODO(SME) inventory
 | **0** ✅ | Domain model, CP-SAT solver, baseline, deviation report, independent validator |
 | **1** ✅ | NL → constraint parser behind a provider interface, with parsing accuracy measured |
 | **2** ✅ | SOP retrieval over the real documents, with citation accuracy measured |
-| 3 | FastAPI service, map UI, Docker, deploy |
+| **3** ◐ | FastAPI service, map UI, Docker &mdash; *not deployed; container unbuilt* |
 | 4 | Expert replay evals; README reporting cost, p50/p95 latency and failure modes |
 | 5 | Rolling-horizon event-driven re-planning, sortie sequencing, full duty accounting |

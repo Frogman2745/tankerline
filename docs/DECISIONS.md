@@ -535,3 +535,63 @@ eval, not by assuming.
 
 **Why the weights are not tuned.** Twenty-one labelled questions is far too few to fit
 fusion weights against without simply memorising them.
+
+---
+
+## D-033 — There is no approve endpoint
+
+**Decision.** The API reports an approval state that is permanently
+`PENDING_HUMAN_APPROVAL`, and no route can change it. A test asserts the route table
+contains nothing named approve, dispatch, execute, order or send, and no mutating verb.
+
+**Why not just add one.** Approving a plan is an act of authority by a qualified person,
+recorded by whatever system acts on it. Tankerline does not act on plans, so an approval
+stored here would look official while meaning nothing — the worst combination. It would
+also make the service *appear* to be the system of record for a decision it has no part
+in, which is exactly how a decision-support tool becomes mistaken for a dispatch system.
+
+---
+
+## D-034 — The disclaimer travels in the payload
+
+**Decision.** Every plan, health and meta response carries `not_for_operational_use` and
+the disclaimer text. The plan also carries the placeholder-parameter count.
+
+**Why not only the UI banner.** JSON outlives the page that fetched it. A response gets
+pasted into a chat, saved to a file, forwarded to somebody who never loaded the page and
+never saw the README. The caveat has to be attached to the thing that travels.
+
+---
+
+## D-035 — Resources are found, not assumed
+
+**Decision.** `paths.py` resolves the configuration root from `TANKERLINE_ROOT`, then the
+working directory, then the checkout above the package — and names all three when it
+fails.
+
+**What went wrong.** Every resource path resolved relative to `__file__`. That works in a
+development checkout and breaks the moment the package is installed, because
+`site-packages/tankerline/config/` has no repository above it. The entire test suite runs
+from the checkout, so nothing caught it. It surfaced only when the built wheel was
+installed into a clean virtualenv — one step short of the container, where it would have
+been a crash on startup with no obvious cause.
+
+**Why the files stay outside the wheel.** Changing an operational parameter should not
+require rebuilding and redeploying code. A limit buried in a wheel is a limit nobody will
+edit, which defeats the point of externalising it in the first place.
+
+---
+
+## D-036 — The map is a schematic, and says so
+
+**Decision.** An inline SVG with an equirectangular projection. No tile layer, no mapping
+library, no CDN, no API key.
+
+**Why.** The container then renders with no network egress, and a test asserts the page
+contains no external reference. At the scale of one GACC the distortion is small, and
+shipping a projection library and a tile dependency to draw thirty dots would be the wrong
+trade. Calling it a schematic in the interface is cheaper and more honest than implying
+survey accuracy the projection does not have.
+
+**Cost.** No terrain, no roads, no real geography to orient against. A basemap would help a
+dispatcher and is the obvious upgrade — behind a toggle, so the no-egress path survives.
