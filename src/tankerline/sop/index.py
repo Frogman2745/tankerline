@@ -167,7 +167,12 @@ class LsaEmbedder:
 
         components = min(self.components, min(weighted.shape) - 1)
         if components < 1:
-            self._projection = np.eye(len(vocabulary), dtype=np.float32)
+            # A corpus with one document has no latent structure to find. Falling back to
+            # an identity projection would keep the interface working while allocating a
+            # vocabulary-squared matrix -- 144 MB for a 6,000-term vocabulary -- to
+            # accomplish nothing. Leaving the projection unset disables dense retrieval
+            # instead, which is the honest answer for a corpus too small to reduce.
+            self._projection = None
             return
 
         # Right singular vectors are the term -> latent projection.
