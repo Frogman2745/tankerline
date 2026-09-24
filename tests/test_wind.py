@@ -279,3 +279,36 @@ def test_every_wind_parameter_is_now_reachable() -> None:
         except Exception as error:  # noqa: BLE001
             pytest.fail(f"no wind limit readable for {category.value}: {error}")
         assert limit > 0, f"{category.value} has a non-positive wind limit"
+
+
+def test_wind_grounds_supervision_resources_too(params, ruleset) -> None:
+    """A supervisor flies in the same wind as the aircraft it supervises.
+
+    Supervision reach is computed on a separate path from delivery capacity
+    (`build_supervision_reach`), so the first version of the wind gate missed it entirely
+    and three of the nine wind parameters stayed wired to nothing. The sensitivity sweep
+    caught that -- AIR_TACTICAL, ASM and LEAD_PLANE still scored 0% after wind shipped.
+    """
+    scenario = generate_scenario(13)
+    supervisors = scenario.supervision_resources
+    assert supervisors, "seed 13 has no supervision resources to test"
+
+    # Blow every incident past the lowest supervision limit.
+    from tankerline.solver.context import ROLE_SPEED_CATEGORY
+
+    limits = [params.max_wind_knots(ROLE_SPEED_CATEGORY[r.supervision_role]) for r in supervisors]
+    blown = scenario.model_copy(
+        update={
+            "incidents": tuple(
+                i.model_copy(update={"sustained_wind_knots": max(limits) + 5})
+                for i in scenario.incidents
+            )
+        }
+    )
+
+    reach = build_context(blown, params, ruleset).supervision_reach
+    still_reaching = [key for key, value in reach.items() if value.reachable]
+    assert not still_reaching, (
+        f"{len(still_reaching)} supervision resources reach an incident in wind above their limit"
+    )
+    assert any("kt" in value.reason for value in reach.values())

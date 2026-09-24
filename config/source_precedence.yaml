@@ -33,17 +33,33 @@ rules:
     enabled: true
 
     provenance:
-      # HONEST PROVENANCE: this rule was given to me as an instruction referencing
-      # "DATA_SPEC v0.2 section 9". That document is not in this repository and I have
-      # not read it. What is recorded here is therefore the instruction, not a citation
-      # I have verified against a source.
-      stated_by: SME_INSTRUCTION
-      spec_reference: "DATA_SPEC v0.2 §9 (document not present in this repository)"
-      verified_against_document: false
+      # CORRECTED 2026-09-24, once DATA_SPEC v0.2 was actually in the repository.
+      #
+      # This rule was given to me as an instruction saying §9 states that the CISRM
+      # governs California supervision questions over PMS 505. IT DOES NOT. §9 is a
+      # seven-level DATA-PROVENANCE hierarchy -- which source wins when two disagree
+      # about a field value:
+      #
+      #   1. Current live dispatch/resource-status data
+      #   2. Current controlling agency or jurisdictional policy   <- CISRM
+      #   3. Current interagency operational standard              <- PMS 505
+      #   ...
+      #   7. Explicit model assumption
+      #
+      # The rule IS consistent with that ordering: the CISRM sits at level 2 and PMS 505
+      # at level 3, so the CISRM outranks it. But applying a field-value hierarchy to the
+      # ranking of search results is an EXTENSION of §9, not a quotation of it. Recorded
+      # as such, because the difference between "the spec says this" and "this follows
+      # from what the spec says" is exactly the kind of thing that gets lost.
+      stated_by: EXTENSION_OF_SPEC
+      spec_reference: "DATA_SPEC v0.2 §9 (source precedence hierarchy, levels 2 and 3)"
+      spec_present_in_repository: true
+      verified_against_document: true
+      quotes_the_document: false
       todo_sme: true
       note: >-
-        TODO(SME): confirm this is the precedence rule DATA_SPEC §9 actually states, and
-        whether any subject is carved out of it. One question in the citation eval
+        TODO(SME): §9 orders SOURCES, not search results. Confirm that extending it to
+        retrieval ranking is what you intend, and whether any subject is carved out. One question in the citation eval
         (q-atgs-multiple-fires, ATGS responsibilities during multiple fire starts) is
         answered by PMS 505 p.99 rather than by the CISRM. This rule does not cost it
         anything at the default retrieval limit, but costs it two ranks from limit 15

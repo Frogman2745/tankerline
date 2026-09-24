@@ -130,10 +130,16 @@ def test_the_shipped_rule_loads_and_demotes_the_national_standard() -> None:
     assert GOVERNS not in shipped.demoted_sources
 
 
-def test_the_shipped_rule_records_that_it_is_unverified() -> None:
-    """The rule came from an instruction citing a document not in this repository.
+def test_the_shipped_rule_does_not_claim_the_spec_states_it() -> None:
+    """The rule extends DATA_SPEC section 9; it does not quote it.
 
-    Until somebody checks it against DATA_SPEC v0.2, the config must keep saying so.
+    Section 9 is a data-provenance hierarchy -- which SOURCE wins when two disagree about
+    a field value. The CISRM sits at level 2 and PMS 505 at level 3, so the ordering does
+    support this rule, but applying a field-value hierarchy to search-result ranking is an
+    extension. This test exists because the original instruction said section 9 stated the
+    rule outright, the config recorded that claim, and it was wrong. The distinction
+    between "the spec says this" and "this follows from the spec" is the first thing to
+    disappear when somebody tidies a config comment.
     """
     import yaml
 
@@ -142,5 +148,9 @@ def test_the_shipped_rule_records_that_it_is_unverified() -> None:
     raw = yaml.safe_load((resource_root() / DEFAULT_PRECEDENCE_PATH).read_text(encoding="utf-8"))
     provenance = raw["rules"][0]["provenance"]
 
-    assert provenance["verified_against_document"] is False
-    assert provenance["todo_sme"] is True
+    assert provenance["quotes_the_document"] is False, (
+        "the config claims to quote DATA_SPEC section 9. It does not -- section 9 orders "
+        "sources, not search results."
+    )
+    assert provenance["stated_by"] == "EXTENSION_OF_SPEC"
+    assert provenance["todo_sme"] is True, "the extension still needs SME sign-off"

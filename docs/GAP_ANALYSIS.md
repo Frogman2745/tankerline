@@ -20,9 +20,10 @@ CISRM conflicts first, as requested.
 | # | Spec item | Verdict |
 |---|---|---|
 | **C1** | §5 SEAT daylight — "on the ground by official sunset + 30" | **CONFLICTS** |
-| **C2** | §5 Requirement states | **CONFLICTS** (renamed and relocated, 1 of 8 names survives) |
-| **C3** | §5 `FEDERAL` profile, 3+ aircraft | **PARTIAL** — spec says confirm in Red Book; PMS 505 p.41 already answers it |
+| **C2** | §5 Requirement states | **RESOLVED 2026-09-24** — `UNKNOWN` added, unsupported waiver removed |
+| **C3** | §5 `FEDERAL` profile | **CORRECTED** — my original claim was wrong; see below. Refusal message improved |
 | C4 | §5 Supervision resource `current_status` | **PARTIAL** — present as `resource_status` |
+| **W** | Hard-constraint table: wind | **RESOLVED 2026-09-24** — was MISSING, now modelled in both engines |
 | 1 | §1 Scenario fields | MATCHES — 11/11 |
 | 2 | §2 Aircraft fields | MATCHES — 33/33 |
 | 2b | §2 Enums (category, status, delivery, mission) | MATCHES — 38/38 values |
@@ -37,7 +38,7 @@ CISRM conflicts first, as requested.
 | 6 | §6 Closest-resource baseline, No Divert, two plans | MATCHES |
 | 6b | §6 Light times from nearest airtanker base | MATCHES |
 | 7 | §7 Provenance, per-field source overrides | MATCHES |
-| 9 | §9 Source precedence | **PARTIAL** — see below, and it revises an earlier claim |
+| 9 | §9 Source precedence | **RESOLVED 2026-09-24** — provenance corrected (M5 applied) |
 | 10 | §10 Phase 0 minimum | MATCHES |
 | 11 | §11 Deferred | MATCHES — all deferred items absent, as intended |
 
@@ -77,58 +78,78 @@ hard constraint. **Still not fixed**, per instruction. Two SME answers needed:
 2. Does the daylight cutoff govern the last drop or the landing? If the drop, the
    *violation code name* is what is wrong, and only the SEAT rule needs the arithmetic.
 
-## C2 — Requirement states: **CONFLICTS**
+## C2 — Requirement states: **RESOLVED 2026-09-24**
 
-§5 declares eight states. The code has five, and only `ORDER_REQUIRED` shares a name.
+§5 declares eight states. The code had five, and only `ORDER_REQUIRED` shared a name.
 
 | Spec state | Code | Where it went |
 |---|---|---|
 | `NOT_REQUIRED` | `NOT_TRIGGERED` | renamed |
-| `RECOMMENDED` | — | moved to `Severity`, not a status |
+| `RECOMMENDED` | — | lives on `Severity`, not on the status |
 | `ORDER_REQUIRED` | `ORDER_REQUIRED` | matches |
 | `ORDERED_EN_ROUTE` | — | **derived**, not stored — `supervision.py:263` |
 | `OVERHEAD_REQUIRED` | `REQUIRED_ON_SCENE` | renamed |
 | `OVERHEAD_PRESENT` | `SATISFIED` | renamed |
-| `NONCOMPLIANT` | — | moved to `PlanCompliance`, a plan-level enum |
-| `UNKNOWN` | — | **absent** |
-| — | `WAIVED_WITH_MITIGATION` | extra, not in the spec |
+| `NONCOMPLIANT` | — | lives on `PlanCompliance`, a plan-level enum |
+| `UNKNOWN` | **`UNKNOWN`** | **added** |
+| — | ~~`WAIVED_WITH_MITIGATION`~~ | **removed** |
 
-Most of this is deliberate and recorded: `ordered_en_route` was derived rather than stored
-because combining a requirement's state with a resource's movement into one persisted enum
-made the value ambiguous, and `NONCOMPLIANT` belongs to a plan rather than to one
-requirement. Those are defensible.
+The renames and relocations stay. `ordered_en_route` is derived because combining a
+requirement's state with a resource's movement into one persisted enum made the value
+ambiguous, and `NONCOMPLIANT` belongs to a plan rather than to one requirement. Both are
+recorded decisions, and a reader of both documents needs a glossary rather than a fix.
 
-**Two are not covered by that rationale.** `UNKNOWN` has no home at all — there is no way
-to express "we could not determine this requirement's state", and a system this careful
-about unverified data should be able to say so. And `WAIVED_WITH_MITIGATION` exists in code
-with no spec sanction, which matters because a waiver is exactly the kind of value that
-should not appear without review. The spec's own §5 note says deviations "may be authorized
-by the agencies through local mitigations" (PMS 505 p.41, line 1) — so the concept is real,
-but the spec does not define the state.
+Two things did change.
 
-Anyone reading DATA_SPEC and then the API sees different vocabularies for the same thing.
-That is the conflict, regardless of which set is better.
+**`UNKNOWN` is added.** There was no way to express "this requirement's state could not be
+determined", which is a strange gap in a system otherwise careful about unverified data.
 
-## C3 — `FEDERAL` profile, three-plus aircraft: **PARTIAL**, and the spec's own TODO is answerable
+**`WAIVED_WITH_MITIGATION` is removed.** It was declared in the enum and produced by
+nothing — `grep` found exactly one occurrence, its own definition. No source in this
+repository supports it. A waiver state that nothing can justify is a way to make
+non-compliance look approved, and its being unreachable made it worse, not better: it
+would have been available to the first person who needed a plan to look acceptable.
 
-§5 note:
+The related concept is real — PMS 505 p.41 line 1 says deviations "may be authorized by
+the agencies through local mitigations" — but a deviation belongs at the plan level, where
+`NONCOMPLIANT_EXPLORATORY` already reports it and a reader will see it, not softened at
+the requirement level where it reads as a pass.
 
-> Under the `FEDERAL` profile, the 3+ aircraft rule is stricter (ORDER_REQUIRED) —
-> **UNVERIFIED, confirm in Red Book before enabling.**
+`tests/test_false_assurance.py` pins both, and asserts no waiver reappears in executable
+code while requiring the comment explaining the removal to survive.
 
-It does not need the Red Book. **NWCG PMS 505 p.41, Table 1, row 1** states it directly:
+## C3 — `FEDERAL` profile: **my original claim was wrong**
 
-> "Three or more manned aircraft over an incident, or when mixed type and kind of aircraft
-> are over the incident working at the same time … **Ordered**"
+I reported that `PolicyProfile.FEDERAL` "can be selected and silently yields an empty
+ruleset", and called it the most dangerous finding. **It does not, and it was not.** I also
+used enum names that do not exist — the values are `CALIFORNIA_CISRM_2026` and
+`FEDERAL_PMS_505_2025`, and the rule file declares the former, not `CALIFORNIA_INTERAGENCY`.
 
-with `Ordered if no ATGS` against HLCO and ASM/LPIL, and `Ordered` against ATGS. The
-federal standard is ORDER_REQUIRED, exactly as the spec guessed.
+What actually happens, and always did:
 
-The code currently ships only the California profile
-(`config/supervision_rules.yaml`, every rule `policy_profile: CALIFORNIA_INTERAGENCY`), so
-nothing is wrong today — but `PolicyProfile.FEDERAL` exists in the enum
-(`domain/enums.py:19`) with no rules behind it. A profile that can be selected and silently
-yields an empty ruleset is worse than one that does not exist.
+```python
+>>> RuleSet.load(policy_profile=PolicyProfile.FEDERAL_PMS_505_2025)
+ValueError: requested policy profile FEDERAL_PMS_505_2025 but the rule file declares
+CALIFORNIA_CISRM_2026; rules are not portable between jurisdictions
+```
+
+`run_allocation` propagates it. No federal plan could ever be produced, let alone labelled
+compliant. I should have run it before writing it up.
+
+**What was genuinely weak** was the message. "The rule file declares …" reads as a missing
+or mismatched file — something a reader would go looking for — rather than as a feature
+that does not exist. It is now a typed `ProfileNotImplementedError` naming PMS 505 and
+pointing here, and `test_every_declared_profile_either_has_rules_or_refuses` guards the
+general case so a profile added to the enum without rules cannot be found in production.
+
+**The real version of this bug existed elsewhere**, and the review prompted finding it:
+`supervision_constraints_enabled=False` built no supervision model, so no relaxation could
+fire, so the plan was labelled `COMPLIANT` with zero supervision, zero rule evaluations and
+zero violations. Both engines now route through a shared `plan_compliance()` in
+`solver/context.py`. Unchecked is not clean.
+
+The spec's own TODO is still answerable without the Red Book — **PMS 505 p.41, Table 1,
+row 1** states the federal 3+ rule directly. See the proposal at the end.
 
 ## C4 — Supervision resource `current_status`: **PARTIAL**
 
@@ -294,3 +315,77 @@ M3, M4 and M5 are independent and safe. M2 needs a decision, not investigation. 
 the two SME answers and should land before any expert replay case is scored — a SEAT timing
 change alters plans near the daylight boundary, and a disagreement caused by C1 would be
 mistaken for a disagreement about judgment.
+
+---
+
+## Proposal: the `FEDERAL_PMS_505_2025` rule set — **not implemented**
+
+Everything below is quoted from **NWCG PMS 505, printed p.41, Table 1** (and p.42 for the
+definitions), extracted from the pinned PDF `9990e8f8…3b17caf`. Nothing here is inferred.
+The table's three columns are HLCO, ASM/LPIL and ATGS.
+
+Table 1's own header carries a caveat that belongs in the config, not in a footnote:
+
+> "Deviations from this table may be authorized by the agencies through local mitigations."
+
+### The rows, as quoted
+
+| # | Quoted situation | HLCO | ASM/LPIL | ATGS |
+|---|---|---|---|---|
+| F1 | "Three or more manned aircraft over an incident, or when mixed type and kind of aircraft are over the incident working at the same time" | Ordered if no ATGS *(and only helicopters)* | Ordered if no ATGS *(and only fixed wing)* | **Ordered** |
+| F2 | "If manned and unmanned aircraft are operating within the same working area (WA) or area of operation (AO). If only UAS, no aerial supervision is required." | Ordered if no ATGS and only helicopters | Ordered if no ATGS and only fixed wing | **Ordered** |
+| F3 | "Fixed-wing low-level operations in low light conditions" | NA | Required if no ATGS | **Required if no ASM or LPIL** |
+| F4 | "Airtanker not IA Rated/ MAFFS/VLAT" | NA | **Required** | NA |
+| F5 | "Muti-engine amphibious water scooping aircraft not IA carded" *(sic)* | NA | Required if no ATGS | Required if no ASM or LPIL |
+| F6 | "Level 2 SEAT or single-engine scooper operating on an incident with more than one other tactical aircraft on scene" | NA | Required if no ATGS | Required if no ASM or LPIL |
+| F7 | "Foreign government aircraft" | NA | Required if no ATGS | Required if no ASM or LPIL |
+| F8 | "Congested area flight operations" | Ordered | Ordered | **Required** |
+| F9 | "Periods of marginal weather, poor visibility, or turbulence" | Required if no ATGS, ASM, or LPIL | **Required** | **Required** |
+
+### How each maps to the existing representation
+
+The severity mapping is already warranted by p.42, quoted in full earlier: *Required* means
+the resource "shall be over the incident", so it becomes a hard CP-SAT constraint;
+*Ordered* means "operations may be continued while the Aerial Supervisor is on the way", so
+it becomes an action item that never causes infeasibility. `NA` means "not authorized or
+applicable" — which is **not** the same as "absent", and the current `RequirementGroup`
+cannot express it.
+
+"Required if no ATGS" / "Required if no ASM or LPIL" is the `any_of` construction the
+California rules already use: either role satisfies.
+
+### Where the federal set genuinely differs from California, and why it cannot be a copy
+
+Three differences make this a separate rule set rather than a parameter change:
+
+1. **Congested area (F8): federal is `Required` for ATGS; California is `ORDER_REQUIRED`
+   with ATGS as a permitted fallback.** Applying California's fallback federally would
+   downgrade a hard requirement to an action item — a policy error in the dangerous
+   direction, and the reason `RuleSet.load` refuses rather than approximating.
+2. **Marginal weather (F9): federal is `Required` on two of three columns; California
+   orders it.** Same shape of error.
+3. **F4 lists ATGS as `NA`.** An ATGS cannot satisfy the MAFFS/VLAT row at all. The
+   California encoding already gets this right (`LEAD/ASM` + endorsement), and it would be
+   a real bug if anyone "simplified" that rule to include ATGS.
+
+Two rows have no California equivalent and would need new triggers: **F2** (manned/unmanned
+in the same working area — there is no UAS concept in the model at all) and **F5**
+(multi-engine amphibious scooper not IA carded — `WATER_SCOOPER` is an enum value that
+Phase 0 explicitly does not model).
+
+### What implementing it would require
+
+- A second rules file, `config/supervision_rules_federal.yaml`, declaring
+  `policy_profile: FEDERAL_PMS_505_2025`. The loader already keys on that, so no loader
+  change is needed beyond removing the refusal.
+- An `NA` concept in `RequirementGroup`, distinguishing "this role cannot satisfy this
+  rule" from "this role is not listed". Today's representation conflates them.
+- UAS presence on `Incident` for F2, and scooper modelling for F5 — or both rows marked
+  explicitly unimplemented rather than silently omitted, which is the same trap as before.
+- Rule-coverage tests proving each federal row fires, on the same standard as the
+  California ten. A federal rule that never fires would leave the profile looking
+  implemented while being partly inert.
+
+**Recommendation:** do not enable the profile until every row above either fires in the
+corpus or is explicitly marked unimplemented. A partially-populated ruleset is the same
+false assurance as an empty one, just harder to notice.

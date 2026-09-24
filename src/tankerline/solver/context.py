@@ -144,6 +144,23 @@ def build_supervision_reach(
                 )
                 continue
 
+            # Wind grounds a supervisor exactly as it grounds a delivery aircraft, and
+            # ROLE_SPEED_CATEGORY already maps each role to the category whose limits
+            # apply. Without this, three of the nine wind parameters stay wired to
+            # nothing -- the defect this whole change set exists to remove.
+            if incident.sustained_wind_knots is not None:
+                wind_limit = params.max_wind_knots(speed_category)
+                if incident.sustained_wind_knots > wind_limit:
+                    reach[key] = SupervisionReach(
+                        *key,
+                        reachable=False,
+                        reason=(
+                            f"{incident.sustained_wind_knots:.0f} kt sustained exceeds the "
+                            f"{wind_limit:.0f} kt limit for {speed_category.value}"
+                        ),
+                    )
+                    continue
+
             nm = distance_nm(position, (incident.latitude, incident.longitude), params)
             limit = params.max_response_radius_nm(speed_category)
             if nm > limit:
