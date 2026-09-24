@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tankerline</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<!--
+  The banner is the first thing in the document and cannot be dismissed. A tool that
+  proposes where to send aircraft should never be mistaken for one that sends them, and
+  the moment to say so is before anything else is read.
+-->
+<div class="banner" role="alert">
+  <strong>NOT FOR OPERATIONAL USE</strong>
+  <span>Portfolio, training and after-action analysis. Every plan is a proposal for a
+  qualified human to evaluate. Operational parameters are unverified placeholders.</span>
+</div>
+
+<header>
+  <h1>Tankerline</h1>
+  <p class="tagline">Initial-attack aerial resource allocation &mdash; a deterministic
+  solver proposes, a human decides.</p>
+</header>
+
+<main>
+  <section class="controls" aria-label="Scenario controls">
+    <div class="row">
+      <label for="seed">Scenario seed
+        <input id="seed" type="number" value="13" min="0" max="1000000">
+      </label>
+      <label class="checkbox" for="real-bases">
+        <input id="real-bases" type="checkbox">
+        Real CISRM bases
+        <span class="hint">p.107 tables, FAA coordinates</span>
+      </label>
+      <button id="plan-btn" type="button">Plan</button>
+    </div>
+    <div class="row">
+      <label class="grow" for="message">Dispatcher instruction <span class="hint">parsed
+        into constraints; anything not understood is reported, never guessed</span>
+        <input id="message" type="text" placeholder="e.g. Hold SYN-AC-000, and keep SYN-AC-003 off SYN-INC-01.">
+      </label>
+    </div>
+  </section>
+
+  <section id="status" class="status" aria-live="polite"></section>
+
+  <section class="layout">
+    <div class="panel map-panel">
+      <h2>Allocation <span class="hint">schematic, not a basemap</span></h2>
+      <div id="map"></div>
+      <div class="legend">
+        <span><i class="dot incident"></i> incident</span>
+        <span><i class="dot base"></i> airtanker / reload base</span>
+        <span><i class="dot support"></i> dip site / helibase</span>
+        <span><i class="line optimized"></i> optimized</span>
+        <span><i class="line baseline"></i> baseline only</span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Plan</h2>
+      <div id="plan-summary"></div>
+      <div id="assignments"></div>
+    </div>
+  </section>
+
+  <section class="layout">
+    <div class="panel">
+      <h2>Deviations from standard practice <span class="hint">the point of the tool</span></h2>
+      <div id="deviations"></div>
+    </div>
+    <div class="panel">
+      <h2>Action items &amp; unmet demand</h2>
+      <div id="actions"></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>SOP lookup <span class="hint">answers carry a page citation, or admit there is none</span></h2>
+    <div class="row">
+      <label class="grow" for="sop-q">
+        <input id="sop-q" type="text" placeholder="e.g. Where can a VLAT reload?">
+      </label>
+      <button id="sop-btn" type="button">Search</button>
+    </div>
+    <div id="sop-results"></div>
+  </section>
+
+  <section class="panel provenance">
+    <h2>Provenance</h2>
+    <div id="provenance"></div>
+  </section>
+</main>
+
+<footer>
+  <p>Public sources and synthetic data only. No internal agency material.
+  <a href="/docs">API documentation</a></p>
+</footer>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

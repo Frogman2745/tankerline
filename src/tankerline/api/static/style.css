@@ -1,0 +1,190 @@
+/* Tankerline UI.
+ *
+ * No framework, no build step, no CDN. The whole page is three files served by the same
+ * process that answers the API, so the container needs no network egress to render.
+ *
+ * Colour carries meaning and only meaning: warm for incidents, cool for infrastructure,
+ * amber for anything the reader should distrust. Nothing is decorative enough to be
+ * confused with a status.
+ */
+
+:root {
+  --bg: #11151c;
+  --panel: #1a212b;
+  --panel-2: #212a36;
+  --line: #2d3947;
+  --text: #e6edf3;
+  --muted: #8b9bb0;
+
+  --incident: #ff7043;
+  --incident-high: #ff3d2e;
+  --base: #4fa3d1;
+  --support: #57806f;
+  --optimized: #2ec4b6;
+  --baseline: #7a8699;
+  --warn: #f2b134;
+  --bad: #ef476f;
+  --ok: #2ec4b6;
+
+  --radius: 10px;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+/* The banner is fixed and undismissable on purpose. */
+.banner {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  display: flex;
+  gap: 14px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  padding: 10px 20px;
+  background: repeating-linear-gradient(45deg, #3a2a10, #3a2a10 12px, #34250e 12px, #34250e 24px);
+  border-bottom: 2px solid var(--warn);
+  color: #ffe6b0;
+  font-size: 13px;
+}
+.banner strong { color: var(--warn); letter-spacing: 0.06em; }
+
+header { padding: 26px 20px 8px; }
+h1 { margin: 0; font-size: 26px; letter-spacing: -0.01em; }
+.tagline { margin: 6px 0 0; color: var(--muted); }
+
+main { padding: 12px 20px 40px; display: flex; flex-direction: column; gap: 16px; }
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+}
+.panel h2 {
+  margin: 0 0 12px;
+  font-size: 14px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.layout { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+
+.controls { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 18px; }
+.row { display: flex; gap: 16px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 10px; }
+.row:last-child { margin-bottom: 0; }
+.grow { flex: 1 1 320px; }
+
+label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--muted); }
+label.checkbox { flex-direction: row; align-items: center; gap: 8px; color: var(--text); }
+.hint { color: var(--muted); font-size: 12px; font-weight: 400; text-transform: none; letter-spacing: 0; }
+
+input[type="text"], input[type="number"] {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  color: var(--text);
+  border-radius: 7px;
+  padding: 9px 11px;
+  font: inherit;
+  width: 100%;
+}
+input[type="number"] { width: 120px; }
+input:focus-visible { outline: 2px solid var(--optimized); outline-offset: 1px; }
+
+button {
+  background: var(--optimized);
+  color: #06231f;
+  border: 0;
+  border-radius: 7px;
+  padding: 10px 20px;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+button:hover { filter: brightness(1.08); }
+button:disabled { opacity: 0.5; cursor: progress; }
+
+/* status */
+.status:empty { display: none; }
+.status {
+  border-radius: var(--radius);
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  font-size: 14px;
+}
+.status.error { border-color: var(--bad); background: #2a1620; }
+.status.infeasible { border-color: var(--warn); background: #2b2310; }
+.status pre { margin: 8px 0 0; white-space: pre-wrap; font: 12px/1.5 var(--mono); color: #ffe6b0; }
+
+/* map */
+#map { width: 100%; aspect-ratio: 4 / 3; background: var(--bg); border-radius: 8px; border: 1px solid var(--line); }
+#map svg { width: 100%; height: 100%; display: block; }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 10px; font-size: 12px; color: var(--muted); }
+.legend i { display: inline-block; vertical-align: middle; margin-right: 5px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; }
+.dot.incident { background: var(--incident); }
+.dot.base { background: var(--base); }
+.dot.support { background: var(--support); }
+.line { width: 18px; height: 0; border-top: 2px solid var(--optimized); }
+.line.baseline { border-top: 2px dashed var(--baseline); }
+
+/* tables */
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { text-align: left; padding: 7px 9px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; }
+tbody tr:last-child td { border-bottom: 0; }
+.mono { font-family: var(--mono); font-size: 12px; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.empty { color: var(--muted); font-style: italic; font-size: 13px; }
+
+.summary { display: flex; gap: 22px; flex-wrap: wrap; margin-bottom: 12px; }
+.metric { display: flex; flex-direction: column; }
+.metric .value { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.metric .label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.metric.warn .value { color: var(--warn); }
+.metric.ok .value { color: var(--ok); }
+.metric.bad .value { color: var(--bad); }
+
+.tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  border: 1px solid currentColor;
+}
+.tag.ok { color: var(--ok); }
+.tag.warn { color: var(--warn); }
+.tag.bad { color: var(--bad); }
+.tag.muted { color: var(--muted); }
+
+.reason { color: var(--muted); font-size: 12px; margin-top: 2px; }
+
+/* SOP results */
+.citation { border-left: 3px solid var(--base); padding: 8px 12px; margin-bottom: 10px; background: var(--panel-2); border-radius: 0 8px 8px 0; }
+.citation .src { font-family: var(--mono); font-size: 12px; color: var(--base); }
+.citation .text { font-size: 13px; color: var(--text); margin-top: 4px; }
+
+.provenance { border-color: #45351a; background: #1d1a12; }
+.provenance h2 { color: var(--warn); }
+
+footer { padding: 20px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); }
+footer a { color: var(--base); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .assignment-line { animation: draw 0.5s ease-out; }
+  @keyframes draw { from { opacity: 0; } to { opacity: 1; } }
+}
