@@ -367,3 +367,31 @@ def test_categories_in_the_shipped_set_are_real():
         for item in case.judgments:
             if item.aircraft_category is not None:
                 assert item.aircraft_category in set(AircraftCategory)
+
+
+# ------------------------------------------------------------------ the README
+
+
+def test_the_readme_does_not_outlive_the_data_it_describes():
+    """The README says expert agreement is not measured. Keep that true, or change it.
+
+    The failure this prevents is quiet: an SME authors cases, the headline becomes a real
+    number, and the README goes on saying "not measured" until somebody notices. It fails
+    in the direction that costs least -- a stale claim of *less* validation than exists is
+    embarrassing, and a stale claim of more is dishonest -- but a reader cannot tell which
+    kind of stale they are looking at, so neither is allowed to persist.
+    """
+    from pathlib import Path
+
+    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
+    report = run_replay(load_cases())
+
+    claims_unmeasured = "no SME has authored a case" in readme
+
+    if report.expert_agreement_rate is None:
+        assert claims_unmeasured, "no SME has judged anything, but the README no longer says so"
+    else:
+        assert not claims_unmeasured, (
+            "an SME has authored judgments; the README still says none has. Update the "
+            "status table and the Measured results section with the real rate."
+        )

@@ -85,7 +85,7 @@ dependency on any LLM provider, and Phase 0 contains no LLM code at all.
 
 ## 4. Phased roadmap
 
-### Phase 0 — Domain model + solver MVP *(this phase)*
+### Phase 0 — Domain model + solver MVP
 
 Pydantic v2 domain model, all operational limits externalised to
 `config/ops_parameters.yaml`, CP-SAT allocation model, closest-resource baseline,
@@ -132,6 +132,11 @@ and a live demo deployment.
 
 Expert-authored scenario replays scored against SME judgment. README reports real
 numbers: cost per run, p50/p95 latency, every eval result, and documented failure modes.
+
+*Status: the harness, the latency and cost measurements, and the failure-mode
+documentation are done. The expert judgments are not: every case in the shipped set was
+written by this codebase's author, so expert agreement remains unmeasured and the report
+says so rather than reporting the engineer's bucket. See D-038 and D-039.*
 
 ### Phase 5 — Deferred
 

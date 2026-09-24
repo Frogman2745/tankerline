@@ -36,7 +36,7 @@ just becomes harder to talk to.
 
 ---
 
-## Status: Phases 0-3 complete
+## Status: Phases 0-4
 
 | Measure | Result |
 |---|---|
@@ -47,12 +47,15 @@ just becomes harder to talk to.
 | Infeasible scenarios returning named contradicting constraints | 100% |
 | Supervision rules exercised by the corpus | **10 of 10** |
 | Baseline/solver disagreements on feasibility | 0 |
-| Test suite | 390 tests, 25 s (348 without the SOP PDFs) |
-| Operational parameters awaiting SME verification | **59 of 74** |
+| Test suite | 440 tests, 26 s (395 pass, 45 skip and 5 s without the SOP PDFs) |
+| Operational parameters awaiting SME verification | **60 of 75** |
 | NL parsing: hallucinated references / assignment leaks / over-extractions | **0 / 0 / 0** |
 | NL parsing: exact match *(offline provider only -- see below)* | 50/51 |
 | Supervision rules verified against the primary source PDF | **12 of 12 anchors** |
 | SOP citation: page accuracy @5 / MRR / support @5 | 90.5% / 0.773 / 95.2% |
+| Plan latency, p50 / p95 *(4 incidents, 10 aircraft)* | **7.9 ms / 16.4 ms** |
+| Model calls per plan | **at most 1**, never during solving |
+| **Expert replay: agreement with SME judgment** | **not measured &mdash; no SME has authored a case** |
 
 **The parsing accuracy figure above was produced by a deterministic keyword stub, not by a
 language model.** No Anthropic API key was available, so no model has been run against the
@@ -61,7 +64,13 @@ understands dispatcher language. The safety figures (zero hallucinated reference
 assignment leaks, zero over-extraction) come from the grounding layer rather than the
 model, and hold regardless of provider.
 
-Latency and cost arrive in Phase 4, when there is something to measure.
+**The expert replay eval has a harness and no expert.** Phase 4 specifies scenario
+replays scored against SME judgment. The harness is built, tested and running; the
+judgments in it were written by this codebase's author, who is not a wildfire aviation
+SME. The code treats that as a first-class distinction rather than a caveat: engineer-
+and SME-authored judgments score into separate buckets that are never summed, and the
+report prints `NOT YET MEASURED` where the headline percentage would go. See
+[Measured results](#measured-results).
 
 ---
 
@@ -107,6 +116,15 @@ Latency and cost arrive in Phase 4, when there is something to measure.
 16. **Map UI** — one page, no framework, no build step, no CDN. Renders with zero
     network egress.
 17. **Container** — two-stage, non-root, read-only root filesystem, healthcheck.
+
+### Phase 4
+
+18. **Expert replay eval** — scenarios plus expert judgments, scored. Every judgment
+    carries an author, and engineer-authored judgments never count toward the expert
+    number.
+19. **Benchmark** — p50/p95 latency and the model-call count that bounds cost.
+20. **Numbers in this README** — everything below is output from a command in this
+    repository, and every command is named.
 
 ---
 
@@ -222,6 +240,110 @@ Base coordinates come from the FAA NASR `APT_BASE` dataset (effective 2026-09-03
 (O05) carries no ICAO identifier in that dataset and an ICAO join would silently drop it.
 **All 24 CISRM identifiers resolve.** The 8 MB archive is redistributable only from the
 FAA so it is not committed; the resulting `data/sites/faa_coordinates.json` (16 KB) is.
+
+---
+
+## Measured results
+
+Every number here is printed by a command in this repository. The command is named beside
+it so you can disagree with the measurement rather than with me.
+
+### Latency
+
+```bash
+python scripts/benchmark.py --runs 50
+```
+
+| | p50 | p95 |
+|---|---|---|
+| `run_allocation` — both plans, both validated | 7.9 ms | 16.4 ms |
+| CP-SAT solve alone | 5.0 ms | 10.4 ms |
+| Independent validator alone | 0.4 ms | 0.6 ms |
+| Constraint parse, offline provider | 0.0 ms | 0.1 ms |
+| `POST /api/plan`, whole round trip in process | 11.4 ms | 21.1 ms |
+
+Measured over 50 seeded scenarios: 2–6 incidents, 5–14 aircraft, 6–11 sites, median 4
+incidents and 10 aircraft. **Scenario size dominates these numbers, so a latency quoted
+without it is quoting nothing.** Wall clock on one laptop; this is a measurement of a
+machine, not a service level. p95 is nearest-rank, so the reported tail is an observation
+rather than an interpolation between two of them.
+
+Two things worth reading off the table. The validator costs under a tenth of the solve it
+checks (0.4 ms against 5.0 ms), which is why checking every plan with a second,
+independent implementation is affordable rather than aspirational. And the HTTP round trip adds ~3.5 ms over `run_allocation`,
+nearly all of it response serialisation — the provenance, citations and rule evaluations
+that travel with every plan are not free, and that is a deliberate trade.
+
+### Cost
+
+| | |
+|---|---|
+| Model calls per plan, no dispatcher message | **0** |
+| Model calls per plan, with a dispatcher message | **1** |
+| Model calls during solving | **0**, structurally |
+| Cost per plan, default offline provider | **$0** |
+| Cost per plan, Anthropic provider | **not measured — no API key was available** |
+
+The architecture bounds this rather than the pricing page. The solver never calls a model,
+so a harder allocation problem costs more CPU and not more tokens. The only call is the
+single structured-extraction call that turns a dispatcher's message into constraints, and
+it happens once, before solving. A plan is at most one model call no matter how bad the
+day gets.
+
+The dollar figure for a real model is genuinely unmeasured, and estimating it from a
+published rate card would be inventing a number this README is not entitled to.
+
+### Evals
+
+| Eval | Command | Result |
+|---|---|---|
+| Hard-constraint violations, 120 scenarios | `pytest tests/test_zero_violations.py` | **0** on both plans |
+| Solver/validator capacity agreement | `pytest tests/test_capacity_agreement.py` | exact across 40 |
+| Supervision rule coverage | `pytest tests/test_rule_coverage.py` | 10 of 10 fire |
+| Rule anchors vs the primary source PDF | `pytest tests/test_sop_rule_provenance.py` | 12 of 12 |
+| NL parsing, exact match | `python scripts/eval_nl_parser.py` | 50/51 *(offline stub)* |
+| NL parsing, safety | same | 0 hallucinations, 0 leaks, 0 over-extractions |
+| SOP citation, page@5 / MRR / support@5 | `python scripts/eval_sop_retrieval.py --retriever all` | 90.5% / 0.773 / 95.2% |
+| Container contract | `python scripts/verify_container_contract.py` | all checks pass |
+| **Expert replay** | `python scripts/eval_replay.py` | **NOT YET MEASURED** |
+
+### Expert replay
+
+```bash
+python scripts/eval_replay.py
+```
+
+```
+SME         0 judgments    agreement with operational judgment
+          not yet measured
+
+ENGINEER    6 judgments    harness only -- written by the codebase author, who is not an SME
+          agreement 83.3%  (5/6)
+
+HEADLINE: expert agreement is NOT YET MEASURED.
+```
+
+That output is the deliverable, not a placeholder for one. A replay case is a scenario
+plus a set of judgments — *this aircraft should not be going there at this hour; a MAFFS
+commitment requires supervision; there is no lawful plan here and the tool should say so*
+— rather than an expected assignment set. Asking an expert to write out the plan they
+expect asks them to reproduce the solver by hand, and a disagreement would then be
+ambiguous between "the solver is wrong" and "the expert broke a tie differently".
+
+**83.3% is not a score.** It is the author agreeing with his own code five times out of
+six, and the sixth is a disagreement left in on purpose: a replay set where everything
+agrees cannot distinguish a working harness from one that returns `AGREED` unconditionally.
+
+To add a case, look at a scenario without looking at the answer first:
+
+```bash
+python -m tankerline.replay.describe 13
+```
+
+`describe` prints incidents, aircraft, sites and the clock, and never the plan. Showing
+someone the system's answer before asking what they expect anchors them to it, and an
+anchored judgment is worth nothing as an evaluation. Write the case, set `author` to
+`SME`, then run the eval.
 
 ---
 
@@ -341,6 +463,82 @@ not by a dispatcher.** It is a plausible-sounding starting point for what radio 
 looks like, and it needs SME review before any accuracy figure derived from it means
 much.
 
+### Expert agreement is not measured, and the harness is not a substitute
+
+Phase 4 asks for replays scored against SME judgment. The scoring is built and the
+judgments are not: every case in `evals/data/expert_replays.jsonl` was written by this
+codebase's author. The engineer bucket reads 83.3% and means nothing about operational
+soundness.
+
+This is enforced rather than disclaimed. `ReplayReport.expert_agreement_rate` returns
+`None` rather than a default when no expert has judged anything; `format_report` prints
+`NOT YET MEASURED` where the percentage would go; `--fail-under` refuses to fall back to
+the engineer bucket; and `test_replay_eval.py` asserts all three. A future contributor
+cannot make this README claim expert validation by adding data alone — they would have to
+delete a test that says, in its docstring, why it exists.
+
+### Failure modes, and what each one cost to find
+
+Every item here was a real defect in this repository. They are listed because a system
+with no documented failure modes has either not been exercised or is not being honest, and
+because each one changed how the thing is built.
+
+**A permissive fallback that looked like robustness.** Routing fell back to "whatever this
+aircraft can carry" when a refill site did not state its material. It read as defensive
+coding. It meant the solver could route a retardant-only incident through a water-only
+site. The independent validator caught it — and then caught the same class of bug a second
+time in the baseline, which was sending water-only helicopters to retardant-only incidents.
+*What it changed:* a fallback that widens what is permitted is a bug, not a default.
+
+**A compliance pass that skipped a check.** The baseline's No-Divert pass did not evaluate
+supervision, so 17 of 120 scenarios produced plans the validator called non-compliant, and
+the two engines disagreed about whether a scenario was feasible at all. *What it changed:*
+the supervision requirement is now computed once and shared, and a test asserts the engines
+never disagree on feasibility.
+
+**Eight solver workers and a tied optimum.** A flaky test surfaced it: seed 13 returned two
+different assignment sets with an identical objective value, roughly one run in six. A
+fixed random seed does not fix this — with a portfolio of workers, ties are broken by
+whichever worker finishes first. *What it changed:* `num_workers: 1`. The plan is now
+reproducible, and it also got about three times faster (16.3 ms → 5.1 ms), because the
+portfolio was spending its parallelism racing itself.
+
+**Paths that resolved beside the source.** Every resource path was `__file__`-relative,
+which works in a checkout and breaks the moment the package is installed — the wheel looked
+for `config/ops_parameters.yaml` inside `site-packages`. Found by installing into a clean
+environment rather than by running the tests, which all passed. *What it changed:*
+`paths.py`, and a container-contract script that installs the wheel before believing it.
+
+**A corpus that could not exercise three rules.** Ten supervision rules, seven of which
+ever fired across 120 scenarios. MAFFS, foreign-government and low-light never triggered,
+because the generator never produced the conditions — every scenario decided at midday, so
+no drop ever fell in the low-light band. The zero-violations result was silent about a
+third of the chart while looking complete. *What it changed:* the generator varies
+`decision_hour`, and a test asserts all ten rules fire.
+
+**A 144 MB identity matrix.** The LSA embedder's single-document path built a full identity
+projection. Harmless in the eval, absurd in a container. *What it changed:* that path now
+sets no projection at all.
+
+### What will still go wrong
+
+Known, unfixed, and not going to be fixed by more code:
+
+- **Every operational figure is a placeholder.** 60 of 75 parameters are marked
+  `TODO(SME)`. A plan that respects them is arithmetically consistent and operationally
+  unfounded.
+- **The parser does not do anaphora.** *"Cap Cedar at 2 aircraft; do not send TANKER 910
+  there"* loses the second clause — the one failure in 51, and honest rather than papered
+  over.
+- **Retrieval reaches for the national guide when the state supplement governs.** The
+  default retriever misses 2 of 21 questions at @5, and both misses answer from NWCG
+  PMS 505 where the correct source is the CISRM. Both are supervision questions — exactly
+  where the California supplement overrides the national one. A citation to a real page of
+  a real document that is the wrong document for the jurisdiction is the worst failure
+  this retriever has, because it looks right.
+- **No language model has been run.** Every parsing figure comes from a keyword stub.
+- **Nothing is deployed and the image has never been built.**
+
 ### Known rough edges
 
 - Deviation reasons are inferred heuristically. `UNEXPLAINED` is a real outcome, and
@@ -376,8 +574,12 @@ src/tankerline/baseline/        closest-resource greedy planner
 src/tankerline/validation/      the independent checker (imports none of the above)
 src/tankerline/nl/              NL -> constraint parsing (Phase 1)
 src/tankerline/sop/             SOP corpus, retrieval, citation checking (Phase 2)
+src/tankerline/replay/          expert replay eval; authorship buckets (Phase 4)
 src/tankerline/generator/       seeded synthetic scenarios
-evals/data/                     labeled sets for parsing and citation evals
+evals/data/                     labeled sets for parsing, citation and replay evals
+scripts/benchmark.py            p50/p95 latency and model calls per plan
+scripts/eval_replay.py          expert replay eval
+scripts/verify_container_contract.py  the container, checked without a daemon
 scripts/ingest_faa_apt.py       FAA NASR coordinate ingest
 scripts/todo_sme.py             generated TODO(SME) inventory
 ```
@@ -392,5 +594,5 @@ scripts/todo_sme.py             generated TODO(SME) inventory
 | **1** ✅ | NL → constraint parser behind a provider interface, with parsing accuracy measured |
 | **2** ✅ | SOP retrieval over the real documents, with citation accuracy measured |
 | **3** ◐ | FastAPI service, map UI, Docker &mdash; *not deployed; container unbuilt* |
-| 4 | Expert replay evals; README reporting cost, p50/p95 latency and failure modes |
+| **4** ◐ | Replay eval, latency and cost measured, failure modes documented &mdash; *no SME has authored a replay case, so expert agreement is unmeasured* |
 | 5 | Rolling-horizon event-driven re-planning, sortie sequencing, full duty accounting |

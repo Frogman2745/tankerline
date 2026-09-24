@@ -622,3 +622,63 @@ installs `"$(ls /tmp/*.whl)[api]"`, and a test asserts the versions are not rest
 
 This does not make the image verified. It makes the gap small and named.
 
+## D-038 — A replay case is a set of judgments, not an expected plan
+
+The obvious shape for an expert replay eval is: the expert writes the plan they would have
+made, and the system is scored on how close it comes. That shape does not survive contact
+with the problem.
+
+Writing out an expected assignment set asks the expert to reproduce a CP-SAT model by hand,
+including its tie-breaking. When the two differ, the disagreement is ambiguous between "the
+solver is wrong" and "two equally good plans exist and we picked different ones". An eval
+whose failures cannot be interpreted is not an eval.
+
+So a case is a scenario plus judgments: *this aircraft should not be going there at this
+hour*, *a MAFFS commitment requires supervision*, *there is no lawful plan here and the
+tool should say so*. Eight kinds, a closed vocabulary, each scoring exactly. That is what
+a former air base manager can assert without reproducing anything, and a disagreement
+names one specific thing.
+
+Three consequences fell out of the design.
+
+**Unscoreable is a third outcome.** A judgment naming an aircraft the scenario does not
+contain is a defect in the case, not a disagreement with the system. Folding it into the
+denominator would quietly deflate the agreement rate; folding it into DISAGREED would
+blame the solver for a typo. It is counted and named on its own, and the runner exits
+non-zero when the shipped set contains any.
+
+**`describe` never prints the plan.** Showing an expert the system's answer before asking
+what they expect anchors them to it. `python -m tankerline.replay.describe <seed>` prints
+incidents, aircraft, sites and the clock, and a test asserts the output contains none of
+the plan's vocabulary.
+
+**One case disagrees on purpose.** A replay set where everything agrees cannot distinguish
+a working harness from one that returns AGREED unconditionally, and a test asserts at
+least one disagreement survives.
+
+## D-039 — Authorship is a field, and the two buckets are never summed
+
+The Phase 4 specification asks for agreement with SME judgment. No SME has authored a case
+in this repository. The engineer-authored set scores 83.3%, and reporting that under a
+heading containing the word "expert" would be the single most misleading thing this
+repository could do — a reader skimming a README cannot tell "a wildfire aviation SME
+agrees with these plans" apart from "the author agrees with his own code".
+
+A disclaimer in prose was not enough, because prose is what gets summarised away. So the
+distinction is structural:
+
+- `Judgment.author` is required, not optional, and there is no default.
+- `ReplayReport.expert_agreement_rate` returns `None` when no SME has judged anything,
+  rather than 0.0 or 1.0. A caller wanting a percentage must handle its absence.
+- `format_report` prints `NOT YET MEASURED` where the figure would go.
+- `--fail-under` refuses to run without an expert rate, and says explicitly that the
+  engineer bucket is not a substitute.
+- Each bucket prints what it actually means on the same line as its number, so the number
+  is never quotable without its caveat.
+
+Four tests cover this, including one asserting that 0.0 and `None` stay distinguishable:
+an expert who disagrees with everything is a measurement, and no expert at all is not.
+
+A future contributor cannot make this README claim expert validation by editing data
+alone. They would have to delete a test whose docstring explains why it exists.
+
