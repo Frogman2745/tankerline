@@ -106,7 +106,7 @@ def read_pages(source_id: str, root: Path | None = None) -> tuple[Page, ...]:
     if not path.exists():
         raise MissingDocumentError(
             f"{path} is not present. Fetch the public source first:\n"
-            "    python scripts/fetch_sop_documents.py\n"
+            "    python scripts/fetch_sources.py\n"
             "The PDFs are public but not committed; the fetch script is the reproducible "
             "bridge."
         )

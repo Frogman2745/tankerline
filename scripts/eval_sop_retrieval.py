@@ -17,7 +17,7 @@ called the raw indexes directly, which measured a path the service does not take
 so was blind to anything applied above the index, precedence included. An eval that does
 not exercise the shipped code path is measuring a different program.
 
-Needs the public SOP PDFs: python scripts/fetch_sop_documents.py
+Needs the public SOP PDFs: python scripts/fetch_sources.py
 """
 
 from __future__ import annotations

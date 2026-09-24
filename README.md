@@ -134,7 +134,7 @@ report prints `NOT YET MEASURED` where the headline percentage would go. See
 ```bash
 uv venv --python 3.12 .venv
 uv pip install -e ".[dev]"
-python scripts/fetch_sop_documents.py     # public SOP PDFs; 42 tests skip without them
+python scripts/fetch_sources.py           # public SOP PDFs, SHA-256 verified
 ```
 
 `uv.toml` sets `system-certs = true`, so uv reads TLS roots from the operating system
@@ -160,7 +160,7 @@ python scripts/eval_nl_parser.py
 ```
 
 ```bash
-python scripts/fetch_sop_documents.py && python scripts/eval_sop_retrieval.py --retriever all
+python scripts/fetch_sources.py && python scripts/eval_sop_retrieval.py --retriever all
 ```
 
 Run the service and open <http://localhost:8010>:
@@ -232,7 +232,7 @@ author of this codebase has not personally read the CISRM or PMS 505 documents; 
 entries record who verified them so a transcription is never mistaken for an independent
 reading.
 
-The CISRM and PMS 505 PDFs are fetched by `scripts/fetch_sop_documents.py` and not
+The CISRM and PMS 505 PDFs are fetched by `scripts/fetch_sources.py` and not
 committed — public-domain works of government, but 5.5 MB of source document does not
 belong in a repository. Every supervision rule's citation is checked against them.
 
@@ -450,11 +450,27 @@ Nothing is deployed and there is no live URL.
 
 Phase 2 was specified as hybrid BM25 + dense + RRF. It is all built and all measured:
 
+*Measured through `SopRetriever`, the object the API actually calls. Figures published
+before 2026-09-24 came from the raw index and did not include jurisdiction precedence,
+which is applied above the index — so they described a code path the service does not
+take.*
+
 | retriever | page@1 | page@5 | MRR | support@1 |
 |---|---|---|---|---|
-| **BM25** *(default)* | **66.7%** | **90.5%** | **0.773** | **85.7%** |
-| dense (LSA) | 23.8% | 57.1% | 0.354 | 47.6% |
+| **BM25** *(default)* | **81.0%** | **100%** | **0.873** | **90.5%** |
+| hybrid RRF | 61.9% | 90.5% | 0.716 | 76.2% |
+| dense (LSA) | 38.1% | 61.9% | 0.454 | 61.9% |
+
+Without jurisdiction precedence, which is the raw-index path the old figures reported:
+
+| retriever | page@1 | page@5 | MRR | support@1 |
+|---|---|---|---|---|
+| BM25 | 66.7% | 90.5% | 0.773 | 85.7% |
 | hybrid RRF | 47.6% | 66.7% | 0.575 | 71.4% |
+| dense (LSA) | 23.8% | 57.1% | 0.354 | 47.6% |
+
+Precedence helps every retriever, which is the better evidence that it is a real effect
+and not a fit to BM25's particular failures.
 
 RRF weights both rankings equally, so a weak dense ranking pulls correct passages down the
 list. The default follows the measurement, and a test enforces that.

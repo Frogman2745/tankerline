@@ -1,244 +1,296 @@
-# Gap analysis against DATA_SPEC v0.2
+# Gap analysis — code vs `docs/DATA_SPEC.md` v0.2
 
-**Status: partial, and the missing part is not small.**
+Reproduce the mechanical half with:
 
-## What this covers, and what it cannot
+```bash
+python scripts/check_data_spec.py
+```
 
-`docs/DATA_SPEC.md` is not in this repository. Version 0.1 was supplied as an attachment
-earlier and its corrections were adopted; **v0.2 has never been seen by the author of this
-document.** A section-by-section sweep marking every DATA_SPEC section
-MATCHES / PARTIAL / CONFLICTS / MISSING therefore cannot be produced — there is no section
-list to sweep, and inventing one from the v0.1 outline would produce a table that looks
-complete and is not.
-
-What follows is the prioritised part of the request: the five items named as likely
-conflicts with verified CISRM rules, each traced into the code with `file:line`. That part
-is real. **To finish the sweep, commit `docs/DATA_SPEC.md` v0.2 to the repository.**
-
-One note on authority. Everything below compares code against the CISRM corrections
-recorded in this repository (`docs/DECISIONS.md`, `config/supervision_rules.yaml`
-`source_anchors`) and against the primary-source PDF. I have not read DATA_SPEC v0.2, so
-where v0.2 revises those corrections, this analysis is comparing against the wrong
-baseline and will say the wrong thing.
+That script enumerates every field and enum value the spec declares and asks the models
+whether it exists, so the field-level verdicts below are counted rather than eyeballed.
+The semantic verdicts — does the code mean what the sentence means — are judged, and each
+names the `file:line` it was judged from.
 
 ---
 
 ## Summary
 
-| # | Item | Verdict |
+CISRM conflicts first, as requested.
+
+| # | Spec item | Verdict |
 |---|---|---|
-| 1 | `any_of` supervision rules | **MATCHES** |
-| 2 | Official light times | **MATCHES**, with one configuration risk |
-| 3 | SEAT sunset + 30, and the daylight cutoff | **CONFLICTS** — permissively, and the daylight half binds today |
-| 4 | Supervision evaluated against the plan | **MATCHES** |
-| 5 | VLAT reload bases | **MATCHES** |
+| **C1** | §5 SEAT daylight — "on the ground by official sunset + 30" | **CONFLICTS** |
+| **C2** | §5 Requirement states | **CONFLICTS** (renamed and relocated, 1 of 8 names survives) |
+| **C3** | §5 `FEDERAL` profile, 3+ aircraft | **PARTIAL** — spec says confirm in Red Book; PMS 505 p.41 already answers it |
+| C4 | §5 Supervision resource `current_status` | **PARTIAL** — present as `resource_status` |
+| 1 | §1 Scenario fields | MATCHES — 11/11 |
+| 2 | §2 Aircraft fields | MATCHES — 33/33 |
+| 2b | §2 Enums (category, status, delivery, mission) | MATCHES — 38/38 values |
+| 2c | §2 Airtanker ICS type bands (CISRM p.91) | MATCHES |
+| 3 | §3 Site fields | MATCHES — 18/18 |
+| 3b | §3 Site types | MATCHES — 13/13 |
+| 3c | §3 Site-routing rules 1–8 | MATCHES |
+| 4 | §4 Incident fields | MATCHES — 18/18 |
+| 5 | §5 Supervision rule table, all ten severities | MATCHES — 10/10 |
+| 5b | §5 Low-light band, both sunrise **and** sunset | MATCHES |
+| 5c | §5 Chart does not apply to night ops | MATCHES |
+| 6 | §6 Closest-resource baseline, No Divert, two plans | MATCHES |
+| 6b | §6 Light times from nearest airtanker base | MATCHES |
+| 7 | §7 Provenance, per-field source overrides | MATCHES |
+| 9 | §9 Source precedence | **PARTIAL** — see below, and it revises an earlier claim |
+| 10 | §10 Phase 0 minimum | MATCHES |
+| 11 | §11 Deferred | MATCHES — all deferred items absent, as intended |
 
-One conflict. It is broader than the item as named and it is reachable today — see 3.
-
----
-
-## 1. `any_of` supervision rules — MATCHES
-
-The chart is encoded as a conjunction of disjunctions with an optional fallback:
-`src/tankerline/domain/supervision.py:128` (`Requirement`), `:108` (`RequirementGroup`),
-satisfaction at `:112`.
-
-All ten rows, as currently encoded:
-
-| rule | severity | requirement |
-|---|---|---|
-| `CA_GENERAL_THREE_PLUS` | RECOMMENDED | ATGS/LEAD/ATCO/ASM |
-| `CA_NOT_IA_RATED` | OVERHEAD_REQUIRED | LEAD/ATCO/ASM |
-| `CA_MAFFS` | OVERHEAD_REQUIRED | LEAD/ASM **+ MAFFS_LEAD endorsement** |
-| `CA_VLAT` | OVERHEAD_REQUIRED | LEAD/ASM **+ VLAT_LEAD endorsement** |
-| `CA_REQUESTED` | OVERHEAD_REQUIRED | (LEAD/ATCO/ASM) **and** (ATGS) |
-| `CA_FOREIGN_GOVERNMENT` | OVERHEAD_REQUIRED | LEAD/ATCO/ASM/ATGS |
-| `CA_LOW_LIGHT_MULTI_ENGINE` | OVERHEAD_REQUIRED | LEAD/ATCO/ASM/ATGS |
-| `CA_LEVEL_2_SEAT` | OVERHEAD_REQUIRED | LEAD/ATCO/ASM/ATGS |
-| `CA_CONGESTED_WUI_RETARDANT` | ORDER_REQUIRED | LEAD/ATCO/ASM, **fallback** ATGS |
-| `CA_WEATHER_COMPLEXITY` | ORDER_REQUIRED | (LEAD/ATCO/ASM) **and** (ATGS) |
-
-The two rows needing genuine nesting — Requested and Weather, both "Lead/ATCO/ASM **and**
-ATGS" — have it. The fallback on the congested/WUI row is encoded as a permitted
-substitute rather than a co-equal alternative, which is the D-005 distinction. All twelve
-`source_anchors` were verified against the PDF by `tests/test_sop_rule_provenance.py`.
-
-**One thing to confirm, not a conflict:** `CA_GENERAL_THREE_PLUS` carries severity
-`RECOMMENDED`, which maps to an objective penalty rather than a hard constraint. A plan
-can therefore put three aircraft over a fire with no supervision and remain *compliant*,
-paying a cost. If the CISRM three-aircraft row is an expectation rather than a
-requirement, that is correct. If v0.2 upgrades it, the severity is a one-line change in
-`config/supervision_rules.yaml` and the mechanism follows automatically.
+No MISSING verdicts. Every field and enum value the spec declares exists in the code.
 
 ---
 
-## 2. Official light times — MATCHES, with one configuration risk
+## C1 — SEAT daylight and the daylight cutoff: **CONFLICTS**
 
-`src/tankerline/timeline.py:91` resolves each incident's light window from the nearest
-airtanker base with real coordinates (`:60`), and raises `MissingLightTimesError` rather
-than inventing a cutoff when no official times exist. The astronomical fallback is
-deliberately unimplemented; it raises with an explanation.
+v0.2 settles what was previously inferred from a config note. §5:
 
-**The risk is `allow_computed_light_fallback`** (`timeline.py:113`). It is a
-parameter. If it is ever set true without the computed path being implemented and
-sourced, the behaviour at that branch changes from "refuse loudly" to something else, and
-the refusal is the current safety property. Worth an explicit test asserting the
-parameter is false and that flipping it raises rather than approximates.
+> | SEAT daylight | SEAT | **On the ground by official sunset + 30 min** | **Hard constraint** (not a supervision rule) |
 
----
+The code compares the last **drop**, not the landing, and the leg home is not modelled
+anywhere:
 
-## 3. SEAT sunset + 30, and the daylight cutoff — **CONFLICTS**
+- `src/tankerline/validation/validate.py:311` — `deadline = light.sunset + grace`
+- `src/tankerline/validation/validate.py:455` — `_last_drop` = `first_arrival + cycle * (sorties - 1)`
+- `src/tankerline/capacity.py:10-13` — `cycle_time` covers fire→refill→fire, and stops there
 
-This is the finding, and it is larger than the item as named.
-
-### The substitution
-
-**The rule**, recorded at `config/ops_parameters.yaml:137`, sourced to CA_CISRM_2026
-p.89-90:
-
-> SEATs shall be **on the ground** by official sunset plus 30 minutes.
-
-**What the code checks** (`src/tankerline/validation/validate.py:309-317`):
-
-```python
-deadline = light.sunset + timedelta(minutes=params.seat_sunset_grace_minutes)
-last_drop = _last_drop(capacity)
-if last_drop is not None and last_drop > deadline:
-```
-
-`_last_drop` (`validate.py:455`) is `first_arrival + cycle_minutes * (sorties - 1)` — the
-moment of the final **drop over the fire**. `cycle_time` (`src/tankerline/capacity.py:10-13`)
-is `transit(fire→refill) + service + transit(refill→fire) + turnaround`. **The leg from the
-fire back to a base after the last drop is not modelled anywhere.**
-
-An aircraft that drops at the deadline is over the fire at the deadline, not on the
-ground. The model is **more permissive than the rule**, which is the direction that
-matters.
-
-### The same substitution, in the check that actually binds
-
-`validate.py:299` raises `RETURN_AFTER_DAYLIGHT_CUTOFF` — *return* — and compares the same
-`_last_drop` against `light.cutoff`. The name states the intent the code does not
-implement. `capacity.py:105` labels its window bound "SEAT on the ground by sunset + N min"
-while bounding drop times.
-
-**This one is reachable, and it binds constantly.** Reproduce with:
+The same substitution sits in the check named `RETURN_AFTER_DAYLIGHT_CUTOFF`
+(`validate.py:299`), and **that one binds constantly**:
 
 ```bash
 python scripts/show_return_leg_gap.py
 ```
 
-Sweeping 60 seeds at decision hours 16, 17 and 18 — 948 assignments:
+826 of 948 late-day assignments finish within an hour of the cutoff; the tightest has
+**0.1 minutes** of slack against a **188 nm** return leg, and the validator reports
+nothing. The SEAT half is latent only because the daylight cutoff always binds first.
 
-- **826 of 948** finish within 60 minutes of the official cutoff. An optimiser packs right
-  up against its boundary, which is correct behaviour and exactly why the boundary has to
-  be the right quantity.
-- The tightest case found: **seed 53, hour 18, `SYN-AC-012` on `SYN-INC-01`** — last drop
-  **0.1 minutes** before the cutoff, with a **188.5 nm** leg back to its refill site still
-  to fly. It lands hours after legal daylight. The validator reports nothing.
-- Even an unremarkable case is wrong: seed 1, hour 16 — 0.5 minutes of slack and a 38.7 nm
-  return, roughly 15 minutes at SEAT cruise.
+Unchanged from the previous pass except that v0.2 now confirms the reading rather than
+leaving it to be inferred — the spec says "on the ground", in bold, and classifies it as a
+hard constraint. **Still not fixed**, per instruction. Two SME answers needed:
 
-### Why the SEAT half is latent rather than live
+1. Where does an aircraft recover to — home base, last refill site, or nearest compatible?
+2. Does the daylight cutoff govern the last drop or the landing? If the drop, the
+   *violation code name* is what is wrong, and only the SEAT rule needs the arithmetic.
 
-No SEAT in a 60-seed sweep at hour 17 comes near sunset+30, because the daylight cutoff
-is always earlier and binds first — which the README already notes as a rough edge. So the
-SEAT rule is a **latent** version of the same defect: correct-looking, currently
-unreachable, and wrong the moment night-authorised operations or a later cutoff make it
-bind.
+## C2 — Requirement states: **CONFLICTS**
 
-The daylight cutoff is the live one. Both share a root cause: the model has no concept of
-an aircraft returning to a base, so every time-of-day limit is enforced against the last
-drop instead.
+§5 declares eight states. The code has five, and only `ORDER_REQUIRED` shares a name.
 
-This is not an SME question. The rule text and the code disagree about which event is
-timed, and the code is the permissive one.
+| Spec state | Code | Where it went |
+|---|---|---|
+| `NOT_REQUIRED` | `NOT_TRIGGERED` | renamed |
+| `RECOMMENDED` | — | moved to `Severity`, not a status |
+| `ORDER_REQUIRED` | `ORDER_REQUIRED` | matches |
+| `ORDERED_EN_ROUTE` | — | **derived**, not stored — `supervision.py:263` |
+| `OVERHEAD_REQUIRED` | `REQUIRED_ON_SCENE` | renamed |
+| `OVERHEAD_PRESENT` | `SATISFIED` | renamed |
+| `NONCOMPLIANT` | — | moved to `PlanCompliance`, a plan-level enum |
+| `UNKNOWN` | — | **absent** |
+| — | `WAIVED_WITH_MITIGATION` | extra, not in the spec |
+
+Most of this is deliberate and recorded: `ordered_en_route` was derived rather than stored
+because combining a requirement's state with a resource's movement into one persisted enum
+made the value ambiguous, and `NONCOMPLIANT` belongs to a plan rather than to one
+requirement. Those are defensible.
+
+**Two are not covered by that rationale.** `UNKNOWN` has no home at all — there is no way
+to express "we could not determine this requirement's state", and a system this careful
+about unverified data should be able to say so. And `WAIVED_WITH_MITIGATION` exists in code
+with no spec sanction, which matters because a waiver is exactly the kind of value that
+should not appear without review. The spec's own §5 note says deviations "may be authorized
+by the agencies through local mitigations" (PMS 505 p.41, line 1) — so the concept is real,
+but the spec does not define the state.
+
+Anyone reading DATA_SPEC and then the API sees different vocabularies for the same thing.
+That is the conflict, regardless of which set is better.
+
+## C3 — `FEDERAL` profile, three-plus aircraft: **PARTIAL**, and the spec's own TODO is answerable
+
+§5 note:
+
+> Under the `FEDERAL` profile, the 3+ aircraft rule is stricter (ORDER_REQUIRED) —
+> **UNVERIFIED, confirm in Red Book before enabling.**
+
+It does not need the Red Book. **NWCG PMS 505 p.41, Table 1, row 1** states it directly:
+
+> "Three or more manned aircraft over an incident, or when mixed type and kind of aircraft
+> are over the incident working at the same time … **Ordered**"
+
+with `Ordered if no ATGS` against HLCO and ASM/LPIL, and `Ordered` against ATGS. The
+federal standard is ORDER_REQUIRED, exactly as the spec guessed.
+
+The code currently ships only the California profile
+(`config/supervision_rules.yaml`, every rule `policy_profile: CALIFORNIA_INTERAGENCY`), so
+nothing is wrong today — but `PolicyProfile.FEDERAL` exists in the enum
+(`domain/enums.py:19`) with no rules behind it. A profile that can be selected and silently
+yields an empty ruleset is worse than one that does not exist.
+
+## C4 — Supervision resource `current_status`: **PARTIAL**
+
+Spec §5 names `current_status`; the model calls it `resource_status`
+(`domain/supervision.py:199`). Same type, same meaning. A one-word rename in either
+direction, listed only because the mechanical check flags it and a reader of both documents
+would trip on it.
 
 ---
 
-## 4. Supervision evaluated against the plan — MATCHES
+## §9 Source precedence — **PARTIAL**, and it revises what I was told
 
-`src/tankerline/solver/rule_report.py:60` (`evaluate_rules_against_plan`) takes the
-assignments and supervision assignments and evaluates every applicable rule against them,
-per incident. Triggers are evaluated by `solver/trigger_eval.py`, which reifies the same
-conditions the CP-SAT model constrains — and `tests/test_supervision.py` asserts the two
-agree, so a rule cannot be hard-constrained one way and reported another.
+I have to correct something. I was instructed that §9 says *"CISRM governs California
+supervision questions over NWCG PMS 505"*, and I implemented
+`config/source_precedence.yaml` on that basis, recording it honestly as unverified. Now
+that the document is here: **§9 does not say that.** It is a seven-level data-provenance
+hierarchy:
 
-The baseline goes through the same path, including inside its No Divert pass
-(`src/tankerline/baseline/closest_resource.py:280`), which is now pinned by
-`tests/test_past_defects.py::test_the_no_divert_pass_supervises_what_it_places`.
+> 1. Current live dispatch/resource-status data
+> 2. Current controlling agency or jurisdictional policy
+> 3. Current interagency operational standard
+> 4. Aircraft-specific approved specification or load calculation
+> 5. Published nominal aircraft specification
+> 6. User-provided scenario value
+> 7. Explicit model assumption
+
+The retrieval rule is **supported by** this — the CISRM is level 2 (jurisdictional policy)
+and PMS 505 is level 3 (interagency standard), so the CISRM outranks it — but §9 is about
+which *value* wins when two sources disagree about a field, not about how to rank search
+results. Applying it to retrieval is an extension, and a reasonable one, not a quotation.
+
+The measured effect stands (wrong-document rate 23.8% → 0%). What changes is the
+provenance record, which should now say "consistent with §9's hierarchy by extension"
+rather than "stated by §9". **Recommended, not yet applied** — it is a documentation
+change to a rule the instruction said not to alter without approval.
+
+The four "never" clauses of §9 are all honoured:
+
+| §9 clause | Where |
+|---|---|
+| Never use a home-base record as proof of current availability | `aircraft.py:47` comment; only `AVAILABLE_AT_BASE` uses `home_base_id` |
+| Never replace `effective_payload_gallons` with nominal when a load calculation exists | `payload_basis` enum, `capacity.py` |
+| Never silently substitute a model assumption | `assumption_flags`, `todo_sme` markers, `scripts/todo_sme.py` |
+| Never cite an UNVERIFIED source as authoritative | `catalog.unverified_among()`, surfaced in every `AuditRecord` |
 
 ---
 
-## 5. VLAT reload bases — MATCHES
+## NWCG PMS 505 quotes, for spot-checking
 
-`src/tankerline/routing.py:73` restricts VLAT reload to sites carrying approved code `V`,
-and the independent validator re-checks it at `validation/validate.py:226`
-(`VLAT_RELOAD_BASE_NOT_APPROVED`). Resolved against the real CISRM p.107 table, the
-approved set is:
+Requested: the governing sentence from pp. 41, 42, 99 for each rule PMS 505 supports.
+Extracted from the pinned PDF (sha256 `9990e8f8…3b17caf`), printed pages, running headers
+stripped.
 
-- `CISRM:ATB:SBD` — San Bernardino
-- `CISRM:ATB:SMX` — Santa Maria
-- `CISRM:RLD:MCC` — McClellan
+**p.42 — the definitions the whole severity→mechanism mapping rests on:**
 
-which is the three bases the CISRM names. A VLAT with no approved base in range is
-refused rather than routed to the nearest thing
-(`tests/test_routing_rules.py::test_vlat_with_no_approved_base_is_refused_not_approximated`),
-and a blank source cell reports unknown rather than silently refusing.
+> "**Required** — Aerial supervisory resource(s) shall be over the incident when specified
+> air tactical operations are being conducted. Required aerial supervision resources shall
+> be on scene before dispatching tactical resources (for example, helicopters, airtankers,
+> water scoopers) during periods of marginal weather, poor visibility, or turbulence."
+
+> "**Ordered** — Aerial supervisors shall be ordered by the unit maintaining operational
+> control (for example, operations may be continued while the Aerial Supervisor is on the
+> way to the incident, or if the resource is not available and assigned resource is
+> notified)."
+
+> "**Assigned** — Tactical resource allocated to an incident. The resource may be flying on
+> the way to and from, or on hold at assigned airport or helibase."
+
+> "**NA** — Not authorized or applicable to the level of supervision required for the
+> mission or resource."
+
+This is the primary-source warrant for D-004's severity mapping: *Required* becomes a hard
+CP-SAT constraint because the resource shall **be over** the incident; *Ordered* becomes an
+action item that never causes infeasibility because "operations may be continued while the
+Aerial Supervisor is on the way."
+
+**p.42 — night operations:**
+
+> "Aerial supervision personnel and equipment may be used during night flying operations
+> when approved by the agency having operational control."
+
+Consistent with excluding the CISRM chart under `night_ops_authorized` (CISRM p.90
+footnote): the chart does not apply, but supervision is not forbidden.
+
+**p.41 — Table 1, the federal chart.** Rows bearing on rules this repository encodes:
+
+> "Three or more manned aircraft over an incident, or when mixed type and kind of aircraft
+> are over the incident working at the same time — **Ordered**"
+
+> "Airtanker not IA Rated / MAFFS / VLAT — HLCO: NA, ASM/LPIL: **Required**, ATGS: NA"
+
+> "Level 2 SEAT or single-engine scooper operating on an incident with more than one other
+> tactical aircraft on scene — **Required if no ATGS** / **Required if no ASM or LPIL**"
+
+> "Foreign government aircraft — **Required if no ATGS** / **Required if no ASM or LPIL**"
+
+> "Congested area flight operations — HLCO: Ordered, ASM/LPIL: Ordered, ATGS: **Required**"
+
+> "Periods of marginal weather, poor visibility, or turbulence — **Required if no ATGS,
+> ASM, or LPIL** / **Required** / **Required**"
+
+> "Deviations from this table may be authorized by the agencies through local mitigations."
+
+Two things worth your eye. The MAFFS/VLAT row lists ATGS as **NA** — an ATGS cannot satisfy
+it, only ASM/LPIL — which agrees with the CISRM encoding (`LEAD/ASM` + endorsement) and
+would be a real bug if anyone ever "simplified" that rule to include ATGS. And the federal
+chart makes congested-area and marginal-weather **Required**, where the California chart
+makes them **Ordered**; the code follows California, which is correct for the shipped
+profile but is a genuine divergence if a `FEDERAL` profile is ever enabled.
+
+"Required if no ATGS" / "Required if no ASM or LPIL" is exactly the `any_of` construction —
+either role satisfies — which is what §5 says and what `RequirementGroup` implements.
+
+**p.99 — ATGS during multiple fire starts:**
+
+> "An ATGS may be activated during multiple fire starts and are likely to assist with: Fire
+> Detection … Incident Priorities Are Based on the Following: Threat to life and property;
+> Ownership; Fire behavior — current and expected spread; Environmental sensitivity;
+> Political considerations; Potential resource loss."
+
+This supports the catalog's `atgs_multiple_fire_responsibilities`. It also bears on the
+objective: the model carries **one** scalar `value_at_risk_score`, where p.99 names six
+priority factors. Collapsing six into one is a modelling choice nobody has reviewed, and it
+is not flagged as an assumption anywhere. Worth a `TODO(SME)`.
 
 ---
 
-## Proposed migration plan — **not implemented, awaiting approval**
+## Proposed migration — **not implemented, awaiting approval**
 
-### Step 1 — Model the return leg (item 3)
+Ordered by what is wrong today rather than by effort.
 
-The only item here that is a defect rather than a question, and the daylight half of it is
-live in every late-day plan.
+**M1 — Model the return leg (C1).** The only live defect. Root cause is single: no concept
+of an aircraft going home, so every time-of-day limit is enforced against the last drop.
+Touches `capacity.py` (window end must bound last drop + return leg),
+`validation/recompute.py` independently, and both violation checks. Blocked on the two SME
+answers above. Expect late-day sortie counts to fall; that is the correction working.
 
-The root cause is single: the model has no concept of an aircraft going home, so every
-time-of-day limit is enforced against the last drop. `RecomputedCapacity` already carries
-`drop_times` and the refill site; the missing quantity is `transit(fire → recovery base)`
-after the final drop.
+**M2 — Reconcile the requirement-state vocabulary (C2).** Either rename the code's states
+to the spec's, or amend the spec to the code's and record why. Add `UNKNOWN`, which has no
+home today. Decide whether `WAIVED_WITH_MITIGATION` is sanctioned — PMS 505 p.41 line 1
+supports the concept, but a waiver state that nobody specified is worth an explicit
+decision. Mechanical either way; the decision is which document moves.
 
-Two sub-decisions need an SME answer before any code changes:
+**M3 — Make `PolicyProfile.FEDERAL` refuse rather than return nothing (C3).** Smallest fix
+here and the one with the worst failure mode. Either load federal rules from PMS 505 p.41 —
+now quotable, so no longer blocked on the Red Book — or raise on selection. A profile that
+silently yields an empty ruleset produces a plan with no supervision at all and calls it
+compliant.
 
-1. **Where does an aircraft recover to** — its home base, the refill site it last used, or
-   the nearest compatible base? In the worst case found above these differ by well over a
-   hundred nautical miles, so the answer changes the result substantially.
-2. **Does the daylight cutoff govern the last drop or the landing?** The violation code
-   says `RETURN_AFTER_DAYLIGHT_CUTOFF`. If the CISRM genuinely limits the last drop, then
-   the *name* is what should change there and only the SEAT rule needs the arithmetic
-   fixed. If it limits the landing, both do.
+**M4 — Rename `resource_status` → `current_status` (C4).** Trivial.
 
-The change then touches `capacity.py` (the window end must bound last drop + return leg),
-`validation/recompute.py` (the same, independently — the two must not share the fix, or
-the validator stops being a second opinion), and both violation checks.
+**M5 — Correct the precedence provenance (§9).** Documentation only: change
+`stated_by: SME_INSTRUCTION` / `spec_reference` to record that §9 supports the rule by
+extension rather than stating it, and flip `verified_against_document` to reflect what the
+document actually contains. Recommended now that the document is in the repository.
 
-**Expect this to reduce sortie counts**, particularly late in the day, and expect the
-120-scenario sweep to need re-running rather than assumed unaffected. 826 of 948
-late-day assignments currently finish within an hour of the cutoff; a good many of them
-will lose their last sortie. That is the correction working, not a regression.
-
-### Step 2 — Guard the light-times fallback (item 2)
-
-Small. A test asserting `allow_computed_light_fallback` is false in the shipped config and
-that setting it true raises rather than approximates.
-
-### Step 3 — Confirm the three-aircraft severity (item 1)
-
-An SME question, not a code change until answered. One line in
-`config/supervision_rules.yaml` if the answer is "requirement, not expectation".
-
-### Step 4 — The actual sweep
-
-Blocked on `docs/DATA_SPEC.md` v0.2 being committed. Once it is, every section gets a row
-with `file:line` and a verdict, in the format above.
+**M6 — Flag the single `value_at_risk_score` as an assumption.** PMS 505 p.99 names six
+priority factors; the model has one scalar and no assumption flag on it.
 
 ### Ordering
 
-Steps 2 and 3 are independent of the DATA_SPEC. Step 1 should wait for the two SME answers
-above but not for the document. Step 4 waits for the document.
-
-**Expert replay cases should be re-scored after step 1**, not before: a SEAT timing change
-alters plans near the daylight boundary, and a disagreement caused by the known conflict
-would be mistaken for a disagreement about judgment.
+M3, M4 and M5 are independent and safe. M2 needs a decision, not investigation. M1 needs
+the two SME answers and should land before any expert replay case is scored — a SEAT timing
+change alters plans near the daylight boundary, and a disagreement caused by C1 would be
+mistaken for a disagreement about judgment.

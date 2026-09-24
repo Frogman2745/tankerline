@@ -39,7 +39,7 @@ COPY scripts ./scripts
 
 ARG FETCH_SOP=false
 RUN if [ "$FETCH_SOP" = "true" ]; then \
-        python scripts/fetch_sop_documents.py --dir /app/data/sop ; \
+        python scripts/fetch_sources.py --dir /app/data/sop ; \
     fi
 
 RUN chown -R tankerline:tankerline /app

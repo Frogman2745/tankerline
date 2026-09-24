@@ -214,7 +214,7 @@ async def sop_search(
         raise HTTPException(
             503,
             "The SOP corpus is not loaded. Fetch the public source documents first: "
-            "python scripts/fetch_sop_documents.py",
+            "python scripts/fetch_sources.py",
         )
 
     hits = retriever.search(q, limit=limit)

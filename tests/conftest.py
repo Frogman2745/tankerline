@@ -6,7 +6,7 @@ fitting an SVD takes seconds, and doing it per test module tripled the suite's r
 no benefit.
 
 The SOP fixtures skip rather than fail when the PDFs are absent, so the unit suite does
-not require a 5.5 MB download. `scripts/fetch_sop_documents.py` gets them.
+not require a 5.5 MB download. `scripts/fetch_sources.py` gets them.
 """
 
 from __future__ import annotations

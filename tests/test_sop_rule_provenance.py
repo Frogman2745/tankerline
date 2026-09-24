@@ -10,7 +10,7 @@ so a reader is *less* likely to verify it than an uncited claim. These tests are
 the citations from rotting silently as the source is revised.
 
 They skip when the PDFs have not been fetched, because requiring a 5.5 MB download to run
-the unit suite would be obnoxious. `scripts/fetch_sop_documents.py` gets them.
+the unit suite would be obnoxious. `scripts/fetch_sources.py` gets them.
 """
 
 from __future__ import annotations
