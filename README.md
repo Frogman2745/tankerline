@@ -50,7 +50,7 @@ just becomes harder to talk to.
 | Test suite | 302 tests, 5.8 s |
 | Operational parameters awaiting SME verification | **59 of 74** |
 | NL parsing: hallucinated references / assignment leaks / over-extractions | **0 / 0 / 0** |
-| NL parsing: exact match *(offline provider only -- see below)* | 47/48 |
+| NL parsing: exact match *(offline provider only -- see below)* | 50/51 |
 
 **The parsing accuracy figure above was produced by a deterministic keyword stub, not by a
 language model.** No Anthropic API key was available, so no model has been run against the
@@ -87,7 +87,7 @@ Latency and cost arrive in Phase 4, when there is something to measure.
    proposals*. No shape in it can express an assignment.
 10. **Grounded constraint parsing** — every reference must resolve to something real;
     ambiguous and invented references are rejected with a reason, never guessed.
-11. **Parsing eval** — 48 labeled examples with precision/recall plus hard safety gates.
+11. **Parsing eval** — 51 labeled examples with precision/recall plus hard safety gates.
 
 ---
 
@@ -254,7 +254,7 @@ parsing accuracy of the *system* is unmeasured. The stub is deliberately not tun
 labeled set, and it does not attempt anaphora ("do not send TANKER 910 *there*"), so its
 one failure is honest rather than papered over.
 
-The labeled set itself is a limitation: **48 examples written by this codebase's author,
+The labeled set itself is a limitation: **51 examples written by this codebase's author,
 not by a dispatcher.** It is a plausible-sounding starting point for what radio traffic
 looks like, and it needs SME review before any accuracy figure derived from it means
 much.
