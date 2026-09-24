@@ -10,3 +10,7 @@ htmlcov/
 # FAA NASR subscription archives are large and redistributable only from the FAA.
 data/faa/*.zip
 data/faa/*.csv
+
+# Public SOP PDFs. Public-domain works of government, but 5.5 MB of source document does
+# not belong in the repository. scripts/fetch_sop_documents.py retrieves them.
+data/sop/*.pdf
