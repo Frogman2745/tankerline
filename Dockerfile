@@ -14,7 +14,7 @@ FROM python:3.12-slim AS build
 WORKDIR /build
 RUN pip install --no-cache-dir build
 
-COPY pyproject.toml README.md ./
+COPY pyproject.toml ./
 COPY src ./src
 RUN python -m build --wheel --outdir /dist
 
@@ -27,8 +27,9 @@ RUN useradd --create-home --uid 10001 tankerline
 WORKDIR /app
 
 COPY --from=build /dist/*.whl /tmp/
-RUN pip install --no-cache-dir /tmp/*.whl "uvicorn[standard]>=0.32" "fastapi>=0.115" \
-    && rm -rf /tmp/*.whl
+# Install the wheel with its declared [api] extra rather than naming fastapi and uvicorn
+# again here. Two lists of version constraints drift; pyproject.toml is the single source.
+RUN pip install --no-cache-dir "$(ls /tmp/*.whl)[api]" && rm -rf /tmp/*.whl
 
 # Configuration and reference data are read at runtime and are part of the deployment,
 # not the package: changing a parameter should not require rebuilding the wheel.
