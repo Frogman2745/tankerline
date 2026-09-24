@@ -47,12 +47,13 @@ just becomes harder to talk to.
 | Infeasible scenarios returning named contradicting constraints | 100% |
 | Supervision rules exercised by the corpus | **10 of 10** |
 | Baseline/solver disagreements on feasibility | 0 |
-| Test suite | 440 tests, 26 s (395 pass, 45 skip and 5 s without the SOP PDFs) |
+| Test suite | 463 tests, 29 s (416 pass, 47 skip and 10 s without the SOP PDFs) |
 | Operational parameters awaiting SME verification | **60 of 75** |
 | NL parsing: hallucinated references / assignment leaks / over-extractions | **0 / 0 / 0** |
 | NL parsing: exact match *(offline provider only -- see below)* | 50/51 |
 | Supervision rules verified against the primary source PDF | **12 of 12 anchors** |
-| SOP citation: page accuracy @5 / MRR / support @5 | 90.5% / 0.773 / 95.2% |
+| SOP citation: page accuracy @5 / MRR / support @5 | **100% / 0.873 / 100%** |
+| SOP citation: answered from the wrong document | **0%** *(was 23.8%)* |
 | Plan latency, p50 / p95 *(4 incidents, 10 aircraft)* | **7.9 ms / 16.4 ms** |
 | Model calls per plan | **at most 1**, never during solving |
 | **Expert replay: agreement with SME judgment** | **not measured &mdash; no SME has authored a case** |
@@ -303,8 +304,9 @@ published rate card would be inventing a number this README is not entitled to.
 | Rule anchors vs the primary source PDF | `pytest tests/test_sop_rule_provenance.py` | 12 of 12 |
 | NL parsing, exact match | `python scripts/eval_nl_parser.py` | 50/51 *(offline stub)* |
 | NL parsing, safety | same | 0 hallucinations, 0 leaks, 0 over-extractions |
-| SOP citation, page@5 / MRR / support@5 | `python scripts/eval_sop_retrieval.py --retriever all` | 90.5% / 0.773 / 95.2% |
-| Container contract | `python scripts/verify_container_contract.py` | all checks pass |
+| SOP citation, page@5 / MRR / support@5 | `python scripts/eval_sop_retrieval.py --retriever all --precedence both` | 100% / 0.873 / 100% |
+| Container contract, no daemon | `python scripts/verify_container_contract.py` | all checks pass |
+| Container build and run | `.github/workflows/ci.yml` | **never run &mdash; not yet pushed to a remote** |
 | **Expert replay** | `python scripts/eval_replay.py` | **NOT YET MEASURED** |
 
 ### Expert replay
@@ -405,29 +407,38 @@ exists so the result is not a claim about a blind checker — it hands the valid
 deliberately illegal plans and asserts the specific violation comes back — but no amount of
 that substitutes for expert review.
 
-### The container has never been built, and nothing is deployed
+### The container is built in CI, not on this machine, and nothing is deployed
 
-Docker is unavailable in the environment this was developed in. The `Dockerfile` and
-`docker-compose.yml` are written and reviewed but **unbuilt and unrun**. What *was*
-verified is the layer beneath:
+Docker is unavailable in the environment this was developed in. Rather than install it,
+`.github/workflows/ci.yml` builds the image on a GitHub hosted runner, which already has
+Docker. That job targets exactly the four things the local script cannot check: that the
+base image exists, that `pip` resolves the `[api]` extra on `python:3.12-slim`, that the
+non-root user can read what it needs, and that the runtime sandbox works. It runs the
+container with the same flags as `docker-compose.yml` &mdash; read-only root filesystem,
+`no-new-privileges`, all capabilities dropped &mdash; waits on the Dockerfile's own
+`HEALTHCHECK` rather than curling past it, asserts uid 10001, and asserts a served plan
+still comes back `PENDING_HUMAN_APPROVAL`.
+
+**That workflow has never run.** This checkout has no git remote, so nothing has been
+pushed and no build is green. Until one is, the image remains unbuilt and this section
+says so.
+
+Locally, what *is* verified is the layer beneath:
 
 ```bash
 python scripts/verify_container_contract.py
 ```
 
-That reproduces every step of the Dockerfile that does not need a daemon &mdash; it
-builds the wheel, checks the UI assets are inside it, installs it into a clean
-environment with its `[api]` extra, lays out a replica of the image's `/app`, and
-serves a plan from it. Every check passes. It is also how the `__file__`-relative path
-bug was caught, one step short of a real build. `tests/test_container.py` guards the
-properties of the files themselves &mdash; non-root user, no build tooling in the
-runtime stage, every `COPY` source present, nothing the service reads excluded by
-`.dockerignore`.
+That reproduces every step of the Dockerfile that does not need a daemon &mdash; builds
+the wheel, checks the UI assets are inside it, installs it into a clean environment with
+its `[api]` extra, lays out a replica of the image's `/app`, and serves a plan from it.
+Every check passes. It is also how the `__file__`-relative path bug was caught, which a
+green container build would have shipped happily: the image would have built, started,
+and answered its healthcheck, because the bug only appears when the package is installed
+somewhere other than its checkout. The two checks catch different things and neither
+replaces the other.
 
-What none of that can check, and what needs a real build: that the base image exists,
-that `pip` behaves the same on `python:3.12-slim`, that the non-root user can read what
-it needs, and anything about the runtime sandbox. The image remains unverified, and
-there is no live demo.
+Nothing is deployed and there is no live URL.
 
 ### The hybrid retriever is not the default, because it measured worse
 
@@ -477,11 +488,16 @@ the engineer bucket; and `test_replay_eval.py` asserts all three. A future contr
 cannot make this README claim expert validation by adding data alone — they would have to
 delete a test that says, in its docstring, why it exists.
 
-### Failure modes, and what each one cost to find
+### Defects found and fixed, each with the test that pins it
 
-Every item here was a real defect in this repository. They are listed because a system
-with no documented failure modes has either not been exercised or is not being honest, and
-because each one changed how the thing is built.
+**Everything in this section is fixed.** It was previously headed "failure modes", which
+made fixed history read like a list of open bugs in a fire-safety tool — a fair thing to
+have objected to. Open problems are in *What will still go wrong*, below.
+
+Each entry names the guard that fails if the defect comes back. The guards were verified
+by reintroducing the defect and watching them fail, not by reading them: restoring the
+permissive material fallback fails three tests, and removing the baseline's supervision
+pass fails two. A regression test nobody has ever seen fail is a hypothesis.
 
 **A permissive fallback that looked like robustness.** Routing fell back to "whatever this
 aircraft can carry" when a refill site did not state its material. It read as defensive
@@ -489,12 +505,19 @@ coding. It meant the solver could route a retardant-only incident through a wate
 site. The independent validator caught it — and then caught the same class of bug a second
 time in the baseline, which was sending water-only helicopters to retardant-only incidents.
 *What it changed:* a fallback that widens what is permitted is a bug, not a default.
+*Guarded by:* `test_past_defects.py::test_routing_refuses_rather_than_substituting_a_material`,
+`::test_the_validator_catches_a_material_mismatch_in_a_finished_plan`, and a sweep
+invariant that checks `mission_capabilities` and `supported_materials` directly rather
+than asking the function under test whether it is right.
 
 **A compliance pass that skipped a check.** The baseline's No-Divert pass did not evaluate
 supervision, so 17 of 120 scenarios produced plans the validator called non-compliant, and
 the two engines disagreed about whether a scenario was feasible at all. *What it changed:*
 the supervision requirement is now computed once and shared, and a test asserts the engines
 never disagree on feasibility.
+*Guarded by:* `test_past_defects.py::test_the_no_divert_pass_supervises_what_it_places` and
+`::test_the_baseline_is_never_less_compliant_than_the_optimized_plan` — the second because
+a baseline that skips a check flatters every deviation the optimized plan reports.
 
 **Eight solver workers and a tied optimum.** A flaky test surfaced it: seed 13 returned two
 different assignment sets with an identical objective value, roughly one run in six. A
@@ -520,6 +543,23 @@ third of the chart while looking complete. *What it changed:* the generator vari
 projection. Harmless in the eval, absurd in a container. *What it changed:* that path now
 sets no projection at all.
 
+**A retriever with no idea which document governs.** Two of the three citation failures
+were California supervision questions answered from the national standard. The correct
+CISRM pages were not missing — they sat at ranks 6 and 7, under PMS 505 wording that
+scored higher lexically. A citation to a real page of the wrong document for the
+jurisdiction is this retriever's worst failure, because it looks right. *What it changed:*
+`config/source_precedence.yaml`, applied as a stable demotion above the index — never a
+filter, because a filter can lose the only document that answers. Wrong-document rate
+23.8% → 0%, page@5 90.5% → 100%, MRR 0.773 → 0.873, and it improves the dense and hybrid
+retrievers too. *Guarded by:* `test_source_precedence.py` (nine tests, most of them
+asserting what demotion must *not* do) and
+`test_sop_retrieval.py::test_jurisdiction_precedence_earns_its_place`.
+
+Finding that one also exposed a second problem: the citation eval called the raw indexes
+directly rather than going through `SopRetriever`, so it was measuring a code path the
+service does not take and could not have seen this rule at all. An eval that does not
+exercise the shipped path is measuring a different program.
+
 ### What will still go wrong
 
 Known, unfixed, and not going to be fixed by more code:
@@ -530,14 +570,15 @@ Known, unfixed, and not going to be fixed by more code:
 - **The parser does not do anaphora.** *"Cap Cedar at 2 aircraft; do not send TANKER 910
   there"* loses the second clause — the one failure in 51, and honest rather than papered
   over.
-- **Retrieval reaches for the national guide when the state supplement governs.** The
-  default retriever misses 2 of 21 questions at @5, and both misses answer from NWCG
-  PMS 505 where the correct source is the CISRM. Both are supervision questions — exactly
-  where the California supplement overrides the national one. A citation to a real page of
-  a real document that is the wrong document for the jurisdiction is the worst failure
-  this retriever has, because it looks right.
+- **The jurisdiction precedence rule is unverified against its own source.** It came from
+  an instruction citing *DATA_SPEC v0.2 §9*, a document not in this repository and which I
+  have not read. `config/source_precedence.yaml` records `verified_against_document: false`
+  and a test keeps it that way until somebody checks. The rule was also written after
+  seeing which two questions failed, over 21 questions — selection on the evaluation set,
+  not fixed by the result being large. What limits the risk is that it has no tunable
+  parameter to fit: one jurisdiction statement, on or off.
 - **No language model has been run.** Every parsing figure comes from a keyword stub.
-- **Nothing is deployed and the image has never been built.**
+- **Nothing is deployed, and no CI build has run yet.**
 
 ### Known rough edges
 
@@ -564,10 +605,11 @@ Known, unfixed, and not going to be fixed by more code:
 ```
 config/ops_parameters.yaml      every operational limit, each sourced or flagged TODO(SME)
 config/supervision_rules.yaml   the CISRM supervision chart, as data
+config/source_precedence.yaml   which document governs when two of them disagree
 data/sources/catalog.yaml       source records with verification status
 data/sites/cisrm_bases.yaml     CISRM p.107/p.108 base tables, transcribed verbatim
 docs/SPEC.md                    objective, architecture principle, scope, roadmap
-docs/DECISIONS.md               design decisions and their rationale
+docs/DECISIONS.md               design decisions and their rationale (D-001..D-041)
 src/tankerline/domain/          Pydantic domain model
 src/tankerline/solver/          CP-SAT model, infeasibility explanation
 src/tankerline/baseline/        closest-resource greedy planner
@@ -575,6 +617,7 @@ src/tankerline/validation/      the independent checker (imports none of the abo
 src/tankerline/nl/              NL -> constraint parsing (Phase 1)
 src/tankerline/sop/             SOP corpus, retrieval, citation checking (Phase 2)
 src/tankerline/replay/          expert replay eval; authorship buckets (Phase 4)
+.github/workflows/ci.yml        builds and runs the image; asserts the sandbox
 src/tankerline/generator/       seeded synthetic scenarios
 evals/data/                     labeled sets for parsing, citation and replay evals
 scripts/benchmark.py            p50/p95 latency and model calls per plan

@@ -682,3 +682,84 @@ an expert who disagrees with everything is a measurement, and no expert at all i
 A future contributor cannot make this README claim expert validation by editing data
 alone. They would have to delete a test whose docstring explains why it exists.
 
+## D-040 — Jurisdiction precedence is applied by demotion, never by filtering
+
+Two of the three citation-eval failures were California supervision questions answered
+from NWCG PMS 505 rather than from the CISRM. The correct pages were not missing: they
+sat at ranks 6 and 7, below national-standard passages that scored higher lexically. BM25
+has no concept of which document governs, so it ranks on wording.
+
+Three corrections were possible.
+
+**A topic classifier** — "prefer the CISRM for supervision questions" — needs to decide
+what a supervision question is. That decision would have been fitted to 21 labelled
+questions, and one of them (`q-atgs-multiple-fires`) is a supervision question genuinely
+governed by PMS 505. Rejected: it has knobs, and the knobs would have been set by the
+test set.
+
+**A filter** dropping the yielding source outright. Rejected on safety. A filter can
+remove the only document that answers a question, and the failure is silent — the user
+sees a confident answer from the wrong place, or no answer at all.
+
+**A stable demotion**, which is what shipped. The yielding source keeps its relative order
+and moves below the governing source. Nothing is dropped. The worst case is that a
+correctly-governed passage loses a rank; it cannot lose the answer. Tests assert the
+reorder never drops, never invents, and never disturbs order within a source.
+
+The rule has no tunable parameter at all — one jurisdiction statement, on or off — which
+is the main reason to believe the measured improvement is not an artefact of choosing the
+intervention after seeing the failures. It also improves the dense and hybrid retrievers,
+and a correction fitted to BM25's particular failures would not carry across three rankers.
+
+Measured over 21 questions at the default retrieval limit:
+
+| | off | on |
+|---|---|---|
+| page@1 | 66.7% | 81.0% |
+| page@5 | 90.5% | 100% |
+| MRR | 0.773 | 0.873 |
+| wrong document | 23.8% | 0% |
+
+Two caveats live in the config rather than only here. The rule's provenance is an
+instruction citing *DATA_SPEC v0.2 §9*, a document absent from this repository, so
+`verified_against_document` is false and a test holds it there. And the one federally
+governed question is unaffected at limit 10 but drops two ranks from limit 15 upward,
+because only then do CISRM chunks enter its pool — recorded so a maintainer raising the
+limit knows where the change came from.
+
+Finding this exposed a second defect worth naming: the citation eval called the raw
+indexes directly instead of going through `SopRetriever`, so it measured a path the
+service does not take and was structurally blind to anything applied above the index. An
+eval that does not exercise the shipped code path is measuring a different program.
+
+## D-041 — The image is proven in CI, and the local check is not retired
+
+`scripts/verify_container_contract.py` ends by printing what it could not check: the base
+image, `pip` on `python:3.12-slim`, the non-root user's permissions, the runtime sandbox.
+`.github/workflows/ci.yml` covers exactly those four on a hosted runner that already has
+Docker, so the build is proven without installing a daemon on a development machine.
+
+The CI job deliberately does a few things the easy version would not. It runs the
+container with the same flags as `docker-compose.yml` rather than a permissive ad-hoc
+container, so the sandbox under test is the one that would be deployed. It waits on the
+Dockerfile's own `HEALTHCHECK` via `docker inspect` rather than curling the endpoint, so
+the healthcheck is the subject rather than a bystander. It asserts uid 10001 and that that
+user can read every configuration file. And it asserts a plan served by the running image
+still comes back `PENDING_HUMAN_APPROVAL` — the architecture principle checked against a
+container rather than against the source.
+
+**The local script is not retired by this**, and that is the decision rather than an
+oversight. The `__file__`-relative path bug would have passed a green container build: the
+image builds, starts, and answers its healthcheck, because the bug only appears when the
+package is installed somewhere other than its checkout. The local script catches packaging
+mistakes in seconds and runs where no daemon exists. The two catch different things.
+
+Writing the workflow also surfaced a portability bug in the local script: `run()` invoked
+`uv` directly, and `subprocess.run` raises `FileNotFoundError` rather than returning
+non-zero when a binary is absent, so the script would have crashed on any machine without
+`uv` instead of taking its own fallback path. It now falls back to the venv's `pip`.
+
+At the time of writing the workflow has never run: this checkout has no git remote. The
+README says so, and says it in the place where a reader would otherwise assume a green
+build.
+
