@@ -101,10 +101,27 @@ prose — "keep the VLAT off the Ridge Fire", "T-101 is no-divert" — into vali
 `DispatcherConstraint` objects. Parsing accuracy is measured against a hand-labeled set.
 Anything that fails validation is rejected, never guessed at.
 
-### Phase 2 — SOP hybrid retrieval + citation eval
+### Phase 2 — SOP retrieval + citation eval
 
-Hybrid BM25 + dense retrieval with reciprocal rank fusion and a reranker over public SOP
-corpora. Answers carry citations. **Citation accuracy is measured**, not asserted.
+Retrieval over public SOP corpora, with answers carrying citations. **Citation accuracy is
+measured**, not asserted.
+
+**What was planned:** hybrid BM25 + dense retrieval with reciprocal rank fusion, plus a
+reranker.
+
+**What shipped, and why it differs.** BM25, a dense index and RRF were all built and
+measured against 21 labelled questions. The hybrid scored *worse* than BM25 alone (MRR
+0.575 against 0.773), because RRF weights a weak dense ranking equally with a strong
+lexical one. The default is therefore BM25, and a test asserts the default is whichever
+retriever measures best. See D-032.
+
+The reranker was **not built**. With no embedding or cross-encoder model available, a
+lexical reranker over BM25 output would mostly re-sort by the signal that already produced
+the ranking — motion without information. It belongs with the real dense index, behind the
+same `Embedder` swap point.
+
+This divergence is recorded rather than quietly absorbed: the plan said hybrid, the
+measurement said otherwise, and the measurement won.
 
 ### Phase 3 — FastAPI service + map UI + Docker + deploy
 
@@ -134,7 +151,10 @@ Evaluation is built alongside the system, not bolted on:
 | Solver/validator capacity agreement (property test) | total | 0 |
 | Infeasible scenarios returning a named explanation | 100% | 0 |
 | NL→constraint parsing accuracy vs. hand-labeled set | measured | 1 |
-| Retrieval citation accuracy | measured | 2 |
+| NL parsing: hallucinated references / assignment leaks | **0** | 1 |
+| Supervision rules verified against the primary source PDF | **all anchors** | 2 |
+| Retrieval citation accuracy (page) | measured | 2 |
+| Retrieval citation *support* (passage contains the claim) | measured | 2 |
 | Expert scenario replay scores | measured | 4 |
 
 ---
