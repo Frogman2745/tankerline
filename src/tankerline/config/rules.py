@@ -17,8 +17,9 @@ from tankerline.domain.supervision import (
     DEFAULT_ROLE_SATISFACTION,
     SupervisionRule,
 )
+from tankerline.paths import config_dir
 
-DEFAULT_RULES_PATH = Path(__file__).resolve().parents[3] / "config" / "supervision_rules.yaml"
+DEFAULT_RULES_PATH = config_dir() / "supervision_rules.yaml"
 
 
 class RuleSet:

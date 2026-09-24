@@ -20,7 +20,9 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-DATA_ROOT = Path(__file__).resolve().parents[3] / "data" / "sop"
+from tankerline.paths import data_dir
+
+DATA_ROOT = data_dir() / "sop"
 
 #: Known documents, keyed by the source_id in data/sources/catalog.yaml.
 DOCUMENTS: dict[str, str] = {

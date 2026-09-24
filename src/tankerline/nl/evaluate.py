@@ -32,8 +32,9 @@ from tankerline.domain.constraint import DispatcherConstraint
 from tankerline.domain.scenario import Scenario
 from tankerline.nl.parser import ConstraintParser, ParseResult
 from tankerline.nl.provider import Usage
+from tankerline.paths import evals_dir
 
-DEFAULT_LABELS = Path(__file__).resolve().parents[3] / "evals" / "data" / "nl_constraints.jsonl"
+DEFAULT_LABELS = evals_dir() / "data" / "nl_constraints.jsonl"
 
 
 @dataclass(frozen=True, slots=True)

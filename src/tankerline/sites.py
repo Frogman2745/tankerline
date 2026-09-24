@@ -38,8 +38,9 @@ from tankerline.domain.enums import (
     SiteType,
 )
 from tankerline.domain.site import Site
+from tankerline.paths import data_dir
 
-DATA_ROOT = Path(__file__).resolve().parents[2] / "data" / "sites"
+DATA_ROOT = data_dir() / "sites"
 DEFAULT_BASES_PATH = DATA_ROOT / "cisrm_bases.yaml"
 DEFAULT_COORDINATES_PATH = DATA_ROOT / "faa_coordinates.json"
 

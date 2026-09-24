@@ -25,10 +25,11 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from tankerline.paths import evals_dir
 from tankerline.sop.index import Hit
 from tankerline.sop.provenance import phrase_in_text
 
-DEFAULT_QUESTIONS = Path(__file__).resolve().parents[3] / "evals" / "data" / "sop_questions.jsonl"
+DEFAULT_QUESTIONS = evals_dir() / "data" / "sop_questions.jsonl"
 
 
 @dataclass(frozen=True, slots=True)

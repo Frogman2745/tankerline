@@ -18,8 +18,9 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from tankerline.domain.enums import SourceType, VerificationStatus
+from tankerline.paths import data_dir
 
-DEFAULT_CATALOG_PATH = Path(__file__).resolve().parents[3] / "data" / "sources" / "catalog.yaml"
+DEFAULT_CATALOG_PATH = data_dir() / "sources" / "catalog.yaml"
 
 
 class SourceRecord(BaseModel):

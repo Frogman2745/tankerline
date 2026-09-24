@@ -18,8 +18,9 @@ from typing import Any
 import yaml
 
 from tankerline.domain.enums import AircraftCategory, DeliverySystem
+from tankerline.paths import config_dir
 
-DEFAULT_PARAMETERS_PATH = Path(__file__).resolve().parents[3] / "config" / "ops_parameters.yaml"
+DEFAULT_PARAMETERS_PATH = config_dir() / "ops_parameters.yaml"
 
 #: Source ids that mark a value as a placeholder rather than a sourced fact.
 ASSUMPTION_SOURCES = frozenset({"MODEL_ASSUMPTION", "SYNTHETIC_SCENARIO"})
