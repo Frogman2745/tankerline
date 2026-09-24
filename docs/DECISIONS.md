@@ -355,3 +355,96 @@ in front of a proposal that breaches policy without saying so.
 conclusions about whether a problem is even answerable is exactly the signal the two-plan
 design exists to produce. A single-engine system would have shipped the violating plan with
 nothing to contradict it.
+
+---
+
+## D-022 — The LLM's vocabulary cannot express an assignment
+
+**Decision.** The provider protocol returns `ConstraintProposal` and nothing else.
+`ConstraintKind` contains six values, every one of which *constrains* the allocator; none
+of them *is* an allocation.
+
+**Why this rather than a prompt instruction.** "The LLM never makes assignments" is the
+project's non-negotiable principle, and a principle enforced by asking a model nicely is
+not enforced. Making it structural means no prompt, jailbreak, fine-tune or model error can
+produce an allocation, because the type the provider returns has no field that could carry
+one. `test_the_constraint_vocabulary_cannot_express_an_assignment` pins the enum so a
+future kind cannot quietly widen it.
+
+**Consequence.** Adding a genuinely new constraint kind is a deliberate act with a test to
+update, which is the correct amount of friction for the one boundary that matters most.
+
+---
+
+## D-023 — Grounding refuses rather than resolves
+
+**Decision.** A reference that names nothing is rejected. A reference that names more than
+one thing is also rejected. Matching collapses formatting (`T-101`, `t101`, `T 101`) but
+never spelling, and there is no fuzzy or edit-distance matching anywhere.
+
+**Why no fuzzy matching.** A near-miss on an aircraft identifier is exactly the case where
+guessing is most dangerous and least detectable. `TANKER-911` is one character from
+`TANKER-910`, and a parser that "helpfully" resolves it produces a constraint on the wrong
+aircraft that reads perfectly plausibly in the plan.
+
+**Why ambiguity is a refusal.** Two airtankers in the eval fixture share the S-2T
+designation. Resolving "the S-2T" to the first match would invent a dispatcher's intent.
+The rejection names both candidates, so a human can resolve it in a second.
+
+---
+
+## D-024 — Rejections are output, not an error path
+
+**Decision.** A proposal that fails validation becomes a `Rejection` on the `ParseResult`,
+carrying a reason code and a human-readable detail. `apply_to_scenario` attaches only the
+constraints that survived.
+
+**Why.** A silently discarded constraint is worse than a refused one: the dispatcher
+believes their instruction was understood and the plan is built without it. Surfacing the
+rejection costs a line of output and prevents a whole class of quiet wrongness.
+
+---
+
+## D-025 — Safety metrics are separated from accuracy metrics
+
+**Decision.** The eval reports exact match, precision and recall alongside three counters
+that must be zero: hallucinated references, assignment leaks and over-extraction on
+utterances that state no constraint.
+
+**Why they are different kinds of number.** Accuracy is a property of the model and will
+vary with it. The three zeros are properties of the *grounding layer* and must hold
+whatever provider is plugged in. Reporting them together as one score would let a better
+model mask a broken boundary, or a weak model make the boundary look broken.
+
+**Over-extraction gets its own counter** because it is the worst failure mode. Inventing a
+constraint from "what's the weather at Ridge?" silently narrows the solver on the strength
+of a question.
+
+---
+
+## D-026 — The offline provider is a test double, and its score is labelled as one
+
+**Decision.** `PatternProvider` is a deterministic keyword matcher, deliberately *not*
+tuned to the labeled set. Genuine language problems such as anaphora are left unhandled.
+
+**Why not tune it.** Every rule added to fit a labeled example makes the harness score less
+informative. The stub exists so the pipeline, grounding and eval can run with no key and no
+cost -- its number measures the apparatus, and the README says so in those words.
+
+**Why leave the anaphora failure.** "Cap Cedar at 2 aircraft; do not send TANKER 910
+*there*" needs the pronoun resolved. A keyword matcher that appeared to handle it would be
+misrepresenting what it does, and one honest failure is more useful than a hidden special
+case.
+
+---
+
+## D-027 — Sonnet by default, and the eval decides
+
+**Decision.** `AnthropicProvider` defaults to `claude-sonnet-5`, and
+`scripts/eval_nl_parser.py` takes `--model`.
+
+**Why.** This is bounded structured extraction over a closed vocabulary with a
+schema-constrained tool, not open-ended reasoning. Phase 4 reports cost and latency per
+run, so the accuracy-versus-cost trade-off is precisely the kind of question the eval
+harness exists to answer -- asserting a model choice without measuring it would waste the
+instrument.

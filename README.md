@@ -36,7 +36,7 @@ just becomes harder to talk to.
 
 ---
 
-## Status: Phase 0 complete
+## Status: Phases 0 and 1 complete
 
 | Measure | Result |
 |---|---|
@@ -47,11 +47,19 @@ just becomes harder to talk to.
 | Infeasible scenarios returning named contradicting constraints | 100% |
 | Supervision rules exercised by the corpus | **10 of 10** |
 | Baseline/solver disagreements on feasibility | 0 |
-| Test suite | 259 tests, 5.7 s |
+| Test suite | 302 tests, 5.8 s |
 | Operational parameters awaiting SME verification | **59 of 74** |
+| NL parsing: hallucinated references / assignment leaks / over-extractions | **0 / 0 / 0** |
+| NL parsing: exact match *(offline provider only -- see below)* | 47/48 |
 
-Latency, cost and eval numbers arrive in Phase 4, when there is something to measure. They
-are not reported here because there is nothing yet to report.
+**The parsing accuracy figure above was produced by a deterministic keyword stub, not by a
+language model.** No Anthropic API key was available, so no model has been run against the
+labeled set. That number measures the harness; it is not a claim about how well Tankerline
+understands dispatcher language. The safety figures (zero hallucinated references, zero
+assignment leaks, zero over-extraction) come from the grounding layer rather than the
+model, and hold regardless of provider.
+
+Latency and cost arrive in Phase 4, when there is something to measure.
 
 ---
 
@@ -72,6 +80,14 @@ are not reported here because there is nothing yet to report.
    scratch. Its independence is enforced by a test that walks the import graph.
 8. **Seeded synthetic generator** — reproducible and explicitly flagged; optionally
    runs on the **real CISRM base network** positioned by FAA coordinates.
+
+### Phase 1
+
+9. **Swappable LLM provider interface** whose entire vocabulary is *constraint
+   proposals*. No shape in it can express an assignment.
+10. **Grounded constraint parsing** — every reference must resolve to something real;
+    ambiguous and invented references are rejected with a reason, never guessed.
+11. **Parsing eval** — 48 labeled examples with precision/recall plus hard safety gates.
 
 ---
 
@@ -100,6 +116,10 @@ python -m pytest
 python scripts/todo_sme.py
 ```
 
+```bash
+python scripts/eval_nl_parser.py
+```
+
 ```python
 from tankerline.generator.synthetic import generate_scenario
 from tankerline.run import run_allocation
@@ -112,6 +132,24 @@ print(result.optimized_validation.is_clean, "— zero hard-constraint violations
 
 for deviation in result.deviations:
     print(deviation.incident_id, deviation.reason.value, deviation.explanation)
+```
+
+Parse a dispatcher's instruction into constraints the solver must honour:
+
+```python
+from tankerline.nl.parser import ConstraintParser, apply_to_scenario
+from tankerline.nl.providers.pattern_provider import PatternProvider
+
+result = ConstraintParser(PatternProvider()).parse(
+    "Put TANKER 910 on Hobo, and keep SEAT 820 off Ridge.", scenario
+)
+
+for constraint in result.constraints:
+    print(constraint.describe())
+for rejection in result.rejections:
+    print("REJECTED:", rejection)
+
+constrained = apply_to_scenario(scenario, result)   # only valid constraints attach
 ```
 
 Run against the real California base network — incidents and aircraft stay synthetic,
@@ -207,6 +245,20 @@ exists so the result is not a claim about a blind checker — it hands the valid
 deliberately illegal plans and asserts the specific violation comes back — but no amount of
 that substitutes for expert review.
 
+### The parser has not been run against a language model
+
+The provider interface, grounding, validation and eval harness are complete and tested,
+but every number in this README came from the offline keyword stub. Until
+`python scripts/eval_nl_parser.py --provider anthropic` is run with a real key, the
+parsing accuracy of the *system* is unmeasured. The stub is deliberately not tuned to the
+labeled set, and it does not attempt anaphora ("do not send TANKER 910 *there*"), so its
+one failure is honest rather than papered over.
+
+The labeled set itself is a limitation: **48 examples written by this codebase's author,
+not by a dispatcher.** It is a plausible-sounding starting point for what radio traffic
+looks like, and it needs SME review before any accuracy figure derived from it means
+much.
+
 ### Known rough edges
 
 - Deviation reasons are inferred heuristically. `UNEXPLAINED` is a real outcome, and
@@ -252,7 +304,7 @@ scripts/todo_sme.py             generated TODO(SME) inventory
 | Phase | Scope |
 |---|---|
 | **0** ✅ | Domain model, CP-SAT solver, baseline, deviation report, independent validator |
-| 1 | NL → constraint parser behind a provider interface, with parsing accuracy measured |
+| **1** ✅ | NL → constraint parser behind a provider interface, with parsing accuracy measured |
 | 2 | SOP hybrid retrieval (BM25 + dense + RRF + rerank), with citation accuracy measured |
 | 3 | FastAPI service, map UI, Docker, deploy |
 | 4 | Expert replay evals; README reporting cost, p50/p95 latency and failure modes |
