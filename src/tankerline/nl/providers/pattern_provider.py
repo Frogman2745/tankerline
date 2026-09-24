@@ -225,6 +225,16 @@ class PatternProvider:
 
 
 def _clauses(utterance: str) -> list[str]:
-    """Split an utterance into independently parseable clauses."""
-    parts = re.split(r"[.;\n]|,\s*(?=and\b|but\b)|\band also\b|\band\b(?=[^,]*\bfire\b)", utterance)
+    """Split an utterance into independently parseable clauses.
+
+    Commas are clause boundaries. They have to be: "Put TANKER 910 on Hobo, hold SEAT 820"
+    is two instructions, and treating it as one clause let the HOLD rule win and ground the
+    aircraft the dispatcher had just ordered launched -- a *wrong* constraint rather than a
+    missed one, which is the failure this provider must never produce.
+
+    The cost is that trailing qualifiers ("..., no divert") become their own clause. Those
+    carry no resolvable reference, so they are reported as unparsed rather than turning
+    into a constraint.
+    """
+    parts = re.split(r"[.;\n,]|\band also\b|\band\b(?=[^,]*\bfire\b)", utterance)
     return [part.strip() for part in parts if part and part.strip()]
