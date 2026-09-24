@@ -287,10 +287,25 @@ that substitutes for expert review.
 
 Docker is unavailable in the environment this was developed in. The `Dockerfile` and
 `docker-compose.yml` are written and reviewed but **unbuilt and unrun**. What *was*
-verified is the layer beneath: the wheel builds, installs into a clean virtualenv, and
-serves the API and UI from a simulated container layout &mdash; which is how the
-`__file__`-relative path bug was caught. The image itself remains unverified, and there
-is no live demo.
+verified is the layer beneath:
+
+```bash
+python scripts/verify_container_contract.py
+```
+
+That reproduces every step of the Dockerfile that does not need a daemon &mdash; it
+builds the wheel, checks the UI assets are inside it, installs it into a clean
+environment with its `[api]` extra, lays out a replica of the image's `/app`, and
+serves a plan from it. Every check passes. It is also how the `__file__`-relative path
+bug was caught, one step short of a real build. `tests/test_container.py` guards the
+properties of the files themselves &mdash; non-root user, no build tooling in the
+runtime stage, every `COPY` source present, nothing the service reads excluded by
+`.dockerignore`.
+
+What none of that can check, and what needs a real build: that the base image exists,
+that `pip` behaves the same on `python:3.12-slim`, that the non-root user can read what
+it needs, and anything about the runtime sandbox. The image remains unverified, and
+there is no live demo.
 
 ### The hybrid retriever is not the default, because it measured worse
 

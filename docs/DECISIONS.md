@@ -595,3 +595,30 @@ survey accuracy the projection does not have.
 
 **Cost.** No terrain, no roads, no real geography to orient against. A basemap would help a
 dispatcher and is the obvious upgrade — behind a toggle, so the no-egress path survives.
+
+## D-037 — The container is verified without a container runtime
+
+Docker is unavailable here: no daemon, no WSL distribution, no podman. The honest
+options were to ship an unverified `Dockerfile` and say so, or to verify everything
+about it that does not need a daemon and say what is left.
+
+`scripts/verify_container_contract.py` does the second. It walks the Dockerfile's own
+steps in order &mdash; build the wheel, confirm the UI assets are packaged, install into
+a clean environment with the `[api]` extra, reproduce the image's `/app` layout, start
+the service from it, and run the healthcheck command. It prints what it did *not* check
+at the end, so a passing run cannot be mistaken for a built image.
+
+`tests/test_container.py` covers the rest: the properties of the Dockerfile and compose
+file that are easy to lose in an edit and expensive to discover in production. It
+asserts the runtime stage carries no build tooling, that `USER` follows the `chown`,
+that every `COPY` source exists, that `.dockerignore` excludes nothing the service reads
+at runtime, and that the exposed port matches both the command and the compose file.
+
+One thing changed as a result. The runtime stage restated `fastapi>=0.115` and
+`uvicorn[standard]>=0.32` alongside the wheel, duplicating constraints that
+`pyproject.toml` already declares under the `[api]` extra. Two lists of version bounds
+drift, and the copy in a Dockerfile is the one nobody remembers to update. The stage now
+installs `"$(ls /tmp/*.whl)[api]"`, and a test asserts the versions are not restated.
+
+This does not make the image verified. It makes the gap small and named.
+
