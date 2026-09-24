@@ -36,6 +36,12 @@ dev = [
     "uvicorn[standard]>=0.32",
     # TestClient needs httpx.
     "httpx>=0.27",
+    # scripts/verify_container_contract.py runs `python -m build` to produce the wheel it
+    # then installs. It worked locally only because the venv happened to have it; CI
+    # installed .[api,dev] and failed with "No module named build". Same class of defect
+    # as the undeclared numpy and pypdf: a dependency that exists on the author's machine
+    # and nowhere else.
+    "build>=1.2",
 ]
 
 [build-system]

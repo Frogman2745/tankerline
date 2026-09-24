@@ -45,7 +45,9 @@ jobs:
       # tests that need them skip. That is the documented no-corpus path, and running it
       # in CI means the skip logic itself stays exercised.
       - name: Test
-        run: pytest -q
+        # Not -q: the default summary line ("N passed, M skipped") is what makes the
+        # counts readable from the run log afterwards.
+        run: pytest
 
       - name: Container contract, without a daemon
         run: python scripts/verify_container_contract.py
