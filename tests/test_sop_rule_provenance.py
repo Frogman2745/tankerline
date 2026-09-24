@@ -17,12 +17,7 @@ from __future__ import annotations
 
 import pytest
 
-from tankerline.sop.document import (
-    MissingDocumentError,
-    coverage,
-    find_page,
-    read_pages,
-)
+from tankerline.sop.document import coverage, find_page
 from tankerline.sop.provenance import (
     check_rule_anchors,
     parse_page_range,
@@ -31,22 +26,6 @@ from tankerline.sop.provenance import (
 
 CISRM = "CA_CISRM_2026"
 PMS505 = "NWCG_PMS_505_2025"
-
-
-@pytest.fixture(scope="module")
-def cisrm_pages():
-    try:
-        return read_pages(CISRM)
-    except MissingDocumentError as error:
-        pytest.skip(str(error))
-
-
-@pytest.fixture(scope="module")
-def pms505_pages():
-    try:
-        return read_pages(PMS505)
-    except MissingDocumentError as error:
-        pytest.skip(str(error))
 
 
 # ------------------------------------------------------------------ page numbering

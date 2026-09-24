@@ -71,6 +71,19 @@ class SopRetriever:
         pages = tuple(page for source in sources for page in read_pages(source))
         return cls(chunks=chunk_document(pages), mode=mode, embedder=embedder)
 
+    def with_mode(self, mode: RetrievalMode) -> SopRetriever:
+        """The same corpus and built index, answered by a different retriever.
+
+        Comparing modes is part of the Phase 2 evidence, and rebuilding the index for each
+        would refit the SVD every time. The index is read-only, so sharing it is safe.
+        """
+        twin = SopRetriever.__new__(SopRetriever)
+        twin.chunks = self.chunks
+        twin.mode = mode
+        twin.embedder = self.embedder
+        twin._hybrid = self._hybrid
+        return twin
+
     @property
     def name(self) -> str:
         return self.mode.value

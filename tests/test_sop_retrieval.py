@@ -14,12 +14,10 @@ BM25 alone, and the default follows the measurement rather than the specificatio
 
 from __future__ import annotations
 
-import pytest
-
-from tankerline.sop.chunking import chunk_document, chunk_page, clean_page_text
-from tankerline.sop.document import MissingDocumentError, find_page, read_pages
-from tankerline.sop.evaluate import load_questions, run_citation_eval
-from tankerline.sop.index import HybridIndex, reciprocal_rank_fusion, tokenize
+from tankerline.sop.chunking import chunk_page, clean_page_text
+from tankerline.sop.document import find_page
+from tankerline.sop.evaluate import run_citation_eval
+from tankerline.sop.index import reciprocal_rank_fusion, tokenize
 from tankerline.sop.provenance import phrase_on_page
 from tankerline.sop.retrieve import RetrievalMode, SopRetriever
 
@@ -32,83 +30,60 @@ MIN_MRR = 0.65
 MIN_SUPPORT_AT_5 = 0.85
 
 
-@pytest.fixture(scope="module")
-def pages():
-    try:
-        return tuple(page for source in SOURCES for page in read_pages(source))
-    except MissingDocumentError as error:
-        pytest.skip(str(error))
-
-
-@pytest.fixture(scope="module")
-def chunks(pages):
-    return chunk_document(pages)
-
-
-@pytest.fixture(scope="module")
-def questions():
-    return load_questions()
-
-
-@pytest.fixture(scope="module")
-def retriever(chunks):
-    return SopRetriever(chunks=chunks)
-
-
 # ------------------------------------------------------------------ chunking
 
 
-def test_a_chunk_never_spans_a_page(pages) -> None:
+def test_a_chunk_never_spans_a_page(sop_pages) -> None:
     """The rule that makes a citation honest.
 
     A chunk covering pages 89 and 90 cannot truthfully cite either one.
     """
-    for page in pages[:40]:
+    for page in sop_pages[:40]:
         for chunk in chunk_page(page):
             assert chunk.pdf_page == page.pdf_page
             assert chunk.printed_page == page.printed_page
 
 
-def test_running_headers_are_stripped(pages) -> None:
+def test_running_headers_are_stripped(sop_pages) -> None:
     """Left in, the document title would match every query mentioning the document."""
-    chart = find_page(pages, 89)
+    chart = find_page(sop_pages, 89)
     cleaned = clean_page_text(chart.text)
     assert "CALIFORNIA INTERAGENCY STANDARDS" not in cleaned
     assert "Airtanker not IA rated" in cleaned
 
 
-def test_hyphenation_across_line_breaks_is_repaired(pages) -> None:
-    chart = find_page(pages, 89)
+def test_hyphenation_across_line_breaks_is_repaired(sop_pages) -> None:
+    chart = find_page(sop_pages, 89)
     cleaned = clean_page_text(chart.text)
     assert "require- ments" not in cleaned and "require-\nments" not in cleaned
 
 
-def test_chunks_carry_a_usable_citation(chunks) -> None:
-    assert chunks
-    for chunk in chunks[:200]:
+def test_chunks_carry_a_usable_citation(sop_chunks) -> None:
+    assert sop_chunks
+    for chunk in sop_chunks[:200]:
         citation = chunk.citation()
         assert citation.startswith(("CA_CISRM_2026 p.", "NWCG_PMS_505_2025 p."))
         assert chunk.word_count > 0
 
 
-def test_the_corpus_is_substantial(chunks) -> None:
-    assert len(chunks) > 800, f"only {len(chunks)} chunks; retrieval would be trivial"
+def test_the_corpus_is_substantial(sop_chunks) -> None:
+    assert len(sop_chunks) > 800, f"only {len(sop_chunks)} chunks; retrieval would be trivial"
 
 
 # ------------------------------------------------------------------ the labels
 
 
-def test_every_question_anchor_is_really_on_its_expected_page(questions, pages) -> None:
+def test_every_question_anchor_is_really_on_its_expected_page(sop_questions, sop_pages) -> None:
     """The labels are checked against the primary source, not merely asserted.
 
     The expected pages come from the SME's page map, recorded before any retrieval code
     existed. This confirms the phrase each question asks about genuinely appears there.
     """
     problems: list[str] = []
-    for question in questions:
+    for question in sop_questions:
         found = any(
             phrase_on_page(question.support_anchor, page)
-            for page in pages
+            for page in sop_pages
             if page.source_id == question.source_id and page.printed_page in question.pages
         )
         if not found:
@@ -119,16 +94,16 @@ def test_every_question_anchor_is_really_on_its_expected_page(questions, pages) 
     assert not problems, "labels disagree with the source:\n  " + "\n  ".join(problems)
 
 
-def test_the_question_set_is_substantial(questions) -> None:
-    assert len(questions) >= 20
+def test_the_question_set_is_substantial(sop_questions) -> None:
+    assert len(sop_questions) >= 20
 
 
-def test_questions_cover_both_documents(questions) -> None:
-    assert {q.source_id for q in questions} == set(SOURCES)
+def test_questions_cover_both_documents(sop_questions) -> None:
+    assert {q.source_id for q in sop_questions} == set(SOURCES)
 
 
-def test_question_ids_are_unique(questions) -> None:
-    ids = [q.id for q in questions]
+def test_question_ids_are_unique(sop_questions) -> None:
+    ids = [q.id for q in sop_questions]
     assert len(ids) == len(set(ids))
 
 
@@ -145,24 +120,26 @@ def test_the_authorship_and_label_provenance_is_recorded() -> None:
 # ------------------------------------------------------------------ retrieval quality
 
 
-def test_default_retrieval_clears_its_floors(retriever, questions) -> None:
-    report = run_citation_eval(retriever, questions)
+def test_default_retrieval_clears_its_floors(sop_indexes, sop_questions) -> None:
+    report = run_citation_eval(sop_indexes[RetrievalMode.BM25], sop_questions)
     assert report.page_accuracy_at(5) >= MIN_PAGE_ACCURACY_AT_5
     assert report.mrr >= MIN_MRR
     assert report.nothing_retrieved == 0
 
 
-def test_retrieved_passages_actually_support_the_citation(retriever, questions) -> None:
+def test_retrieved_passages_actually_support_the_citation(sop_indexes, sop_questions) -> None:
     """Landing on the right page with unsupporting text is the subtler failure.
 
     The citation looks checkable -- the page number is right -- while the passage does not
     say the thing.
     """
-    report = run_citation_eval(retriever, questions)
+    report = run_citation_eval(sop_indexes[RetrievalMode.BM25], sop_questions)
     assert report.support_at(5) >= MIN_SUPPORT_AT_5
 
 
-def test_the_default_retriever_is_the_one_that_measures_best(chunks, questions) -> None:
+def test_the_default_retriever_is_the_one_that_measures_best(
+    sop_indexes, sop_chunks, sop_questions
+) -> None:
     """The default follows the eval, not the architecture diagram.
 
     Phase 2 was specified as a hybrid. The hybrid measured worse than BM25 alone, because
@@ -170,49 +147,59 @@ def test_the_default_retriever_is_the_one_that_measures_best(chunks, questions) 
     hybrid anyway would ship a measured regression.
     """
     scores = {
-        mode: run_citation_eval(SopRetriever(chunks=chunks, mode=mode), questions).mrr
-        for mode in RetrievalMode
+        mode: run_citation_eval(sop_indexes[mode], sop_questions).mrr for mode in RetrievalMode
     }
     best = max(scores, key=scores.__getitem__)
-    assert SopRetriever(chunks=chunks).mode is best, (
+    assert SopRetriever(chunks=sop_chunks[:1]).mode is best, (
         f"the default is not the best-measuring retriever: {scores}"
     )
 
 
-def test_the_dense_index_is_weaker_than_bm25_here(chunks, questions) -> None:
+def test_the_dense_index_is_weaker_than_bm25_here(sop_indexes, sop_questions) -> None:
     """Pins the finding that justifies the default.
 
     If a real embedder ever makes this fail, that is the signal to revisit the default --
     by re-running the eval rather than assuming.
     """
-    bm25 = run_citation_eval(SopRetriever(chunks=chunks, mode=RetrievalMode.BM25), questions)
-    dense = run_citation_eval(SopRetriever(chunks=chunks, mode=RetrievalMode.DENSE), questions)
+    bm25 = run_citation_eval(sop_indexes[RetrievalMode.BM25], sop_questions)
+    dense = run_citation_eval(sop_indexes[RetrievalMode.DENSE], sop_questions)
     assert bm25.mrr > dense.mrr
 
 
 # ------------------------------------------------------------------ mechanics
 
 
-def test_retrieval_is_deterministic(retriever) -> None:
+def test_retrieval_is_deterministic(sop_indexes) -> None:
     """Ties broken by index, so the same query always cites the same page."""
-    first = [hit.chunk.chunk_id for hit in retriever.search("VLAT reload base", limit=8)]
-    second = [hit.chunk.chunk_id for hit in retriever.search("VLAT reload base", limit=8)]
+    first = [
+        hit.chunk.chunk_id
+        for hit in sop_indexes[RetrievalMode.BM25].search("VLAT reload base", limit=8)
+    ]
+    second = [
+        hit.chunk.chunk_id
+        for hit in sop_indexes[RetrievalMode.BM25].search("VLAT reload base", limit=8)
+    ]
     assert first == second
 
 
-def test_citations_are_deduplicated(retriever) -> None:
-    citations = retriever.citations("aerial supervision requirements", limit=3)
+def test_citations_are_deduplicated(sop_indexes) -> None:
+    citations = sop_indexes[RetrievalMode.BM25].citations(
+        "aerial supervision requirements", limit=3
+    )
     assert len(citations) == len(set(citations))
     assert all(" p." in citation for citation in citations)
 
 
-def test_an_unanswerable_query_returns_nothing_rather_than_noise(retriever) -> None:
+def test_an_unanswerable_query_returns_nothing_rather_than_noise(sop_indexes) -> None:
     """BM25 scores of zero are dropped, so an off-topic query cites nothing.
 
     Citing an arbitrary page for a question the corpus cannot answer is worse than
     admitting there is no answer.
     """
-    assert retriever.search("chartreuse bicycle quarterly dividend", limit=5) == []
+    assert (
+        sop_indexes[RetrievalMode.BM25].search("chartreuse bicycle quarterly dividend", limit=5)
+        == []
+    )
 
 
 def test_tokenizer_drops_stopwords() -> None:
@@ -221,8 +208,8 @@ def test_tokenizer_drops_stopwords() -> None:
     assert "the" not in tokens and "is" not in tokens
 
 
-def test_rrf_prefers_passages_both_retrievers_agree_on(chunks) -> None:
-    index = HybridIndex(chunks)
+def test_rrf_prefers_passages_both_retrievers_agree_on(sop_indexes) -> None:
+    index = sop_indexes[RetrievalMode.HYBRID]
     lexical = index.bm25.search("VLAT endorsed lead", 10)
     semantic = index.dense.search("VLAT endorsed lead", 10)
     fused = reciprocal_rank_fusion([lexical, semantic], limit=5)
@@ -234,5 +221,5 @@ def test_rrf_prefers_passages_both_retrievers_agree_on(chunks) -> None:
         assert "+" in fused[0].retriever
 
 
-def test_empty_query_retrieves_nothing(retriever) -> None:
-    assert retriever.search("", limit=5) == []
+def test_empty_query_retrieves_nothing(sop_indexes) -> None:
+    assert sop_indexes[RetrievalMode.BM25].search("", limit=5) == []
