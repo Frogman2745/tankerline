@@ -47,7 +47,7 @@ just becomes harder to talk to.
 | Infeasible scenarios returning named contradicting constraints | 100% |
 | Supervision rules exercised by the corpus | **10 of 10** |
 | Baseline/solver disagreements on feasibility | 0 |
-| Test suite | 357 tests, 31 s |
+| Test suite | 357 tests, 15 s (315 without the SOP PDFs) |
 | Operational parameters awaiting SME verification | **59 of 74** |
 | NL parsing: hallucinated references / assignment leaks / over-extractions | **0 / 0 / 0** |
 | NL parsing: exact match *(offline provider only -- see below)* | 50/51 |
@@ -107,6 +107,7 @@ Latency and cost arrive in Phase 4, when there is something to measure.
 ```bash
 uv venv --python 3.12 .venv
 uv pip install -e ".[dev]"
+python scripts/fetch_sop_documents.py     # public SOP PDFs; 42 tests skip without them
 ```
 
 `uv.toml` sets `system-certs = true`, so uv reads TLS roots from the operating system
