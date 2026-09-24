@@ -22,11 +22,36 @@ MEANING = {
 }
 
 
-def _rate(bucket: Bucket) -> str:
-    rate = bucket.agreement_rate
-    if rate is None:
+#: Below this many distinct scenarios, results print as counts and no percentage is
+#: shown at all. A rate over four judgments on one scenario carries a precision the
+#: sample cannot support, and "75%" invites comparison with the retrieval and parsing
+#: figures, which come from twenty-odd independent items. Counts do not invite that.
+MIN_SCENARIOS_FOR_A_PERCENTAGE = 10
+
+
+def _tally(bucket: Bucket, scenarios: int) -> str:
+    """Counts always. A percentage only once the sample can carry one."""
+    if not bucket.decided:
         return NOT_MEASURED
-    return f"{rate:.1%}  ({bucket.agreed}/{bucket.decided})"
+
+    tally = (
+        f"agrees on {bucket.agreed} of {bucket.decided} judgments, "
+        f"{scenarios} scenario{'s' if scenarios != 1 else ''}"
+    )
+    if scenarios < MIN_SCENARIOS_FOR_A_PERCENTAGE:
+        return tally
+    rate = bucket.agreement_rate
+    assert rate is not None  # decided > 0
+    return f"{tally}  ({rate:.1%})"
+
+
+def _scenarios_for(bucket: Bucket) -> int:
+    """Distinct cases this bucket drew judgments from.
+
+    The sample size that matters is scenarios, not judgments. Ten judgments about one
+    fire is one observation with ten opinions attached.
+    """
+    return len({scored.case_id for scored in bucket.scored})
 
 
 def format_report(report: ReplayReport, show_disagreements: int = 20) -> str:
@@ -43,7 +68,7 @@ def format_report(report: ReplayReport, show_disagreements: int = 20) -> str:
         if bucket is None or not bucket.scored:
             lines.append(f"{'':<9} {NOT_MEASURED}")
         else:
-            lines.append(f"{'':<9} agreement {_rate(bucket)}")
+            lines.append(f"{'':<9} {_tally(bucket, _scenarios_for(bucket))}")
             if bucket.unscoreable:
                 lines.append(
                     f"{'':<9} {bucket.unscoreable} unscoreable "
@@ -60,7 +85,14 @@ def format_report(report: ReplayReport, show_disagreements: int = 20) -> str:
         lines.append("evidence that the system agrees with a qualified dispatcher.")
     else:
         sme = report.buckets[Authorship.SME]
-        lines.append(f"HEADLINE: expert agreement {rate:.1%} over {sme.decided} judgments.")
+        scenarios = _scenarios_for(sme)
+        lines.append(f"HEADLINE: expert {_tally(sme, scenarios)}.")
+        if scenarios < MIN_SCENARIOS_FOR_A_PERCENTAGE:
+            lines.append(
+                f"No percentage is shown: {scenarios} scenario"
+                f"{'s' if scenarios != 1 else ''} is a start, not a result. "
+                f"Counts until there are {MIN_SCENARIOS_FOR_A_PERCENTAGE}."
+            )
 
     disagreements = [
         s

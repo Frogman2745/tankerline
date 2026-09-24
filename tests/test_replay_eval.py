@@ -88,8 +88,10 @@ def test_the_engineer_bucket_is_never_folded_into_the_expert_bucket():
     headline = next(
         line for line in format_report(report).splitlines() if line.startswith("HEADLINE")
     )
-    assert "0.0%" in headline
-    assert "1 judgments" in headline
+    # Counts, not a percentage: one scenario cannot carry a rate. See
+    # test_a_small_sample_reports_counts_and_no_percentage.
+    assert "agrees on 0 of 1 judgments" in headline
+    assert "%" not in headline
     assert NOT_MEASURED not in headline
 
 
@@ -395,3 +397,56 @@ def test_the_readme_does_not_outlive_the_data_it_describes():
             "an SME has authored judgments; the README still says none has. Update the "
             "status table and the Measured results section with the real rate."
         )
+
+
+# ------------------------------------------------------------------ sample size
+
+
+def test_a_small_sample_reports_counts_and_no_percentage():
+    """A rate over a handful of judgments on one scenario overstates what is known.
+
+    The danger is not the arithmetic, it is the company the number keeps: a percentage
+    sits in a README beside retrieval and parsing figures drawn from twenty-odd
+    independent items, and reads as comparable. Counts do not.
+    """
+    from tankerline.replay.report import MIN_SCENARIOS_FOR_A_PERCENTAGE
+
+    case = ReplayCase(
+        id="one-scenario",
+        scenario=ScenarioRef(seed=SEED),
+        situation="test",
+        judgments=(
+            judgment(JudgmentKind.NO_LAWFUL_PLAN, author=Authorship.SME),
+            judgment(
+                JudgmentKind.INCIDENT_RECEIVES_AT_LEAST,
+                author=Authorship.SME,
+                incident_id="SYN-INC-00",
+                minimum_aircraft=1,
+            ),
+        ),
+    )
+
+    report = run_replay((case,))
+    text = format_report(report)
+
+    assert "judgments, 1 scenario" in text
+    assert "%" not in text, "a percentage was printed for a one-scenario sample"
+    assert str(MIN_SCENARIOS_FOR_A_PERCENTAGE) in text
+
+
+def test_the_scenario_count_drives_the_threshold_not_the_judgment_count():
+    """Ten judgments about one fire is one observation with ten opinions attached."""
+    from tankerline.replay.report import _scenarios_for
+
+    case = ReplayCase(
+        id="single",
+        scenario=ScenarioRef(seed=SEED),
+        situation="test",
+        judgments=tuple(
+            judgment(JudgmentKind.NO_LAWFUL_PLAN, author=Authorship.SME) for _ in range(12)
+        ),
+    )
+
+    report = run_replay((case,))
+    assert _scenarios_for(report.bucket(Authorship.SME)) == 1
+    assert "%" not in format_report(report)

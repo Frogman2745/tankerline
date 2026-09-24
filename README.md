@@ -47,7 +47,7 @@ just becomes harder to talk to.
 | Infeasible scenarios returning named contradicting constraints | 100% |
 | Supervision rules exercised by the corpus | **10 of 10** |
 | Baseline/solver disagreements on feasibility | 0 |
-| Test suite | 463 tests, 29 s (416 pass, 47 skip and 10 s without the SOP PDFs) |
+| Test suite | 465 tests, 32 s (418 pass, 47 skip and 10 s without the SOP PDFs) |
 | Operational parameters awaiting SME verification | **60 of 75** |
 | NL parsing: hallucinated references / assignment leaks / over-extractions | **0 / 0 / 0** |
 | NL parsing: exact match *(offline provider only -- see below)* | 50/51 |
@@ -56,7 +56,7 @@ just becomes harder to talk to.
 | SOP citation: answered from the wrong document | **0%** *(was 23.8%)* |
 | Plan latency, p50 / p95 *(4 incidents, 10 aircraft)* | **7.9 ms / 16.4 ms** |
 | Model calls per plan | **at most 1**, never during solving |
-| **Expert replay: agreement with SME judgment** | **not measured &mdash; no SME has authored a case** |
+| **Expert replay: agreement with SME judgment** | **not measured &mdash; no SME has authored a case** *(and counts, not percentages, below 10 scenarios)* |
 
 **The parsing accuracy figure above was produced by a deterministic keyword stub, not by a
 language model.** No Anthropic API key was available, so no model has been run against the
@@ -320,7 +320,7 @@ SME         0 judgments    agreement with operational judgment
           not yet measured
 
 ENGINEER    6 judgments    harness only -- written by the codebase author, who is not an SME
-          agreement 83.3%  (5/6)
+          agrees on 5 of 6 judgments, 4 scenarios
 
 HEADLINE: expert agreement is NOT YET MEASURED.
 ```
@@ -332,9 +332,15 @@ commitment requires supervision; there is no lawful plan here and the tool shoul
 expect asks them to reproduce the solver by hand, and a disagreement would then be
 ambiguous between "the solver is wrong" and "the expert broke a tie differently".
 
-**83.3% is not a score.** It is the author agreeing with his own code five times out of
-six, and the sixth is a disagreement left in on purpose: a replay set where everything
-agrees cannot distinguish a working harness from one that returns `AGREED` unconditionally.
+**Five of six is not a score.** It is the author agreeing with his own code, and the
+sixth is a disagreement left in on purpose: a replay set where everything agrees cannot
+distinguish a working harness from one that returns `AGREED` unconditionally.
+
+Counts rather than a percentage, and that is enforced: below ten scenarios the report
+prints no percentage at all. A rate over a handful of judgments on a few fires carries
+precision the sample cannot support, and — worse — it would sit in this README beside
+retrieval and parsing figures drawn from twenty-odd independent items and read as
+comparable.
 
 To add a case, look at a scenario without looking at the answer first:
 
