@@ -1,0 +1,10 @@
+# Normalise line endings so a repository developed on Windows and built on Linux CI
+# does not churn on every checkout, and so the container's shell scripts are not handed
+# CRLF, which breaks a shebang in ways that are tedious to diagnose.
+* text=auto eol=lf
+
+# Binary, never normalised.
+*.pdf binary
+*.zip binary
+*.png binary
+*.ico binary
