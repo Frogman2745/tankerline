@@ -1,0 +1,104 @@
+"""The retrieval facade, and an honest default.
+
+Phase 2 was specified as hybrid BM25 + dense + reciprocal rank fusion. All of it is built
+and all of it is measured, and the measurement says something inconvenient:
+
+    retriever      page@1   page@5    MRR    support@1
+    BM25            66.7%    90.5%   0.773      85.7%
+    dense (LSA)     23.8%    57.1%   0.354      47.6%
+    hybrid RRF      47.6%    66.7%   0.575      71.4%
+
+The hybrid is *worse than BM25 alone*. Reciprocal rank fusion weights both rankings
+equally, so a weak dense ranking does not merely fail to help -- it actively pulls correct
+passages down the list.
+
+So the default is BM25. Shipping the hybrid because the architecture diagram promised one
+would be shipping a measured regression, and the eval exists precisely to catch that.
+
+The right reading is not "hybrid retrieval does not work". It is that the *offline* dense
+index is a placeholder, exactly as ``PatternProvider`` is in Phase 1: latent semantic
+analysis over 1,189 chunks is a weak stand-in for an embedding model. The ``Embedder``
+protocol is the swap point, and when a real one is plugged in this default should be
+revisited -- by re-running the eval, not by assuming.
+
+The weights are deliberately NOT tuned. Twenty-one labelled questions is far too few to
+fit fusion weights against without simply memorising them.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import StrEnum
+
+from tankerline.sop.chunking import Chunk, chunk_document
+from tankerline.sop.document import read_pages
+from tankerline.sop.index import BM25Index, DenseIndex, Embedder, Hit, HybridIndex
+
+#: Documents indexed by default.
+DEFAULT_SOURCES = ("CA_CISRM_2026", "NWCG_PMS_505_2025")
+
+
+class RetrievalMode(StrEnum):
+    """Which retriever answers.
+
+    BM25 is the default on measured evidence, not preference. See the module docstring.
+    """
+
+    BM25 = "bm25"
+    DENSE = "dense"
+    HYBRID = "hybrid"
+
+
+@dataclass
+class SopRetriever:
+    """Retrieval over the SOP corpus, with citations."""
+
+    chunks: tuple[Chunk, ...]
+    mode: RetrievalMode = RetrievalMode.BM25
+    embedder: Embedder | None = None
+
+    def __post_init__(self) -> None:
+        self._hybrid = HybridIndex(self.chunks, embedder=self.embedder)
+
+    @classmethod
+    def build(
+        cls,
+        sources: tuple[str, ...] = DEFAULT_SOURCES,
+        *,
+        mode: RetrievalMode = RetrievalMode.BM25,
+        embedder: Embedder | None = None,
+    ) -> SopRetriever:
+        pages = tuple(page for source in sources for page in read_pages(source))
+        return cls(chunks=chunk_document(pages), mode=mode, embedder=embedder)
+
+    @property
+    def name(self) -> str:
+        return self.mode.value
+
+    @property
+    def bm25(self) -> BM25Index:
+        return self._hybrid.bm25
+
+    @property
+    def dense(self) -> DenseIndex:
+        return self._hybrid.dense
+
+    def search(self, query: str, limit: int = 10) -> list[Hit]:
+        match self.mode:
+            case RetrievalMode.BM25:
+                return self._hybrid.bm25.search(query, limit)
+            case RetrievalMode.DENSE:
+                return self._hybrid.dense.search(query, limit)
+            case RetrievalMode.HYBRID:
+                return self._hybrid.search(query, limit)
+
+    def citations(self, query: str, limit: int = 3) -> list[str]:
+        """Just the citations, deduplicated, best first."""
+        seen: list[str] = []
+        for hit in self.search(query, limit=limit * 3):
+            citation = hit.citation()
+            if citation not in seen:
+                seen.append(citation)
+            if len(seen) >= limit:
+                break
+        return seen
