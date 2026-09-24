@@ -51,6 +51,7 @@ class Ineligibility(StrEnum):
     NOT_NIGHT_CAPABLE = "NOT_NIGHT_CAPABLE"
     NO_DELIVERABLE_MATERIAL = "NO_DELIVERABLE_MATERIAL"
     NO_PAYLOAD = "NO_PAYLOAD"
+    WIND_EXCEEDS_LIMIT = "WIND_EXCEEDS_LIMIT"
 
 
 @dataclass(frozen=True, slots=True)
@@ -171,6 +172,19 @@ def compute_capacity(
         (incident.latitude, incident.longitude),
         params,
     )
+    # Wind is a hard limit, checked before anything is computed about the sortie: an
+    # aircraft that may not fly in this wind has no capacity to calculate. None means the
+    # wind was not reported, and an unreported wind cannot be exceeded -- see the field
+    # comment on Incident.sustained_wind_knots.
+    if incident.sustained_wind_knots is not None:
+        wind_limit = params.max_wind_knots(category)
+        if incident.sustained_wind_knots > wind_limit:
+            return reject(
+                Ineligibility.WIND_EXCEEDS_LIMIT,
+                f"{incident.sustained_wind_knots:.0f} kt sustained exceeds the "
+                f"{wind_limit:.0f} kt limit for {category.value}",
+            )
+
     max_radius = params.max_response_radius_nm(category)
     if leg_nm > max_radius:
         return reject(

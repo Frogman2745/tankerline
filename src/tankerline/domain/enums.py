@@ -334,7 +334,19 @@ class RequirementStatus(StrEnum):
     ORDER_REQUIRED = "ORDER_REQUIRED"
     REQUIRED_ON_SCENE = "REQUIRED_ON_SCENE"
     SATISFIED = "SATISFIED"
-    WAIVED_WITH_MITIGATION = "WAIVED_WITH_MITIGATION"
+
+    #: The requirement could not be determined -- a rule fired but the data needed to
+    #: judge whether it is met was missing. DATA_SPEC v0.2 section 5 declares this state
+    #: and the code had no way to express it, so an undeterminable requirement had to be
+    #: reported as one of the definite states. Silence is the wrong answer for a system
+    #: this careful about unverified data.
+    UNKNOWN = "UNKNOWN"
+
+    # REMOVED: WAIVED_WITH_MITIGATION. It was declared and never produced by any code
+    # path, and no source in this repository supports it. A "waived" supervision state
+    # that nothing can justify is a way to make non-compliance look approved. A plan that
+    # departs from the chart is labelled NONCOMPLIANT_EXPLORATORY at the plan level, where
+    # a reader will actually see it, rather than softened at the requirement level.
 
 
 class CoverageMode(StrEnum):
@@ -445,6 +457,7 @@ class ViolationCode(StrEnum):
     NIGHT_OPS_NOT_AUTHORIZED = "NIGHT_OPS_NOT_AUTHORIZED"
     AIRCRAFT_NOT_NIGHT_CAPABLE = "AIRCRAFT_NOT_NIGHT_CAPABLE"
     CAPABILITY_MISMATCH = "CAPABILITY_MISMATCH"
+    WIND_EXCEEDS_AIRCRAFT_LIMIT = "WIND_EXCEEDS_AIRCRAFT_LIMIT"
     NO_COMPATIBLE_REFILL_SITE = "NO_COMPATIBLE_REFILL_SITE"
     VLAT_RELOAD_BASE_NOT_APPROVED = "VLAT_RELOAD_BASE_NOT_APPROVED"
     REFILL_SITE_COMPATIBILITY_UNKNOWN = "REFILL_SITE_COMPATIBILITY_UNKNOWN"

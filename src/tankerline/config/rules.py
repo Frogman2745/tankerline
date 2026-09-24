@@ -22,6 +22,15 @@ from tankerline.paths import config_dir
 DEFAULT_RULES_PATH = config_dir() / "supervision_rules.yaml"
 
 
+class ProfileNotImplementedError(ValueError):
+    """A jurisdictional profile was selected that has no rule set behind it.
+
+    A distinct type so callers can catch exactly this and tests can assert it, rather than
+    matching on the text of a generic ValueError. Subclasses ValueError so existing
+    handlers keep working.
+    """
+
+
 class RuleSet:
     """The supervision rules in force for one policy profile."""
 
@@ -46,9 +55,18 @@ class RuleSet:
 
         file_profile = PolicyProfile(raw["policy_profile"])
         if file_profile is not policy_profile:
-            raise ValueError(
-                f"requested policy profile {policy_profile.value} but the rule file declares "
-                f"{file_profile.value}; rules are not portable between jurisdictions"
+            # Say "not implemented", not "file mismatch". The old wording read as though
+            # the caller needed a different rule file, when in fact no federal rule set
+            # exists anywhere in this repository. The distinction matters: a plan made
+            # under an unimplemented profile would pass every supervision check by having
+            # no checks to pass, and a reader chasing a missing file would not learn that.
+            raise ProfileNotImplementedError(
+                f"policy profile {policy_profile.value} is NOT IMPLEMENTED. Only "
+                f"{file_profile.value} has a rule set in this repository "
+                f"(config/supervision_rules.yaml). Supervision rules are not portable "
+                f"between jurisdictions -- PMS 505 p.41 and CISRM pp.89-90 differ on "
+                f"congested-area and marginal-weather handling -- so no plan can be "
+                f"produced under this profile. See docs/GAP_ANALYSIS.md."
             )
 
         rules = tuple(SupervisionRule.model_validate(entry) for entry in raw["rules"])

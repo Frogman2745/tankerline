@@ -73,39 +73,70 @@ def test_the_validator_catches_a_material_mismatch_in_a_finished_plan(params, ru
     that would have been reported whatever the aircraft carried. A test that cannot fail
     for the reason it names is not a test.
     """
-    scenario = generate_scenario(0)
-    clean = run_allocation(scenario, params, ruleset)
-
-    # A fixed pair, verified reachable: SYN-AC-001 carries water only, SYN-INC-03 asks for
-    # retardant only, and the distance between them is inside the helicopter radius. Held
-    # constant rather than searched for, so this test always exercises the same defect.
-    template = next(a for a in clean.optimized_plan.assignments if a.aircraft_id == "SYN-AC-001")
-    assert scenario.aircraft_by_id("SYN-AC-001").supported_materials == (Material.WATER,)
-    assert scenario.incident("SYN-INC-03").requested_missions == (MissionCapability.RETARDANT_DROP,)
-
-    tampered = template.model_copy(update={"incident_id": "SYN-INC-03"})
-    report = validate_plan(
-        AssignmentPlan(
-            plan_label="tampered",
-            scenario_id=scenario.scenario_id,
-            decision_time=scenario.decision_time,
-            solver_status=SolverStatus.FEASIBLE,
-            assignments=(tampered,),
-        ),
-        scenario,
-        params,
-        ruleset,
+    # Search for a qualifying pair rather than hardcoding one. An earlier version pinned
+    # seed 0 / SYN-AC-001, and adding wind to the generator shifted every RNG draw so that
+    # aircraft is no longer water-only. Pinning bought determinism and cost robustness;
+    # searching, then asserting the SPECIFIC code, keeps both.
+    pair = _find_reachable_material_mismatch(params, ruleset)
+    assert pair is not None, (
+        "no reachable water-only/retardant-only pair exists in the first 30 seeds; "
+        "this test can no longer exercise the defect it names"
     )
+    tampered, report, seed = pair
 
     codes = {v.code for v in report.violations}
     assert ViolationCode.CAPABILITY_MISMATCH in codes, (
-        f"the validator accepted {tampered.aircraft_id} on {tampered.incident_id}, which "
-        f"cannot deliver what that incident asked for. Reported: "
-        f"{sorted(c.value for c in codes)}"
+        f"seed {seed}: the validator accepted {tampered.aircraft_id} on "
+        f"{tampered.incident_id}, which cannot deliver what that incident asked for. "
+        f"Reported: {sorted(c.value for c in codes)}"
     )
     assert ViolationCode.UNREACHABLE not in codes, (
         "this pair is supposed to be reachable; the test would pass for the wrong reason"
     )
+
+
+def _find_reachable_material_mismatch(params, ruleset):
+    """First (tampered plan, report, seed) whose only defect is the material.
+
+    Reachability matters: a pair 179 nm apart reports UNREACHABLE whatever it carries, and
+    a test that passes on that is testing the distance check.
+    """
+    for seed in range(30):
+        scenario = generate_scenario(seed)
+        retardant_only = [
+            i
+            for i in scenario.incidents
+            if i.requested_missions == (MissionCapability.RETARDANT_DROP,)
+        ]
+        if not retardant_only:
+            continue
+        clean = run_allocation(scenario, params, ruleset)
+        water_only = [
+            a
+            for a in clean.optimized_plan.assignments
+            if scenario.aircraft_by_id(a.aircraft_id).supported_materials == (Material.WATER,)
+        ]
+        for template in water_only:
+            for incident in retardant_only:
+                tampered = template.model_copy(update={"incident_id": incident.incident_id})
+                report = validate_plan(
+                    AssignmentPlan(
+                        plan_label="tampered",
+                        scenario_id=scenario.scenario_id,
+                        decision_time=scenario.decision_time,
+                        solver_status=SolverStatus.FEASIBLE,
+                        assignments=(tampered,),
+                    ),
+                    scenario,
+                    params,
+                    ruleset,
+                )
+                codes = {v.code for v in report.violations}
+                if ViolationCode.CAPABILITY_MISMATCH in codes and (
+                    ViolationCode.UNREACHABLE not in codes
+                ):
+                    return tampered, report, seed
+    return None
 
 
 def _can_deliver_something_requested(aircraft, incident) -> bool:

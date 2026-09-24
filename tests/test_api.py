@@ -18,7 +18,11 @@ from tankerline.api.app import create_app
 
 #: A seed that produces a solvable scenario, and one that genuinely has no lawful plan.
 SOLVABLE_SEED = 13
-INFEASIBLE_SEED = 42
+#: Re-pinned after wind was added to the generator. Adding ANY field to the generator
+#: consumes RNG draws and reshuffles every downstream value, so a seed chosen for a
+#: property does not keep it. test_the_infeasible_seed_is_still_infeasible below turns
+#: that from a confusing failure elsewhere into one that names the cause.
+INFEASIBLE_SEED = 6
 
 
 @pytest.fixture(scope="module")
@@ -111,6 +115,25 @@ def test_an_infeasible_scenario_returns_200_with_an_explanation(client) -> None:
     assert not plan["assignments"], "an infeasible result must not carry a degraded plan"
     assert plan["infeasibility_explanation"]
     assert "CA_CISRM_2026" in plan["infeasibility_explanation"]
+
+
+def test_the_infeasible_seed_is_still_infeasible() -> None:
+    """Guards the pin, not the behaviour.
+
+    INFEASIBLE_SEED is chosen for a property the generator happens to give it. Change the
+    generator -- add a field, reorder a draw -- and the seed quietly becomes solvable,
+    failing the test above with "OPTIMAL != INFEASIBLE", which reads like a solver bug.
+    This one fails first and says what actually happened.
+    """
+    from tankerline.domain.enums import SolverStatus
+    from tankerline.generator.synthetic import generate_scenario
+    from tankerline.run import run_allocation
+
+    status = run_allocation(generate_scenario(INFEASIBLE_SEED)).optimized_plan.solver_status
+    assert status is SolverStatus.INFEASIBLE, (
+        f"seed {INFEASIBLE_SEED} is no longer infeasible ({status.value}). The generator "
+        "changed; pick a new INFEASIBLE_SEED rather than weakening the test that uses it."
+    )
 
 
 def test_the_same_seed_gives_the_same_plan(client) -> None:

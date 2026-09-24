@@ -184,6 +184,27 @@ def validate_plan(
             )
             continue
 
+        # --- wind ----------------------------------------------------------------
+        # Recomputed from the incident and the parameter table, deliberately NOT read off
+        # the capacity object the solver used. The validator is a second opinion or it is
+        # nothing, and sharing this arithmetic would make agreement automatic.
+        wind = incident.sustained_wind_knots
+        if wind is not None:
+            limit = params.max_wind_knots(aircraft.aircraft_category)
+            if wind > limit:
+                violations.append(
+                    Violation(
+                        code=ViolationCode.WIND_EXCEEDS_AIRCRAFT_LIMIT,
+                        detail=(
+                            f"{wind:.0f} kt sustained over {incident_id} exceeds the "
+                            f"{limit:.0f} kt limit for "
+                            f"{aircraft.aircraft_category.value}"
+                        ),
+                        aircraft_id=aircraft_id,
+                        incident_id=incident_id,
+                    )
+                )
+
         # --- refill routing ------------------------------------------------------
         if capacity.material is None:
             violations.append(

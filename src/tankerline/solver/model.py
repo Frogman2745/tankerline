@@ -18,7 +18,6 @@ from ortools.sat.python import cp_model
 from tankerline.domain.constraint import ConstraintKind, ConstraintStrength, DispatcherConstraint
 from tankerline.domain.enums import (
     DemandCapUnit,
-    PlanCompliance,
     SolverStatus,
 )
 from tankerline.domain.plan import (
@@ -29,7 +28,7 @@ from tankerline.domain.plan import (
     UnmetDemand,
 )
 from tankerline.domain.supervision import RuleEvaluation
-from tankerline.solver.context import SolveContext
+from tankerline.solver.context import SolveContext, plan_compliance
 from tankerline.solver.explain import explain_infeasibility
 from tankerline.solver.supervision_model import add_supervision_constraints
 
@@ -367,9 +366,7 @@ def _extract_plan(
         scenario_id=ctx.scenario.scenario_id,
         decision_time=ctx.scenario.decision_time,
         solver_status=solver_status,
-        compliance=(
-            PlanCompliance.NONCOMPLIANT_EXPLORATORY if was_relaxed else PlanCompliance.COMPLIANT
-        ),
+        compliance=plan_compliance(ctx, relaxation_fired=was_relaxed),
         assignments=tuple(assignments),
         supervision_assignments=tuple(supervision_assignments),
         unmet_demand=tuple(unmet),

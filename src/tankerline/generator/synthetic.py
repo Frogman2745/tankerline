@@ -449,6 +449,14 @@ def _make_incidents(
                     else VisibilityCondition.GOOD
                 ),
                 turbulence_or_weather_complexity=rng.random() > 0.9,
+                # Wind is reported on most incidents and occasionally high enough to
+                # ground the lower-limit categories. A constraint the corpus never
+                # reaches contributes zero violations and looks identical to one that
+                # always passes -- the lesson from the three supervision rules that
+                # never fired. tests/test_wind.py asserts this range still bites.
+                sustained_wind_knots=(
+                    None if rng.random() > 0.85 else round(rng.uniform(3.0, 38.0), 1)
+                ),
                 night_ops_authorized=night,
                 supervision_requested_by=((SupervisionRole.ATGS,) if rng.random() > 0.85 else ()),
                 supervision_group_id=group_id if index < 2 else None,

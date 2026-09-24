@@ -235,6 +235,18 @@ def recompute_capacity(
         if MissionCapability.NIGHT_OPERATIONS not in aircraft.mission_capabilities:
             return nothing(f"{aircraft.aircraft_id} lacks the NIGHT_OPERATIONS capability")
 
+    # Wind, re-derived here rather than read from the solver's capacity object. An
+    # aircraft that may not fly this wind delivers nothing, so its capacity is zero rather
+    # than whatever the timing arithmetic would otherwise produce. None means the wind was
+    # not reported, and an unreported wind cannot be exceeded.
+    if incident.sustained_wind_knots is not None:
+        wind_limit = params.max_wind_knots(category)
+        if incident.sustained_wind_knots > wind_limit:
+            return nothing(
+                f"{incident.sustained_wind_knots:.0f} kt sustained exceeds the "
+                f"{wind_limit:.0f} kt limit for {category.value}"
+            )
+
     distance = _distance(origin[0], origin[1], incident.latitude, incident.longitude, params)
     radius = params.max_response_radius_nm(category)
     if distance > radius:

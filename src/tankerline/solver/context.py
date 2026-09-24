@@ -217,3 +217,24 @@ def build_context(
         value_scores=value_scores,
         supervision_reach=build_supervision_reach(scenario, params),
     )
+
+
+def plan_compliance(ctx, *, relaxation_fired: bool):
+    """Whether a plan may be labelled compliant.
+
+    Two ways a plan can fail to earn the label, and only one of them was handled:
+
+    1. A supervision relaxation fired -- the solver was permitted to break a rule and did.
+    2. **Supervision was never checked at all.** ``supervision_constraints_enabled=False``
+       builds no supervision model, so no relaxation can fire, so the old derivation
+       concluded COMPLIANT. That produced a plan with zero supervision, zero rule
+       evaluations and zero violations, labelled compliant -- a false assurance, and the
+       most dangerous output this system can emit. Unchecked is not the same as clean.
+
+    The baseline previously hardcoded COMPLIANT, which had the same hole.
+    """
+    from tankerline.domain.enums import PlanCompliance
+
+    if relaxation_fired or not ctx.scenario.supervision_constraints_enabled:
+        return PlanCompliance.NONCOMPLIANT_EXPLORATORY
+    return PlanCompliance.COMPLIANT

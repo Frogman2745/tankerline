@@ -86,6 +86,15 @@ class Incident(Provenanced):
     visibility_condition: VisibilityCondition = VisibilityCondition.UNKNOWN
     turbulence_or_weather_complexity: bool = False
 
+    #: Sustained surface wind over the incident, in knots.
+    #:
+    #: ``None`` means NOT REPORTED, not calm. The wind limit cannot be evaluated against a
+    #: figure nobody supplied, so the constraint does not bind -- and that is an explicit
+    #: modelling decision rather than an oversight. Reporting a plan as wind-compliant when
+    #: no wind was ever given would be exactly the false assurance this model has just
+    #: removed elsewhere. Scenarios that omit it get no wind check and the plan says so.
+    sustained_wind_knots: float | None = Field(default=None, ge=0.0)
+
     #: Night operations require a request initiated by the IC or aerial supervisor and
     #: approved (CA_CISRM_2026 p.97). The supervision chart does not apply to night ops.
     night_ops_authorized: bool = False

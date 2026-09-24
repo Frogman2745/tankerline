@@ -24,12 +24,11 @@ from dataclasses import dataclass
 
 from tankerline.domain.enums import (
     DemandCapUnit,
-    PlanCompliance,
     Severity,
     SolverStatus,
 )
 from tankerline.domain.plan import Assignment, AssignmentPlan, SupervisionAssignment, UnmetDemand
-from tankerline.solver.context import SolveContext
+from tankerline.solver.context import SolveContext, plan_compliance
 from tankerline.solver.rule_report import evaluate_rules_against_plan
 from tankerline.solver.trigger_eval import rule_fires_for
 
@@ -349,7 +348,7 @@ def build_baseline_plan(
         scenario_id=ctx.scenario.scenario_id,
         decision_time=ctx.scenario.decision_time,
         solver_status=SolverStatus.FEASIBLE,
-        compliance=PlanCompliance.COMPLIANT,
+        compliance=plan_compliance(ctx, relaxation_fired=False),
         assignments=tuple(chosen),
         supervision_assignments=tuple(supervisors),
         unmet_demand=tuple(unmet),
