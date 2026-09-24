@@ -1,0 +1,212 @@
+"""Score replay judgments against the plan the system actually produced.
+
+The one rule this module exists to enforce: **a judgment written by the engineer who built
+the solver never counts toward the expert-agreement number.** Merging the two buckets would
+produce a figure that looks like SME validation and is not, which is the single most
+misleading thing this repository could report. So the buckets are separate all the way
+through, and ``format_report`` prints "not yet measured" rather than a rate when no expert
+has written a judgment.
+
+An unscoreable judgment -- one naming an aircraft or incident the scenario does not contain
+-- is a defect in the case, not a disagreement. It is counted and named separately, never
+folded into either rate.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from enum import StrEnum
+
+from tankerline.config.parameters import OpsParameters
+from tankerline.config.rules import RuleSet
+from tankerline.domain.enums import RequirementStatus, SolverStatus
+from tankerline.domain.plan import AllocationResult, AssignmentPlan
+from tankerline.domain.scenario import Scenario
+from tankerline.replay.case import Authorship, Judgment, JudgmentKind, ReplayCase
+from tankerline.run import run_allocation
+
+
+class Outcome(StrEnum):
+    AGREED = "AGREED"
+    DISAGREED = "DISAGREED"
+
+    #: The judgment names something the scenario does not contain. A broken case.
+    UNSCOREABLE = "UNSCOREABLE"
+
+
+@dataclass(frozen=True)
+class ScoredJudgment:
+    case_id: str
+    judgment: Judgment
+    outcome: Outcome
+
+    #: What the plan actually did, in a phrase. The reason a disagreement is useful.
+    observed: str
+
+
+@dataclass
+class Bucket:
+    """One authorship group's results. Kept apart from every other group's."""
+
+    author: Authorship
+    scored: list[ScoredJudgment] = field(default_factory=list)
+
+    @property
+    def agreed(self) -> int:
+        return sum(1 for s in self.scored if s.outcome is Outcome.AGREED)
+
+    @property
+    def disagreed(self) -> int:
+        return sum(1 for s in self.scored if s.outcome is Outcome.DISAGREED)
+
+    @property
+    def unscoreable(self) -> int:
+        return sum(1 for s in self.scored if s.outcome is Outcome.UNSCOREABLE)
+
+    @property
+    def decided(self) -> int:
+        """Judgments that produced a verdict. A broken case is not a verdict."""
+        return self.agreed + self.disagreed
+
+    @property
+    def agreement_rate(self) -> float | None:
+        """``None`` when nothing was decided -- never a default of 0.0 or 1.0."""
+        return self.agreed / self.decided if self.decided else None
+
+
+@dataclass
+class ReplayReport:
+    buckets: dict[Authorship, Bucket] = field(default_factory=dict)
+    case_count: int = 0
+
+    def bucket(self, author: Authorship) -> Bucket:
+        return self.buckets.setdefault(author, Bucket(author=author))
+
+    @property
+    def expert_agreement_rate(self) -> float | None:
+        """The headline number, or ``None`` when no expert has judged anything yet.
+
+        Returning ``None`` rather than a default is the point. A caller that wants to
+        print a percentage has to handle the case where there is nothing to print.
+        """
+        sme = self.buckets.get(Authorship.SME)
+        return sme.agreement_rate if sme else None
+
+    @property
+    def unscoreable(self) -> int:
+        return sum(b.unscoreable for b in self.buckets.values())
+
+
+# --------------------------------------------------------------------------- scoring
+
+
+def _observed_assignments(plan: AssignmentPlan, incident_id: str) -> str:
+    ids = sorted(a.aircraft_id for a in plan.assignments_for(incident_id))
+    return ", ".join(ids) if ids else "nothing"
+
+
+def score_judgment(
+    judgment: Judgment,
+    scenario: Scenario,
+    result: AllocationResult,
+) -> tuple[Outcome, str]:
+    """Return the verdict on one judgment and a phrase describing what the plan did."""
+    plan = result.optimized_plan
+    known_incidents = {i.incident_id for i in scenario.incidents}
+    known_aircraft = {a.aircraft_id for a in scenario.aircraft}
+
+    for value, known, label in (
+        (judgment.incident_id, known_incidents, "incident"),
+        (judgment.over_incident_id, known_incidents, "incident"),
+        (judgment.aircraft_id, known_aircraft, "aircraft"),
+    ):
+        if value is not None and value not in known:
+            return Outcome.UNSCOREABLE, f"no such {label} {value!r} in this scenario"
+
+    incident_id = judgment.incident_id or ""
+
+    match judgment.kind:
+        case JudgmentKind.AIRCRAFT_ASSIGNED_TO | JudgmentKind.AIRCRAFT_NOT_ASSIGNED_TO:
+            present = any(
+                a.aircraft_id == judgment.aircraft_id and a.incident_id == incident_id
+                for a in plan.assignments
+            )
+            wanted = judgment.kind is JudgmentKind.AIRCRAFT_ASSIGNED_TO
+            outcome = Outcome.AGREED if present == wanted else Outcome.DISAGREED
+            return outcome, f"assigned: {_observed_assignments(plan, incident_id)}"
+
+        case JudgmentKind.CATEGORY_ASSIGNED_TO:
+            categories = {
+                scenario.aircraft_by_id(a.aircraft_id).aircraft_category
+                for a in plan.assignments_for(incident_id)
+            }
+            observed = ", ".join(sorted(c.value for c in categories)) or "nothing"
+            hit = judgment.aircraft_category in categories
+            return (Outcome.AGREED if hit else Outcome.DISAGREED), f"categories: {observed}"
+
+        case JudgmentKind.INCIDENT_RECEIVES_AT_LEAST:
+            count = len(plan.assignments_for(incident_id))
+            hit = count >= (judgment.minimum_aircraft or 0)
+            return (Outcome.AGREED if hit else Outcome.DISAGREED), f"{count} aircraft"
+
+        case JudgmentKind.INCIDENT_PRIORITISED_OVER:
+            mine = plan.total_deliverable_gallons(incident_id)
+            theirs = plan.total_deliverable_gallons(judgment.over_incident_id or "")
+            hit = mine >= theirs
+            return (
+                (Outcome.AGREED if hit else Outcome.DISAGREED),
+                f"{mine:,.0f} gal here vs {theirs:,.0f} gal there",
+            )
+
+        case JudgmentKind.SUPERVISION_REQUIRED:
+            evaluations = [
+                e
+                for e in plan.rule_evaluations
+                if e.rule_id == judgment.rule_id and e.incident_id == incident_id
+            ]
+            if not evaluations:
+                return Outcome.UNSCOREABLE, f"rule {judgment.rule_id!r} was never evaluated here"
+            status = evaluations[0].status
+            hit = status is not RequirementStatus.NOT_TRIGGERED
+            return (Outcome.AGREED if hit else Outcome.DISAGREED), f"rule status {status.value}"
+
+        case JudgmentKind.UNMET_DEMAND:
+            shortfall = [u for u in plan.unmet_demand if u.incident_id == incident_id]
+            observed = (
+                f"short {shortfall[0].shortfall_value:,.0f}" if shortfall else "demand filled"
+            )
+            return (Outcome.AGREED if shortfall else Outcome.DISAGREED), observed
+
+        case JudgmentKind.NO_LAWFUL_PLAN:
+            hit = plan.solver_status is SolverStatus.INFEASIBLE
+            return (
+                (Outcome.AGREED if hit else Outcome.DISAGREED),
+                f"solver returned {plan.solver_status.value}",
+            )
+
+    raise AssertionError(f"unhandled judgment kind {judgment.kind}")
+
+
+def run_replay(
+    cases: tuple[ReplayCase, ...],
+    params: OpsParameters | None = None,
+    ruleset: RuleSet | None = None,
+) -> ReplayReport:
+    """Replay every case and score every judgment, keeping the authorship buckets apart."""
+    report = ReplayReport(case_count=len(cases))
+
+    for case in cases:
+        scenario = case.scenario.build()
+        result = run_allocation(scenario, params=params, ruleset=ruleset)
+        for judgment in case.judgments:
+            outcome, observed = score_judgment(judgment, scenario, result)
+            report.bucket(judgment.author).scored.append(
+                ScoredJudgment(
+                    case_id=case.id,
+                    judgment=judgment,
+                    outcome=outcome,
+                    observed=observed,
+                )
+            )
+
+    return report

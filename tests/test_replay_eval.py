@@ -1,0 +1,369 @@
+"""The expert replay harness, and the one property it exists to protect.
+
+Most of these tests check that a judgment kind scores the way it says it does. The ones
+that matter more are the authorship tests: a replay set full of judgments written by the
+person who built the solver must never produce a number that reads as expert validation.
+That is not a stylistic preference. It is the difference between "a wildfire aviation SME
+agrees with 90% of these plans" and "the author agrees with his own code", and a reader
+skimming a README cannot tell those apart unless the code refuses to conflate them.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from tankerline.domain.enums import AircraftCategory
+from tankerline.generator.synthetic import generate_scenario
+from tankerline.replay.case import (
+    Authorship,
+    Judgment,
+    JudgmentKind,
+    ReplayCase,
+    ScenarioRef,
+    load_cases,
+)
+from tankerline.replay.report import NOT_MEASURED, format_report
+from tankerline.replay.score import Outcome, run_replay, score_judgment
+from tankerline.run import run_allocation
+
+SEED = 13
+
+
+@pytest.fixture(scope="module")
+def scenario():
+    return generate_scenario(SEED)
+
+
+@pytest.fixture(scope="module")
+def result(scenario):
+    return run_allocation(scenario)
+
+
+def judgment(kind: JudgmentKind, author: Authorship = Authorship.ENGINEER, **fields) -> Judgment:
+    return Judgment(kind=kind, author=author, rationale="test fixture", **fields)
+
+
+# ------------------------------------------------------------------ authorship
+
+
+def test_no_expert_rate_is_reported_when_no_expert_has_judged():
+    """The property the whole module exists for."""
+    case = ReplayCase(
+        id="engineer-only",
+        scenario=ScenarioRef(seed=SEED),
+        situation="test",
+        judgments=(judgment(JudgmentKind.NO_LAWFUL_PLAN),),
+    )
+
+    report = run_replay((case,))
+
+    assert report.expert_agreement_rate is None
+    assert report.bucket(Authorship.ENGINEER).decided == 1
+
+    text = format_report(report)
+    assert "NOT YET MEASURED" in text
+    assert NOT_MEASURED in text
+
+
+def test_the_engineer_bucket_is_never_folded_into_the_expert_bucket():
+    """Two authors, one case. The counts must stay apart."""
+    case = ReplayCase(
+        id="mixed",
+        scenario=ScenarioRef(seed=SEED),
+        situation="test",
+        judgments=(
+            judgment(JudgmentKind.NO_LAWFUL_PLAN, author=Authorship.ENGINEER),
+            judgment(JudgmentKind.NO_LAWFUL_PLAN, author=Authorship.SME),
+        ),
+    )
+
+    report = run_replay((case,))
+
+    assert report.bucket(Authorship.ENGINEER).decided == 1
+    assert report.bucket(Authorship.SME).decided == 1
+    # Both judgments are identical and both are wrong for this scenario, so the expert
+    # rate is 0% -- and 0% is a measured number, not the absence of one.
+    assert report.expert_agreement_rate == 0.0
+
+    headline = next(
+        line for line in format_report(report).splitlines() if line.startswith("HEADLINE")
+    )
+    assert "0.0%" in headline
+    assert "1 judgments" in headline
+    assert NOT_MEASURED not in headline
+
+
+def test_an_empty_bucket_yields_no_rate_rather_than_zero():
+    """A rate of 0.0 means the expert disagreed. None means nobody judged."""
+    report = run_replay(())
+    assert report.expert_agreement_rate is None
+    assert report.bucket(Authorship.SME).agreement_rate is None
+
+
+# ------------------------------------------------------------------ scoring
+
+
+def test_aircraft_assigned_to_scores_both_ways(scenario, result):
+    assigned = result.optimized_plan.assignments[0]
+
+    agreed, _ = score_judgment(
+        judgment(
+            JudgmentKind.AIRCRAFT_ASSIGNED_TO,
+            aircraft_id=assigned.aircraft_id,
+            incident_id=assigned.incident_id,
+        ),
+        scenario,
+        result,
+    )
+    assert agreed is Outcome.AGREED
+
+    disagreed, _ = score_judgment(
+        judgment(
+            JudgmentKind.AIRCRAFT_NOT_ASSIGNED_TO,
+            aircraft_id=assigned.aircraft_id,
+            incident_id=assigned.incident_id,
+        ),
+        scenario,
+        result,
+    )
+    assert disagreed is Outcome.DISAGREED
+
+
+def test_category_assigned_to_reads_the_scenario_not_the_assignment(scenario, result):
+    assigned = result.optimized_plan.assignments[0]
+    category = scenario.aircraft_by_id(assigned.aircraft_id).aircraft_category
+
+    outcome, observed = score_judgment(
+        judgment(
+            JudgmentKind.CATEGORY_ASSIGNED_TO,
+            aircraft_category=category,
+            incident_id=assigned.incident_id,
+        ),
+        scenario,
+        result,
+    )
+    assert outcome is Outcome.AGREED
+    assert category.value in observed
+
+
+def test_incident_receives_at_least_counts_aircraft(scenario, result):
+    incident_id = result.optimized_plan.assignments[0].incident_id
+    count = len(result.optimized_plan.assignments_for(incident_id))
+
+    at_count, _ = score_judgment(
+        judgment(
+            JudgmentKind.INCIDENT_RECEIVES_AT_LEAST,
+            incident_id=incident_id,
+            minimum_aircraft=count,
+        ),
+        scenario,
+        result,
+    )
+    assert at_count is Outcome.AGREED
+
+    over_count, _ = score_judgment(
+        judgment(
+            JudgmentKind.INCIDENT_RECEIVES_AT_LEAST,
+            incident_id=incident_id,
+            minimum_aircraft=count + 1,
+        ),
+        scenario,
+        result,
+    )
+    assert over_count is Outcome.DISAGREED
+
+
+def test_prioritised_over_compares_delivered_gallons(scenario, result):
+    plan = result.optimized_plan
+    by_gallons = sorted(
+        (i.incident_id for i in scenario.incidents),
+        key=plan.total_deliverable_gallons,
+    )
+    least, most = by_gallons[0], by_gallons[-1]
+    if plan.total_deliverable_gallons(least) == plan.total_deliverable_gallons(most):
+        pytest.skip("this scenario delivers equally everywhere; nothing to order")
+
+    outcome, _ = score_judgment(
+        judgment(
+            JudgmentKind.INCIDENT_PRIORITISED_OVER,
+            incident_id=most,
+            over_incident_id=least,
+        ),
+        scenario,
+        result,
+    )
+    assert outcome is Outcome.AGREED
+
+    reversed_outcome, _ = score_judgment(
+        judgment(
+            JudgmentKind.INCIDENT_PRIORITISED_OVER,
+            incident_id=least,
+            over_incident_id=most,
+        ),
+        scenario,
+        result,
+    )
+    assert reversed_outcome is Outcome.DISAGREED
+
+
+def test_supervision_required_reads_the_rule_evaluation(scenario, result):
+    fired = [e for e in result.optimized_plan.rule_evaluations if e.status.value != "NOT_TRIGGERED"]
+    if not fired:
+        pytest.skip("no supervision rule fired in this scenario")
+
+    outcome, observed = score_judgment(
+        judgment(
+            JudgmentKind.SUPERVISION_REQUIRED,
+            rule_id=fired[0].rule_id,
+            incident_id=fired[0].incident_id,
+        ),
+        scenario,
+        result,
+    )
+    assert outcome is Outcome.AGREED
+    assert fired[0].status.value in observed
+
+
+def test_a_rule_that_was_never_evaluated_is_unscoreable_not_a_disagreement(scenario, result):
+    """A missing evaluation is a gap in the case, and saying "disagreed" would be a lie."""
+    outcome, observed = score_judgment(
+        judgment(
+            JudgmentKind.SUPERVISION_REQUIRED,
+            rule_id="NO_SUCH_RULE",
+            incident_id=scenario.incidents[0].incident_id,
+        ),
+        scenario,
+        result,
+    )
+    assert outcome is Outcome.UNSCOREABLE
+    assert "never evaluated" in observed
+
+
+def test_an_unknown_aircraft_is_unscoreable(scenario, result):
+    outcome, observed = score_judgment(
+        judgment(
+            JudgmentKind.AIRCRAFT_ASSIGNED_TO,
+            aircraft_id="NOPE-999",
+            incident_id=scenario.incidents[0].incident_id,
+        ),
+        scenario,
+        result,
+    )
+    assert outcome is Outcome.UNSCOREABLE
+    assert "no such aircraft" in observed
+
+
+def test_unscoreable_judgments_do_not_move_either_rate():
+    case = ReplayCase(
+        id="broken",
+        scenario=ScenarioRef(seed=SEED),
+        situation="test",
+        judgments=(
+            judgment(
+                JudgmentKind.AIRCRAFT_ASSIGNED_TO,
+                aircraft_id="NOPE-999",
+                incident_id="ALSO-NOPE",
+            ),
+        ),
+    )
+
+    report = run_replay((case,))
+
+    assert report.unscoreable == 1
+    assert report.bucket(Authorship.ENGINEER).decided == 0
+    assert report.bucket(Authorship.ENGINEER).agreement_rate is None
+
+
+# ------------------------------------------------------------------ case validation
+
+
+def test_a_judgment_missing_its_operands_is_rejected():
+    """A half-specified judgment cannot be scored, so it must not load."""
+    with pytest.raises(ValueError, match="requires 'incident_id'"):
+        Judgment(
+            kind=JudgmentKind.UNMET_DEMAND,
+            author=Authorship.SME,
+            rationale="no incident named",
+        )
+
+    with pytest.raises(ValueError, match="requires 'minimum_aircraft'"):
+        Judgment(
+            kind=JudgmentKind.INCIDENT_RECEIVES_AT_LEAST,
+            author=Authorship.ENGINEER,
+            rationale="no minimum named",
+            incident_id="SYN-INC-00",
+        )
+
+
+def test_every_judgment_kind_is_covered_by_the_validator():
+    """A new kind with no operand rule would silently accept anything."""
+    from tankerline.replay.case import Judgment as J
+
+    # The validator's table is built inside the method; exercise every kind through it.
+    for kind in JudgmentKind:
+        try:
+            J(kind=kind, author=Authorship.ENGINEER, rationale="x")
+        except ValueError as error:
+            assert "requires" in str(error), f"{kind} failed for an unexpected reason"
+        except KeyError:  # pragma: no cover - this is the failure we are preventing
+            pytest.fail(f"{kind} has no entry in the operand table")
+
+
+# ------------------------------------------------------------------ the shipped set
+
+
+def test_the_shipped_replay_set_loads():
+    cases = load_cases()
+    assert cases, "evals/data/expert_replays.jsonl has no cases"
+
+
+def test_the_shipped_replay_set_has_no_broken_cases():
+    """A case naming something the scenario lacks is a data bug, and would skew nothing
+    but would quietly shrink the denominator."""
+    report = run_replay(load_cases())
+    assert report.unscoreable == 0
+
+
+def test_the_shipped_report_matches_what_the_shipped_data_supports():
+    """Whatever is in the file, the headline must not overclaim.
+
+    This holds either way: while the set is engineer-only the headline says so, and once
+    an SME has authored judgments it reports their rate and nothing else.
+    """
+    report = run_replay(load_cases())
+    text = format_report(report)
+
+    sme_judgments = len(report.bucket(Authorship.SME).scored)
+    if sme_judgments == 0:
+        assert "NOT YET MEASURED" in text
+        assert report.expert_agreement_rate is None
+    else:
+        assert report.expert_agreement_rate is not None
+        assert "NOT YET MEASURED" not in text
+
+
+def test_the_replay_set_exercises_disagreement():
+    """A set where everything agrees cannot distinguish a working harness from one that
+    returns AGREED unconditionally."""
+    report = run_replay(load_cases())
+    disagreements = sum(b.disagreed for b in report.buckets.values())
+    assert disagreements > 0, "no case in the set disagrees; the harness is unproven"
+
+
+def test_describe_prints_the_situation_and_not_the_plan():
+    """Showing an expert the answer before asking for their judgment anchors them."""
+    from tankerline.replay.describe import describe
+
+    text = describe(SEED)
+    assert "INCIDENTS" in text
+    assert "AIRCRAFT" in text
+    for forbidden in ("assigned", "solver", "objective", "deviation"):
+        assert forbidden not in text.lower(), f"describe leaks the plan: {forbidden!r}"
+
+
+def test_categories_in_the_shipped_set_are_real():
+    """A typo'd category would load as a validation error, but check the set explicitly."""
+    for case in load_cases():
+        for item in case.judgments:
+            if item.aircraft_category is not None:
+                assert item.aircraft_category in set(AircraftCategory)

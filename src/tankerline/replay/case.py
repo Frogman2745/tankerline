@@ -1,0 +1,180 @@
+"""What an expert asserts about a scenario, and who asserted it.
+
+A replay case is not an expected plan. Asking an SME to write out the assignment set they
+expect would ask them to reproduce the solver by hand, and any disagreement would then be
+ambiguous between "the solver is wrong" and "the expert tie-broke differently". What a
+former air base manager can judge without reproducing anything is a *claim about the
+situation*: this aircraft should not be going there at this hour; if you put a MAFFS on
+that, an ATGS is required; there is no lawful plan here and the right answer is to say so.
+
+So a case is a scenario plus a set of judgments, each one a predicate over the resulting
+plan that scores exactly: agreed, disagreed, or not applicable.
+
+AUTHORSHIP IS PART OF THE DATA, not a footnote. A judgment written by the engineer who
+built the solver measures whether the harness works. A judgment written by a subject
+matter expert measures whether the system agrees with operational judgment. Those are
+different numbers and this module never adds them together -- see ``score.py``.
+"""
+
+from __future__ import annotations
+
+import json
+from enum import StrEnum
+from pathlib import Path
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from tankerline.domain.enums import AircraftCategory
+from tankerline.domain.scenario import Scenario
+from tankerline.generator.synthetic import generate_scenario
+
+
+class Authorship(StrEnum):
+    """Who wrote a judgment. The distinction the headline number rests on."""
+
+    #: Written by a qualified subject matter expert from operational experience.
+    SME = "SME"
+
+    #: Written by the codebase author. Exercises the harness; says nothing about whether
+    #: the system agrees with an expert, because the author is not one.
+    ENGINEER = "ENGINEER"
+
+
+class JudgmentKind(StrEnum):
+    """The closed vocabulary of things a case may assert.
+
+    Closed on purpose. An open-ended "the plan should be sensible" cannot be scored, and a
+    rate computed over unscoreable assertions is a number with no referent.
+    """
+
+    #: A specific tail should end up on a specific incident.
+    AIRCRAFT_ASSIGNED_TO = "AIRCRAFT_ASSIGNED_TO"
+
+    #: A specific tail should NOT end up on a specific incident.
+    AIRCRAFT_NOT_ASSIGNED_TO = "AIRCRAFT_NOT_ASSIGNED_TO"
+
+    #: Some aircraft of this category should be working this incident. Lets an expert say
+    #: "that one needs a VLAT" without naming a tail the solver was free to choose.
+    CATEGORY_ASSIGNED_TO = "CATEGORY_ASSIGNED_TO"
+
+    #: This incident should receive at least this many aircraft.
+    INCIDENT_RECEIVES_AT_LEAST = "INCIDENT_RECEIVES_AT_LEAST"
+
+    #: This incident should come out at least as well covered as that one, measured in
+    #: deliverable gallons. The comparison an expert makes when resources are short.
+    INCIDENT_PRIORITISED_OVER = "INCIDENT_PRIORITISED_OVER"
+
+    #: This supervision rule should fire for this incident.
+    SUPERVISION_REQUIRED = "SUPERVISION_REQUIRED"
+
+    #: This incident should finish with demand unfilled -- the expert expects a shortfall
+    #: and expects the tool to say so rather than quietly cover it.
+    UNMET_DEMAND = "UNMET_DEMAND"
+
+    #: There should be no lawful plan at all. The tool should decline, not improvise.
+    NO_LAWFUL_PLAN = "NO_LAWFUL_PLAN"
+
+
+class Judgment(BaseModel):
+    """One scoreable assertion about what the plan should look like."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    kind: JudgmentKind
+    author: Authorship
+
+    #: Why the expert says so, in their words. Never scored, always reported: a
+    #: disagreement is only useful if you can read the reasoning behind it.
+    rationale: str = Field(min_length=1)
+
+    aircraft_id: str | None = None
+    incident_id: str | None = None
+    over_incident_id: str | None = None
+    aircraft_category: AircraftCategory | None = None
+    rule_id: str | None = None
+    minimum_aircraft: int | None = Field(default=None, ge=1)
+
+    @model_validator(mode="after")
+    def _required_fields_present(self) -> Judgment:
+        """Each kind needs its own operands. A half-specified judgment cannot be scored."""
+        required: dict[JudgmentKind, tuple[str, ...]] = {
+            JudgmentKind.AIRCRAFT_ASSIGNED_TO: ("aircraft_id", "incident_id"),
+            JudgmentKind.AIRCRAFT_NOT_ASSIGNED_TO: ("aircraft_id", "incident_id"),
+            JudgmentKind.CATEGORY_ASSIGNED_TO: ("aircraft_category", "incident_id"),
+            JudgmentKind.INCIDENT_RECEIVES_AT_LEAST: ("incident_id", "minimum_aircraft"),
+            JudgmentKind.INCIDENT_PRIORITISED_OVER: ("incident_id", "over_incident_id"),
+            JudgmentKind.SUPERVISION_REQUIRED: ("incident_id", "rule_id"),
+            JudgmentKind.UNMET_DEMAND: ("incident_id",),
+            JudgmentKind.NO_LAWFUL_PLAN: (),
+        }
+        for field in required[self.kind]:
+            if getattr(self, field) is None:
+                raise ValueError(f"{self.kind} requires {field!r}")
+        return self
+
+
+class ScenarioRef(BaseModel):
+    """Which scenario a case replays.
+
+    A seed rather than an inline scenario, so a case stays small enough for a human to
+    write and review. The generator is deterministic, so the seed is the scenario.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    seed: int
+    incident_count: int | None = Field(default=None, ge=1)
+    aircraft_count: int | None = Field(default=None, ge=1)
+    site_count: int | None = Field(default=None, ge=1)
+    supervision_count: int | None = Field(default=None, ge=0)
+    decision_hour: int | None = Field(default=None, ge=0, le=23)
+    use_real_bases: bool = False
+
+    def build(self) -> Scenario:
+        return generate_scenario(
+            self.seed,
+            incident_count=self.incident_count,
+            aircraft_count=self.aircraft_count,
+            site_count=self.site_count,
+            supervision_count=self.supervision_count,
+            decision_hour=self.decision_hour,
+            use_real_bases=self.use_real_bases,
+        )
+
+
+class ReplayCase(BaseModel):
+    """One scenario and everything an expert asserts about it."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    id: str = Field(min_length=1)
+    scenario: ScenarioRef
+
+    #: What the expert was looking at when they judged. Context for a reader, not scored.
+    situation: str = Field(min_length=1)
+
+    judgments: tuple[Judgment, ...] = Field(min_length=1)
+
+    @property
+    def authors(self) -> frozenset[Authorship]:
+        return frozenset(j.author for j in self.judgments)
+
+
+DEFAULT_REPLAY_PATH = Path("evals") / "data" / "expert_replays.jsonl"
+
+
+def load_cases(path: Path | None = None) -> tuple[ReplayCase, ...]:
+    """Read the replay set. Lines carrying ``_comment`` are documentation, not cases."""
+    from tankerline.paths import resource_root
+
+    resolved = path or (resource_root() / DEFAULT_REPLAY_PATH)
+    cases: list[ReplayCase] = []
+    for line in resolved.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        raw = json.loads(line)
+        if "_comment" in raw:
+            continue
+        cases.append(ReplayCase.model_validate(raw))
+    return tuple(cases)
