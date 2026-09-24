@@ -164,7 +164,7 @@ function renderAssignments(data) {
   const rows = data.result.optimized_plan.assignments;
   if (!rows.length) { $("assignments").innerHTML = empty("No aircraft assigned."); return; }
   $("assignments").innerHTML =
-    `<table><thead><tr><th>Aircraft</th><th>Incident</th><th class="num">nm</th>` +
+    `<div class="table-scroll"><table><thead><tr><th>Aircraft</th><th>Incident</th><th class="num">nm</th>` +
     `<th class="num">Sorties</th><th class="num">Gallons</th><th>Reload</th></tr></thead><tbody>` +
     rows.map((a) =>
       `<tr><td class="mono">${escapeHtml(a.aircraft_id)}${a.is_divert ? ' <span class="tag warn">divert</span>' : ""}</td>` +
@@ -173,7 +173,7 @@ function renderAssignments(data) {
       `<td class="num">${a.sorties_in_window}</td>` +
       `<td class="num">${round(a.deliverable_gallons)}</td>` +
       `<td class="mono">${escapeHtml(a.refill_site_id ?? "-")}</td></tr>`
-    ).join("") + "</tbody></table>";
+    ).join("") + "</tbody></table></div>";
 }
 
 function renderDeviations(data) {
@@ -221,13 +221,13 @@ function renderActions(data) {
   const short = unmet.filter((u) => u.shortfall_value > 0);
   if (short.length) {
     parts.push(`<h3 class="hint">Unmet demand <span class="hint">triage, not a violation</span></h3>`);
-    parts.push(`<table><thead><tr><th>Incident</th><th class="num">Filled</th>` +
+    parts.push(`<div class="table-scroll"><table><thead><tr><th>Incident</th><th class="num">Filled</th>` +
       `<th class="num">Cap</th><th class="num">Short</th></tr></thead><tbody>` +
       short.map((u) =>
         `<tr><td class="mono">${escapeHtml(u.incident_id)}</td>` +
         `<td class="num">${round(u.filled_value)}</td>` +
         `<td class="num">${round(u.demand_cap_value)}</td>` +
-        `<td class="num">${round(u.shortfall_value)}</td></tr>`).join("") + "</tbody></table>");
+        `<td class="num">${round(u.shortfall_value)}</td></tr>`).join("") + "</tbody></table></div>");
   }
 
   $("actions").innerHTML = parts.join("") || empty("Nothing outstanding.");

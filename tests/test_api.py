@@ -295,3 +295,81 @@ def test_the_ui_has_no_external_dependencies(client) -> None:
 def test_static_assets_are_served(client) -> None:
     for path in ("/static/app.js", "/static/style.css"):
         assert client.get(path).status_code == 200
+
+
+# ------------------------------------------------------------------ UI accessibility
+#
+# Measured against the page, not asserted in a comment. Each of these was a real finding:
+# the plan button was 43px, the baseline legend colour measured 4.40:1, and the six-column
+# assignment table had no scroll container to survive a phone.
+
+
+def _relative_luminance(hex_colour: str) -> float:
+    hex_colour = hex_colour.lstrip("#")
+    channels = [int(hex_colour[i : i + 2], 16) / 255 for i in (0, 2, 4)]
+    linear = [(c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4) for c in channels]
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+
+def contrast_ratio(foreground: str, background: str) -> float:
+    a, b = _relative_luminance(foreground), _relative_luminance(background)
+    return (max(a, b) + 0.05) / (min(a, b) + 0.05)
+
+
+def _css(client) -> str:
+    return client.get("/static/style.css").text
+
+
+@pytest.mark.parametrize(
+    ("name", "foreground"),
+    [
+        ("--text", "#e6edf3"),
+        ("--muted", "#8b9bb0"),
+        ("--baseline", "#8b95a6"),
+        ("--optimized", "#2ec4b6"),
+    ],
+)
+def test_text_colours_meet_wcag_aa_on_panels(client, name, foreground) -> None:
+    """4.5:1 against the panel background. --baseline previously measured 4.40."""
+    assert contrast_ratio(foreground, "#1a212b") >= 4.5, f"{name} fails AA"
+    assert foreground in _css(client), f"{name} is no longer {foreground} in the stylesheet"
+
+
+def test_interactive_targets_are_at_least_44px(client) -> None:
+    css = _css(client)
+    assert "--touch: 44px" in css
+    assert css.count("min-height: var(--touch)") >= 2, "buttons and inputs both need it"
+
+
+def test_focus_is_visible_on_everything_focusable(client) -> None:
+    """Removing an outline without replacing it strands keyboard users."""
+    css = _css(client)
+    assert ":focus-visible" in css
+    assert "outline: 2px solid" in css
+    assert "outline: none" not in css and "outline: 0" not in css
+
+
+def test_wide_tables_scroll_rather_than_break_the_page(client) -> None:
+    assert ".table-scroll" in _css(client)
+    assert "overflow-x: auto" in _css(client)
+    assert "table-scroll" in client.get("/static/app.js").text
+
+
+def test_reduced_motion_is_respected(client) -> None:
+    """Animation is opt-in: it only applies when motion is not reduced."""
+    assert "prefers-reduced-motion: no-preference" in _css(client)
+
+
+def test_icons_are_svg_not_emoji(client) -> None:
+    html = client.get("/").text
+    assert "<svg" in html
+    assert not any(ord(ch) > 0x2500 for ch in html), "an emoji is being used as an icon"
+
+
+def test_the_page_declares_a_viewport(client) -> None:
+    assert 'name="viewport"' in client.get("/").text
+
+
+def test_the_layout_has_mobile_breakpoints(client) -> None:
+    css = _css(client)
+    assert "max-width: 900px" in css and "max-width: 600px" in css

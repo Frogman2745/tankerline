@@ -21,13 +21,19 @@
   --base: #4fa3d1;
   --support: #57806f;
   --optimized: #2ec4b6;
-  --baseline: #7a8699;
+  --baseline: #8b95a6;   /* 5.36:1 on --panel; #7a8699 measured 4.40 and failed AA */
   --warn: #f2b134;
   --bad: #ef476f;
   --ok: #2ec4b6;
 
   --radius: 10px;
   --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+
+  /* Fira Sans/Fira Code is the recommended dashboard pairing, but loading it would
+     mean a Google Fonts request -- an external dependency the no-egress test forbids.
+     The system stack is the honest substitute; the numerics matter more than the
+     typeface here, so tabular figures are applied wherever digits are compared. */
+  --touch: 44px;          /* minimum interactive target */
 }
 
 * { box-sizing: border-box; }
@@ -55,12 +61,22 @@ body {
   font-size: 13px;
 }
 .banner strong { color: var(--warn); letter-spacing: 0.06em; }
+.banner svg { flex: 0 0 auto; width: 18px; height: 18px; color: var(--warn); }
 
 header { padding: 26px 20px 8px; }
 h1 { margin: 0; font-size: 26px; letter-spacing: -0.01em; }
 .tagline { margin: 6px 0 0; color: var(--muted); }
 
-main { padding: 12px 20px 40px; display: flex; flex-direction: column; gap: 16px; }
+main {
+  padding: 12px 20px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  /* Data tables become unreadable when a row spans a 4K monitor. */
+  max-width: 1500px;
+  margin: 0 auto;
+  width: 100%;
+}
 
 .panel {
   background: var(--panel);
@@ -79,6 +95,15 @@ main { padding: 12px 20px 40px; display: flex; flex-direction: column; gap: 16px
 
 .layout { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+@media (max-width: 600px) {
+  main { padding: 12px 14px 32px; }
+  .row { gap: 10px; }
+  .row > label, .row > button { flex: 1 1 100%; }
+  input[type="number"] { width: 100%; }
+  .summary { gap: 14px; }
+  header { padding: 18px 14px 4px; }
+  h1 { font-size: 22px; }
+}
 
 .controls { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 18px; }
 .row { display: flex; gap: 16px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 10px; }
@@ -94,24 +119,36 @@ input[type="text"], input[type="number"] {
   border: 1px solid var(--line);
   color: var(--text);
   border-radius: 7px;
-  padding: 9px 11px;
+  padding: 10px 12px;
+  min-height: var(--touch);
   font: inherit;
+  font-variant-numeric: tabular-nums;
   width: 100%;
 }
-input[type="number"] { width: 120px; }
-input:focus-visible { outline: 2px solid var(--optimized); outline-offset: 1px; }
+input[type="number"] { width: 130px; }
+
+/* Focus is visible on everything focusable, not only inputs. Removing an outline
+   without replacing it strands keyboard users. */
+:is(input, button, a, [tabindex]):focus-visible {
+  outline: 2px solid var(--optimized);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
 
 button {
   background: var(--optimized);
   color: #06231f;
   border: 0;
   border-radius: 7px;
-  padding: 10px 20px;
+  padding: 11px 22px;
+  min-height: var(--touch);
   font: inherit;
   font-weight: 650;
   cursor: pointer;
+  /* Colour only: a scale transform on hover shifts the row it sits in. */
+  transition: background-color 180ms ease, opacity 180ms ease;
 }
-button:hover { filter: brightness(1.08); }
+button:hover:not(:disabled) { background: #3ad8c9; }
 button:disabled { opacity: 0.5; cursor: progress; }
 
 /* status */
@@ -122,6 +159,8 @@ button:disabled { opacity: 0.5; cursor: progress; }
   border: 1px solid var(--line);
   background: var(--panel-2);
   font-size: 14px;
+  /* Reserve the height the status occupies, so results do not jump on each solve. */
+  min-height: 46px;
 }
 .status.error { border-color: var(--bad); background: #2a1620; }
 .status.infeasible { border-color: var(--warn); background: #2b2310; }
@@ -140,8 +179,11 @@ button:disabled { opacity: 0.5; cursor: progress; }
 .line.baseline { border-top: 2px dashed var(--baseline); }
 
 /* tables */
-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-th, td { text-align: left; padding: 7px 9px; border-bottom: 1px solid var(--line); vertical-align: top; }
+/* A six-column table cannot fit 375px. Scrolling the table beats breaking the page. */
+.table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 460px; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+td { font-variant-numeric: tabular-nums; }
 th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; }
 tbody tr:last-child td { border-bottom: 0; }
 .mono { font-family: var(--mono); font-size: 12px; }
