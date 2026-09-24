@@ -58,7 +58,7 @@ just becomes harder to talk to.
 | Infeasible scenarios returning named contradicting constraints | 100% |
 | Supervision rules exercised by the corpus | **10 of 10** |
 | Baseline/solver disagreements on feasibility | 0 |
-| Test suite | 488 local; **441 passed, 47 skipped in CI** (no SOP PDFs there) |
+| Test suite | **488 passed, 0 skipped in CI** — the source PDFs are fetched and checksum-verified on the runner |
 | Operational parameters awaiting SME verification | **60 of 75** |
 | NL parsing: hallucinated references / assignment leaks / over-extractions | **0 / 0 / 0** |
 | NL parsing: exact match *(offline provider only -- see below)* | 50/51 |
@@ -324,9 +324,9 @@ published rate card would be inventing a number this README is not entitled to.
 | Container contract, no daemon | `python scripts/verify_container_contract.py` | all checks pass |
 | Placeholder sensitivity | `python scripts/sensitivity_sweep.py --seeds 50` | [40 of 59 move a plan](docs/SENSITIVITY.md) |
 | Secret scan, tree and full history | `python scripts/scan_secrets.py` | 0 findings across 216 blobs |
-| Source documents match their checksums | `python scripts/fetch_sources.py --check` | 2 of 2 verified |
+| Source documents match their checksums | `python scripts/fetch_sources.py --check` | 2 of 2 verified, **and re-verified on every CI run** |
 | DATA_SPEC conformance | `python scripts/check_data_spec.py` | [98/98 fields; 1 open conflict](docs/GAP_ANALYSIS.md) |
-| Container build and run | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | **green** &mdash; [run 36069363450](https://github.com/Frogman2745/tankerline/actions/runs/36069363450) |
+| Container build and run | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | **green** &mdash; [run 36070700446](https://github.com/Frogman2745/tankerline/actions/runs/36070700446) |
 | **Expert replay** | `python scripts/eval_replay.py` | **NOT YET MEASURED** |
 
 ### Expert replay
@@ -438,7 +438,7 @@ that substitutes for expert review.
 Docker is unavailable in the environment this was developed in. Rather than install it,
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) builds and runs the image on a
 GitHub hosted runner. **That build is green.** Run
-[36069363450](https://github.com/Frogman2745/tankerline/actions/runs/36069363450) closed
+[36070700446](https://github.com/Frogman2745/tankerline/actions/runs/36070700446) closed
 the four gaps the local script names and cannot check:
 
 | Gap | Evidence from the CI log |
