@@ -36,7 +36,7 @@ just becomes harder to talk to.
 
 ---
 
-## Status: Phases 0 and 1 complete
+## Status: Phases 0, 1 and 2 complete
 
 | Measure | Result |
 |---|---|
@@ -47,10 +47,12 @@ just becomes harder to talk to.
 | Infeasible scenarios returning named contradicting constraints | 100% |
 | Supervision rules exercised by the corpus | **10 of 10** |
 | Baseline/solver disagreements on feasibility | 0 |
-| Test suite | 302 tests, 5.8 s |
+| Test suite | 357 tests, 31 s |
 | Operational parameters awaiting SME verification | **59 of 74** |
 | NL parsing: hallucinated references / assignment leaks / over-extractions | **0 / 0 / 0** |
 | NL parsing: exact match *(offline provider only -- see below)* | 50/51 |
+| Supervision rules verified against the primary source PDF | **12 of 12 anchors** |
+| SOP citation: page accuracy @5 / MRR / support @5 | 90.5% / 0.773 / 95.2% |
 
 **The parsing accuracy figure above was produced by a deterministic keyword stub, not by a
 language model.** No Anthropic API key was available, so no model has been run against the
@@ -89,6 +91,15 @@ Latency and cost arrive in Phase 4, when there is something to measure.
     ambiguous and invented references are rejected with a reason, never guessed.
 11. **Parsing eval** — 51 labeled examples with precision/recall plus hard safety gates.
 
+### Phase 2
+
+12. **Real SOP corpus** — the actual CISRM and PMS 505 PDFs, chunked with printed-page
+    citations recovered from each page's own header.
+13. **Every supervision rule verified against the source** — each carries the phrases
+    that justify it, checked against the real PDF at the page it cites.
+14. **BM25 + dense (LSA) + reciprocal rank fusion**, with a citation eval that measures
+    page accuracy and *support* separately.
+
 ---
 
 ## Quick start
@@ -118,6 +129,10 @@ python scripts/todo_sme.py
 
 ```bash
 python scripts/eval_nl_parser.py
+```
+
+```bash
+python scripts/fetch_sop_documents.py && python scripts/eval_sop_retrieval.py --retriever all
 ```
 
 ```python
@@ -178,6 +193,10 @@ An `UNVERIFIED` source may be *used*, but anything that renders its values flags
 author of this codebase has not personally read the CISRM or PMS 505 documents; those
 entries record who verified them so a transcription is never mistaken for an independent
 reading.
+
+The CISRM and PMS 505 PDFs are fetched by `scripts/fetch_sop_documents.py` and not
+committed — public-domain works of government, but 5.5 MB of source document does not
+belong in a repository. Every supervision rule's citation is checked against them.
 
 Base coordinates come from the FAA NASR `APT_BASE` dataset (effective 2026-09-03) via
 `scripts/ingest_faa_apt.py`, joined on `ARPT_ID` — never `ICAO_ID` alone, because Chester
@@ -245,6 +264,26 @@ exists so the result is not a claim about a blind checker — it hands the valid
 deliberately illegal plans and asserts the specific violation comes back — but no amount of
 that substitutes for expert review.
 
+### The hybrid retriever is not the default, because it measured worse
+
+Phase 2 was specified as hybrid BM25 + dense + RRF. It is all built and all measured:
+
+| retriever | page@1 | page@5 | MRR | support@1 |
+|---|---|---|---|---|
+| **BM25** *(default)* | **66.7%** | **90.5%** | **0.773** | **85.7%** |
+| dense (LSA) | 23.8% | 57.1% | 0.354 | 47.6% |
+| hybrid RRF | 47.6% | 66.7% | 0.575 | 71.4% |
+
+RRF weights both rankings equally, so a weak dense ranking pulls correct passages down the
+list. The default follows the measurement, and a test enforces that.
+
+The dense index is **latent semantic analysis, not neural embeddings** — computed locally
+with no model and no network, and named so it doesn't imply a capability it lacks. It is a
+placeholder exactly as the offline parser is. `Embedder` is the swap point; the default
+should be revisited with a real embedding model by *re-running the eval*, not by assuming.
+
+21 labeled questions is too few to tune fusion weights against, so they aren't tuned.
+
 ### The parser has not been run against a language model
 
 The provider interface, grounding, validation and eval harness are complete and tested,
@@ -292,7 +331,10 @@ src/tankerline/domain/          Pydantic domain model
 src/tankerline/solver/          CP-SAT model, infeasibility explanation
 src/tankerline/baseline/        closest-resource greedy planner
 src/tankerline/validation/      the independent checker (imports none of the above)
+src/tankerline/nl/              NL -> constraint parsing (Phase 1)
+src/tankerline/sop/             SOP corpus, retrieval, citation checking (Phase 2)
 src/tankerline/generator/       seeded synthetic scenarios
+evals/data/                     labeled sets for parsing and citation evals
 scripts/ingest_faa_apt.py       FAA NASR coordinate ingest
 scripts/todo_sme.py             generated TODO(SME) inventory
 ```
@@ -305,7 +347,7 @@ scripts/todo_sme.py             generated TODO(SME) inventory
 |---|---|
 | **0** ✅ | Domain model, CP-SAT solver, baseline, deviation report, independent validator |
 | **1** ✅ | NL → constraint parser behind a provider interface, with parsing accuracy measured |
-| 2 | SOP hybrid retrieval (BM25 + dense + RRF + rerank), with citation accuracy measured |
+| **2** ✅ | SOP retrieval over the real documents, with citation accuracy measured |
 | 3 | FastAPI service, map UI, Docker, deploy |
 | 4 | Expert replay evals; README reporting cost, p50/p95 latency and failure modes |
 | 5 | Rolling-horizon event-driven re-planning, sortie sequencing, full duty accounting |

@@ -448,3 +448,90 @@ schema-constrained tool, not open-ended reasoning. Phase 4 reports cost and late
 run, so the accuracy-versus-cost trade-off is precisely the kind of question the eval
 harness exists to answer -- asserting a model choice without measuring it would waste the
 instrument.
+
+---
+
+## D-028 — Citations point at printed pages, recovered from the document
+
+**Decision.** `sop/document.py` reads the page number each page prints in its own running
+header. Citations use that number; a page printing none cites `pdf:N` rather than
+inventing one.
+
+**Why.** PDF indices are not printed numbers. CISRM front matter shifts everything by two,
+so the supervision chart is PDF page 91 and prints 89. A citation built on the index would
+be precise, confident and wrong — and wrong in the way least likely to be noticed, because
+it looks checkable.
+
+The offset is read per page rather than computed once, because documents insert unnumbered
+pages and restart numbering at appendices. Both documents reach 96% coverage; the misses
+are covers and dividers, which genuinely print nothing.
+
+---
+
+## D-029 — Rules carry the source phrases that justify them
+
+**Decision.** Every supervision rule lists `source_anchors`, and a test opens the real PDF
+and confirms each phrase appears on the page the rule cites. 12 of 12 verify.
+
+**Why.** A citation nobody checks is decoration, and decoration that looks authoritative —
+a reader is *less* likely to verify a cited claim than an uncited one. Without this, the
+citations would rot silently the first time the source is revised.
+
+**What it confirmed.** The primary source independently validates two judgment calls made
+earlier from the SME's transcription. The Requested row reads "Required Required" across
+both columns, which is why requirements nest rather than flatten (D-005); the
+congested-area row reads "Order" and "May use if no Lead/ATCO/ASM", which is the fallback
+slot rather than a four-way disjunction. Both were encoded before the PDF was ever opened.
+
+---
+
+## D-030 — A chunk never spans a page
+
+**Decision.** Chunks are overlapping windows *within* a page. A requirement split across a
+page break becomes two partial chunks rather than one complete chunk citing two pages.
+
+**Why.** A chunk covering pages 89 and 90 cannot honestly cite either. Citing p.89 when
+half the supporting text is on p.90 produces exactly the failure this phase exists to
+prevent: a citation that looks checkable and isn't. The retrieval cost is real and
+accepted.
+
+---
+
+## D-031 — Page accuracy and support are different numbers
+
+**Decision.** The citation eval reports page accuracy and MRR separately from *support*: a
+labelled phrase that must appear in a retrieved passage.
+
+**Why.** Landing on the wrong page sends a reader where the claim is not. Landing on the
+right page with a passage that does not support the claim is subtler and worse — the page
+number checks out at a glance while the text does not say the thing. A system can score
+well on the first and badly on the second, which is precisely what makes
+retrieval-with-citations feel trustworthy when it is not. Combining them into one score
+would hide that.
+
+---
+
+## D-032 — The default retriever follows the eval, not the specification
+
+**Decision.** Phase 2 was specified as hybrid BM25 + dense + RRF. The hybrid measured
+worse than BM25 alone, so BM25 is the default, and a test asserts the default is whichever
+retriever measures best.
+
+| retriever | page@1 | page@5 | MRR | support@1 |
+|---|---|---|---|---|
+| BM25 | 66.7% | 90.5% | 0.773 | 85.7% |
+| dense (LSA) | 23.8% | 57.1% | 0.354 | 47.6% |
+| hybrid RRF | 47.6% | 66.7% | 0.575 | 71.4% |
+
+**Why.** RRF weights both rankings equally, so a weak dense ranking actively pulls correct
+passages down the list. Shipping the hybrid because the roadmap promised one would be
+shipping a measured regression — and the eval exists to catch that.
+
+**What this is not.** It is not evidence that hybrid retrieval does not work. The *offline*
+dense index is a placeholder, exactly as `PatternProvider` is in Phase 1: latent semantic
+analysis over 1,189 chunks is a weak stand-in for an embedding model. `Embedder` is the
+swap point, and the default should be revisited when a real one exists — by re-running the
+eval, not by assuming.
+
+**Why the weights are not tuned.** Twenty-one labelled questions is far too few to fit
+fusion weights against without simply memorising them.
