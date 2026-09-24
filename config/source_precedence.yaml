@@ -1,0 +1,82 @@
+# Which public document governs when two of them address the same subject.
+#
+# Tankerline indexes a California supplement (CISRM) and a national standard (NWCG
+# PMS 505). Both are primary public guidance and both discuss aerial supervision. When a
+# retriever ranks them purely by lexical score, the national standard sometimes wins on
+# wording while the California supplement is the document that actually governs the
+# decision being made. A citation to a real page of a real document that is the wrong
+# document for the jurisdiction is the worst failure this retriever has, because it looks
+# right.
+#
+# HOW THIS IS APPLIED: demotion, never exclusion. A source listed under `yields_to` is
+# moved below the governing source, keeping its relative order. It is never dropped. A
+# question the national standard genuinely answers still returns it, one rank lower.
+#
+# WHY THERE IS NO TOPIC CLASSIFIER HERE: a rule of the form "prefer CISRM for supervision
+# questions" needs to decide what a supervision question is, and that decision would have
+# been fitted to a 21-question eval set. This rule has no free parameters at all -- it is
+# one jurisdiction statement -- which is the main reason to believe the measured
+# improvement is not an artefact of tuning on the test set.
+
+version: 1
+
+rules:
+  - rule_id: CA_JURISDICTION_PRECEDENCE
+    description: >-
+      Tankerline plans California initial attack. Where the California interagency
+      standard and the national interagency standard both address a subject, the
+      California standard governs within California.
+    governs: CA_CISRM_2026
+    yields_to:
+      - NWCG_PMS_505_2025
+    jurisdiction: California
+    enabled: true
+
+    provenance:
+      # HONEST PROVENANCE: this rule was given to me as an instruction referencing
+      # "DATA_SPEC v0.2 section 9". That document is not in this repository and I have
+      # not read it. What is recorded here is therefore the instruction, not a citation
+      # I have verified against a source.
+      stated_by: SME_INSTRUCTION
+      spec_reference: "DATA_SPEC v0.2 §9 (document not present in this repository)"
+      verified_against_document: false
+      todo_sme: true
+      note: >-
+        TODO(SME): confirm this is the precedence rule DATA_SPEC §9 actually states, and
+        whether any subject is carved out of it. One question in the citation eval
+        (q-atgs-multiple-fires, ATGS responsibilities during multiple fire starts) is
+        answered by PMS 505 p.99 rather than by the CISRM. This rule does not cost it
+        anything at the default retrieval limit, but costs it two ranks from limit 15
+        upward. If there are more subjects like that, they belong here as exceptions.
+
+    measured_effect:
+      # From `python scripts/eval_sop_retrieval.py --retriever bm25 --precedence both`
+      # over 21 labelled questions, at the default retrieval limit of 10. Recorded here
+      # so a future change to this rule can be compared against what it replaced.
+      eval_questions: 21
+      retrieval_limit: 10
+      page_at_1:   {before: 0.667, after: 0.810}
+      page_at_3:   {before: 0.857, after: 0.905}
+      page_at_5:   {before: 0.905, after: 1.000}
+      mrr:         {before: 0.773, after: 0.873}
+      support_at_1: {before: 0.857, after: 0.905}
+      support_at_5: {before: 0.952, after: 1.000}
+      wrong_document: {before: 0.238, after: 0.000}
+
+      limit_sensitivity:
+        # The one question genuinely governed by PMS 505 is unaffected at limit 10,
+        # because its top-10 contains no CISRM chunk for demotion to promote past it.
+        # From limit 15 upward two CISRM chunks enter the pool and it falls to rank 3.
+        # Still inside the cited window, but a maintainer raising the limit should know
+        # this rule is where the change comes from.
+        question_id: q-atgs-multiple-fires
+        rank_at_limit_5: {before: 1, after: 1}
+        rank_at_limit_10: {before: 1, after: 1}
+        rank_at_limit_20: {before: 1, after: 3}
+
+      caveat: >-
+        21 questions, and the rule was written after seeing which two failed. That is
+        selection on the evaluation set and it is not fixed by the result being large.
+        What limits the risk is that the rule has no tunable parameter to fit: it is one
+        jurisdiction statement, on or off. A keyword classifier over question text, or a
+        score margin, would have had knobs and this caveat would be far more serious.

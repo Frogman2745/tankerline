@@ -25,9 +25,9 @@ SOURCES = ("CA_CISRM_2026", "NWCG_PMS_505_2025")
 
 #: Floors, not targets. Set below measured values so ordinary drift does not fail the
 #: suite, but a real regression does.
-MIN_PAGE_ACCURACY_AT_5 = 0.80
-MIN_MRR = 0.65
-MIN_SUPPORT_AT_5 = 0.85
+MIN_PAGE_ACCURACY_AT_5 = 0.90
+MIN_MRR = 0.80
+MIN_SUPPORT_AT_5 = 0.90
 
 
 # ------------------------------------------------------------------ chunking
@@ -153,6 +153,58 @@ def test_the_default_retriever_is_the_one_that_measures_best(
     assert SopRetriever(chunks=sop_chunks[:1]).mode is best, (
         f"the default is not the best-measuring retriever: {scores}"
     )
+
+
+def test_jurisdiction_precedence_earns_its_place(sop_chunks, sop_questions) -> None:
+    """The rule in config/source_precedence.yaml must beat not having it.
+
+    Two of the three pre-precedence failures were the retriever answering a California
+    question from the national standard. If demoting the national standard does not
+    measurably help, the rule is unjustified complexity and should come out -- which is
+    the same standard the hybrid retriever was held to, and failed.
+    """
+    from tankerline.sop.precedence import SourcePrecedence, default_precedence
+
+    base = SopRetriever(chunks=sop_chunks, mode=RetrievalMode.BM25)
+    with_rule = run_citation_eval(base.with_precedence(default_precedence()), sop_questions)
+    without_rule = run_citation_eval(
+        base.with_precedence(SourcePrecedence.disabled()), sop_questions
+    )
+
+    assert with_rule.mrr > without_rule.mrr, (
+        f"precedence does not improve MRR ({with_rule.mrr:.3f} vs {without_rule.mrr:.3f}); "
+        "the rule is not earning its place"
+    )
+    assert with_rule.page_accuracy_at(5) >= without_rule.page_accuracy_at(5)
+    assert with_rule.support_at(5) >= without_rule.support_at(5)
+
+
+def test_precedence_never_loses_a_question_the_national_standard_answers(
+    sop_chunks, sop_questions
+) -> None:
+    """Demotion reorders; it must not cost an answer outright.
+
+    The one question in the set governed by PMS 505 is the case this rule could plausibly
+    break. It must still be retrieved at the default limit.
+    """
+    from tankerline.sop.precedence import default_precedence
+
+    federal = [q for q in sop_questions if q.source_id != "CA_CISRM_2026"]
+    assert federal, "the question set no longer contains a federally-governed question"
+
+    retriever = SopRetriever(
+        chunks=sop_chunks, mode=RetrievalMode.BM25, precedence=default_precedence()
+    )
+    for question in federal:
+        pages = [
+            hit.chunk.printed_page
+            for hit in retriever.search(question.question, limit=5)
+            if hit.chunk.source_id == question.source_id
+        ]
+        assert set(pages) & set(question.pages), (
+            f"{question.id} is governed by {question.source_id} and precedence pushed it "
+            f"out of the top 5; got pages {pages}"
+        )
 
 
 def test_the_dense_index_is_weaker_than_bm25_here(sop_indexes, sop_questions) -> None:

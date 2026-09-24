@@ -33,6 +33,7 @@ from enum import StrEnum
 from tankerline.sop.chunking import Chunk, chunk_document
 from tankerline.sop.document import read_pages
 from tankerline.sop.index import BM25Index, DenseIndex, Embedder, Hit, HybridIndex
+from tankerline.sop.precedence import SourcePrecedence, default_precedence
 
 #: Documents indexed by default.
 DEFAULT_SOURCES = ("CA_CISRM_2026", "NWCG_PMS_505_2025")
@@ -57,8 +58,14 @@ class SopRetriever:
     mode: RetrievalMode = RetrievalMode.BM25
     embedder: Embedder | None = None
 
+    #: Jurisdiction precedence applied to results. ``SourcePrecedence.disabled()`` turns
+    #: it off, which is how the eval measures what it is worth.
+    precedence: SourcePrecedence | None = None
+
     def __post_init__(self) -> None:
         self._hybrid = HybridIndex(self.chunks, embedder=self.embedder)
+        if self.precedence is None:
+            object.__setattr__(self, "precedence", default_precedence())
 
     @classmethod
     def build(
@@ -67,9 +74,15 @@ class SopRetriever:
         *,
         mode: RetrievalMode = RetrievalMode.BM25,
         embedder: Embedder | None = None,
+        precedence: SourcePrecedence | None = None,
     ) -> SopRetriever:
         pages = tuple(page for source in sources for page in read_pages(source))
-        return cls(chunks=chunk_document(pages), mode=mode, embedder=embedder)
+        return cls(
+            chunks=chunk_document(pages),
+            mode=mode,
+            embedder=embedder,
+            precedence=precedence,
+        )
 
     def with_mode(self, mode: RetrievalMode) -> SopRetriever:
         """The same corpus and built index, answered by a different retriever.
@@ -77,10 +90,22 @@ class SopRetriever:
         Comparing modes is part of the Phase 2 evidence, and rebuilding the index for each
         would refit the SVD every time. The index is read-only, so sharing it is safe.
         """
+        return self._twin(mode=mode, precedence=self.precedence)
+
+    def with_precedence(self, precedence: SourcePrecedence) -> SopRetriever:
+        """The same corpus, reordered under a different precedence rule set.
+
+        Exists so the eval can measure retrieval with and without jurisdiction precedence
+        over an identical index, rather than comparing two separate builds.
+        """
+        return self._twin(mode=self.mode, precedence=precedence)
+
+    def _twin(self, *, mode: RetrievalMode, precedence: SourcePrecedence) -> SopRetriever:
         twin = SopRetriever.__new__(SopRetriever)
         twin.chunks = self.chunks
         twin.mode = mode
         twin.embedder = self.embedder
+        twin.precedence = precedence
         twin._hybrid = self._hybrid
         return twin
 
@@ -97,6 +122,12 @@ class SopRetriever:
         return self._hybrid.dense
 
     def search(self, query: str, limit: int = 10) -> list[Hit]:
+        hits = self._rank(query, limit)
+        if self.precedence is None:
+            return hits
+        return self.precedence.reorder(hits, lambda hit: hit.chunk.source_id)
+
+    def _rank(self, query: str, limit: int) -> list[Hit]:
         match self.mode:
             case RetrievalMode.BM25:
                 return self._hybrid.bm25.search(query, limit)
@@ -104,6 +135,7 @@ class SopRetriever:
                 return self._hybrid.dense.search(query, limit)
             case RetrievalMode.HYBRID:
                 return self._hybrid.search(query, limit)
+        raise AssertionError(f"unhandled retrieval mode {self.mode}")
 
     def citations(self, query: str, limit: int = 3) -> list[str]:
         """Just the citations, deduplicated, best first."""
