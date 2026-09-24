@@ -21,7 +21,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from tankerline.sop.document import Page, read_pages
+from tankerline.sop.document import Page
 
 
 def normalise(text: str) -> str:
@@ -99,13 +99,18 @@ class AnchorCheck:
         )
 
 
-def phrase_on_page(phrase: str, page: Page) -> bool:
-    """Whether ``phrase`` appears on ``page``, tolerating extraction damage."""
-    target, haystack = normalise(phrase), normalise(page.text)
+def phrase_in_text(phrase: str, text: str) -> bool:
+    """Whether ``phrase`` appears in ``text``, tolerating extraction damage."""
+    target, haystack = normalise(phrase), normalise(text)
     if target and target in haystack:
         return True
     squeezed = _despaced(phrase)
-    return bool(squeezed) and squeezed in _despaced(page.text)
+    return bool(squeezed) and squeezed in _despaced(text)
+
+
+def phrase_on_page(phrase: str, page: Page) -> bool:
+    """Whether ``phrase`` appears on ``page``."""
+    return phrase_in_text(phrase, page.text)
 
 
 def pages_containing(phrase: str, pages: tuple[Page, ...]) -> tuple[int, ...]:
@@ -148,7 +153,3 @@ def check_rule_anchors(rules, documents: dict[str, tuple[Page, ...]]) -> tuple[A
             )
 
     return tuple(checks)
-
-
-def load_documents(source_ids: tuple[str, ...]) -> dict[str, tuple[Page, ...]]:
-    return {source_id: read_pages(source_id) for source_id in source_ids}

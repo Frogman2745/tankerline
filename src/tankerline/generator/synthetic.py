@@ -540,8 +540,3 @@ def generate_scenario(
         ),
         source_ids=(SYNTHETIC,),
     )
-
-
-def generate_many(count: int, *, start_seed: int = 0) -> list[Scenario]:
-    """A reproducible batch of scenarios."""
-    return [generate_scenario(start_seed + i) for i in range(count)]

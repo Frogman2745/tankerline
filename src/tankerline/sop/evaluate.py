@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from tankerline.sop.index import Hit
-from tankerline.sop.provenance import phrase_on_page
+from tankerline.sop.provenance import phrase_in_text
 
 DEFAULT_QUESTIONS = Path(__file__).resolve().parents[3] / "evals" / "data" / "sop_questions.jsonl"
 
@@ -66,15 +66,6 @@ def load_questions(path: Path | None = None) -> tuple[LabeledQuestion, ...]:
     return tuple(questions)
 
 
-class _TextHolder:
-    """Adapts a chunk's text to the page interface ``phrase_on_page`` expects."""
-
-    __slots__ = ("text",)
-
-    def __init__(self, text: str) -> None:
-        self.text = text
-
-
 @dataclass(frozen=True, slots=True)
 class QuestionOutcome:
     """What retrieval produced for one question."""
@@ -95,8 +86,7 @@ class QuestionOutcome:
     def supported_at(self, k: int) -> bool:
         """Whether a top-k passage actually contains the phrase it would be cited for."""
         return any(
-            phrase_on_page(self.question.support_anchor, _TextHolder(hit.chunk.text))
-            for hit in self.hits[:k]
+            phrase_in_text(self.question.support_anchor, hit.chunk.text) for hit in self.hits[:k]
         )
 
     @property

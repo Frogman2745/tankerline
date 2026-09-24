@@ -113,11 +113,3 @@ def chunk_document(
     for page in pages:
         chunks.extend(chunk_page(page, chunk_words=chunk_words, overlap_words=overlap_words))
     return tuple(chunks)
-
-
-def chunks_on_page(chunks: tuple[Chunk, ...], source_id: str, printed_page: int):
-    return tuple(
-        chunk
-        for chunk in chunks
-        if chunk.source_id == source_id and chunk.printed_page == printed_page
-    )

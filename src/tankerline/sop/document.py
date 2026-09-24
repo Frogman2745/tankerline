@@ -126,19 +126,6 @@ def read_pages(source_id: str, root: Path | None = None) -> tuple[Page, ...]:
     return tuple(pages)
 
 
-def printed_to_pdf(pages: tuple[Page, ...]) -> dict[int, int]:
-    """Map printed page number to PDF index.
-
-    First occurrence wins: some documents repeat a printed number across an insert, and
-    the first is the one a reader would find.
-    """
-    mapping: dict[int, int] = {}
-    for page in pages:
-        if page.printed_page is not None and page.printed_page not in mapping:
-            mapping[page.printed_page] = page.pdf_page
-    return mapping
-
-
 def find_page(pages: tuple[Page, ...], printed_page: int) -> Page | None:
     for page in pages:
         if page.printed_page == printed_page:
