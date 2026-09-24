@@ -7,6 +7,12 @@ dependencies = [
     "pydantic>=2.9",
     "ortools>=9.11",
     "pyyaml>=6.0",
+    # Used directly by the dense retrieval index. It also arrives transitively with
+    # ortools, but depending on a transitive dependency is depending on someone else's
+    # packaging decision.
+    "numpy>=1.26",
+    # Reads the public SOP PDFs whose pages every citation points at.
+    "pypdf>=5.0",
 ]
 
 [project.optional-dependencies]
@@ -18,8 +24,6 @@ llm = [
 ]
 dev = [
     "pytest>=8.3",
-    "pytest-cov>=5.0",
-    "hypothesis>=6.112",
     "ruff>=0.6",
     "anthropic>=1.0",
 ]
