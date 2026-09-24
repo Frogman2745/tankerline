@@ -41,9 +41,26 @@ jobs:
           ruff check .
           ruff format --check .
 
-      # The SOP PDFs are gitignored public documents, so they are absent here and the
-      # tests that need them skip. That is the documented no-corpus path, and running it
-      # in CI means the skip logic itself stays exercised.
+      # The SOP PDFs are gitignored public documents. Without them 47 tests skip -- and
+      # they are the ones that prove the "cited, verified sources" claim, so skipping them
+      # in CI meant the claim went unchecked on every run.
+      #
+      # The cache key is a hash of fetch_sources.py, which is where the SHA-256 checksums
+      # live. Re-pinning a checksum therefore changes the key and invalidates the cache
+      # automatically -- a cache keyed on anything else could serve the old document back
+      # after a deliberate re-pin, which is the one thing it must never do.
+      - name: Cache the source documents
+        uses: actions/cache@v4
+        with:
+          path: data/sop
+          key: sop-docs-${{ hashFiles('scripts/fetch_sources.py') }}
+
+      # A mismatch fails the run; it never falls back to skipping. Restoring a corrupted
+      # cache is caught here too, because the script verifies whatever is already on disk
+      # before deciding not to download it.
+      - name: Fetch and verify the source documents
+        run: python scripts/fetch_sources.py
+
       - name: Test
         # Not -q: the default summary line ("N passed, M skipped") is what makes the
         # counts readable from the run log afterwards.

@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 import sys
 import urllib.error
 import urllib.request
@@ -86,6 +87,18 @@ SOURCES: tuple[Source, ...] = (
 )
 
 
+#: GitHub Actions folds plain stderr into the step log, where a checksum mismatch reads
+#: like any other line. An ::error:: annotation puts it on the run summary instead, which
+#: is where somebody glancing at a red build actually looks.
+IN_GITHUB_ACTIONS = os.environ.get("GITHUB_ACTIONS") == "true"
+
+
+def annotate(message: str) -> None:
+    """Raise a CI annotation for the one failure that must never be skimmed past."""
+    if IN_GITHUB_ACTIONS:
+        print(f"::error title=Source document verification failed::{message.splitlines()[0]}")
+
+
 def sha256_of(payload: bytes) -> str:
     return hashlib.sha256(payload).hexdigest()
 
@@ -97,17 +110,29 @@ def download(url: str) -> bytes:
 
 
 def verify(payload: bytes, source: Source) -> tuple[bool, str]:
-    """Whether this payload is the document the citations were checked against."""
+    """Whether this payload is the document the citations were checked against.
+
+    Every failure names the document. A CI log saying only "checksum mismatch" makes the
+    reader go and find out which of two documents moved, and the answer changes what they
+    do next: the CISRM carries the supervision chart and every page anchor this repository
+    cites, while PMS 505 is quoted but not indexed for citations.
+    """
     if not payload.startswith(b"%PDF"):
-        return False, f"not a PDF (starts {payload[:8]!r}); the source may have moved"
+        return False, (
+            f"{source.source_id} ({source.filename}) is NOT A PDF "
+            f"(starts {payload[:8]!r}) from {source.url} -- the source may have moved, or "
+            f"a proxy returned an error page"
+        )
 
     actual = sha256_of(payload)
     if actual != source.sha256:
         return False, (
-            f"checksum mismatch\n"
+            f"{source.source_id} ({source.filename}) CHECKSUM MISMATCH\n"
+            f"      url      {source.url}\n"
             f"      expected {source.sha256}\n"
             f"      got      {actual}\n"
-            f"      expected {source.size_bytes:,} bytes, got {len(payload):,}"
+            f"      expected {source.size_bytes:,} bytes, got {len(payload):,}\n"
+            f"      pinned as: {source.pinned_note}"
         )
     return True, f"sha256 verified, {len(payload):,} bytes"
 
@@ -123,6 +148,8 @@ def check_local(directory: Path) -> int:
             problems += 1
             continue
         ok, detail = verify(path.read_bytes(), source)
+        if not ok:
+            annotate(detail)
         print(f"  {'OK      ' if ok else 'MISMATCH'} {source.filename}: {detail}")
         problems += 0 if ok else 1
 
@@ -190,6 +217,7 @@ def main(argv: list[str] | None = None) -> int:
         if not ok:
             quarantine = destination.with_suffix(destination.suffix + ".unverified")
             quarantine.write_bytes(payload)
+            annotate(detail)
             print(f"        REJECTED: {detail}", file=sys.stderr)
             print(f"        written to {quarantine.name} and NOT used.", file=sys.stderr)
             failures += 1
