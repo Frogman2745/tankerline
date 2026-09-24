@@ -15,6 +15,13 @@ place the two differ and why.
 > figure in it is a placeholder awaiting expert verification — see
 > [Limitations](#limitations).
 >
+> **Scope: the California CISRM 2026 profile only.** The federal PMS 505 profile is
+> declared in the enum and **deliberately disabled** — selecting it raises
+> `ProfileNotImplementedError` rather than producing a plan. A partly-populated federal
+> ruleset would pass supervision checks it does not actually contain, which is the same
+> false assurance as an empty one. See the proposed rule set in
+> [docs/GAP_ANALYSIS.md](docs/GAP_ANALYSIS.md).
+>
 > Licensed MIT, which includes a disclaimer of warranty. That disclaimer is not a
 > formality here: nothing in this repository has been validated for operational use, and
 > the licence should not be read as an invitation to try.
@@ -69,6 +76,10 @@ labeled set. That number measures the harness; it is not a claim about how well 
 understands dispatcher language. The safety figures (zero hallucinated references, zero
 assignment leaks, zero over-extraction) come from the grounding layer rather than the
 model, and hold regardless of provider.
+
+**What the project is waiting on** is in [docs/SME_QUEUE.md](docs/SME_QUEUE.md): two
+questions about how a SEAT recovers after its last drop, and the ten placeholder values
+that most often change the plan. Both are domain judgments, not engineering work.
 
 **The expert replay eval has a harness and no expert.** Phase 4 specifies scenario
 replays scored against SME judgment. The harness is built, tested and running; the
