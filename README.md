@@ -58,7 +58,7 @@ just becomes harder to talk to.
 | Infeasible scenarios returning named contradicting constraints | 100% |
 | Supervision rules exercised by the corpus | **10 of 10** |
 | Baseline/solver disagreements on feasibility | 0 |
-| Test suite | 488 tests, 31 s (441 pass, 47 skip and 11 s without the SOP PDFs) |
+| Test suite | 488 local; **441 passed, 47 skipped in CI** (no SOP PDFs there) |
 | Operational parameters awaiting SME verification | **60 of 75** |
 | NL parsing: hallucinated references / assignment leaks / over-extractions | **0 / 0 / 0** |
 | NL parsing: exact match *(offline provider only -- see below)* | 50/51 |
@@ -326,7 +326,7 @@ published rate card would be inventing a number this README is not entitled to.
 | Secret scan, tree and full history | `python scripts/scan_secrets.py` | 0 findings across 216 blobs |
 | Source documents match their checksums | `python scripts/fetch_sources.py --check` | 2 of 2 verified |
 | DATA_SPEC conformance | `python scripts/check_data_spec.py` | [98/98 fields; 1 open conflict](docs/GAP_ANALYSIS.md) |
-| Container build and run | `.github/workflows/ci.yml` | **never run &mdash; not yet pushed to a remote** |
+| Container build and run | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | **green** &mdash; [run 36069363450](https://github.com/Frogman2745/tankerline/actions/runs/36069363450) |
 | **Expert replay** | `python scripts/eval_replay.py` | **NOT YET MEASURED** |
 
 ### Expert replay
@@ -436,35 +436,39 @@ that substitutes for expert review.
 ### The container is built in CI, not on this machine, and nothing is deployed
 
 Docker is unavailable in the environment this was developed in. Rather than install it,
-`.github/workflows/ci.yml` builds the image on a GitHub hosted runner, which already has
-Docker. That job targets exactly the four things the local script cannot check: that the
-base image exists, that `pip` resolves the `[api]` extra on `python:3.12-slim`, that the
-non-root user can read what it needs, and that the runtime sandbox works. It runs the
-container with the same flags as `docker-compose.yml` &mdash; read-only root filesystem,
-`no-new-privileges`, all capabilities dropped &mdash; waits on the Dockerfile's own
-`HEALTHCHECK` rather than curling past it, asserts uid 10001, and asserts a served plan
-still comes back `PENDING_HUMAN_APPROVAL`.
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) builds and runs the image on a
+GitHub hosted runner. **That build is green.** Run
+[36069363450](https://github.com/Frogman2745/tankerline/actions/runs/36069363450) closed
+the four gaps the local script names and cannot check:
 
-**That workflow has never run.** This checkout has no git remote, so nothing has been
-pushed and no build is green. Until one is, the image remains unbuilt and this section
-says so.
+| Gap | Evidence from the CI log |
+|---|---|
+| The base image exists; `pip` resolves `[api]` on `python:3.12-slim` | `naming to docker.io/library/tankerline:ci done` |
+| The Dockerfile's own `HEALTHCHECK` works | `health: starting … health: healthy` |
+| The non-root user can read what it needs | `running as tankerline (10001)`, then all six config files `readable:` |
+| The runtime sandbox holds | `root filesystem is read-only, as intended`, under `--read-only --cap-drop ALL --security-opt no-new-privileges` |
 
-Locally, what *is* verified is the layer beneath:
+It also serves a plan from the running container — `5 assignments, approval
+PENDING_HUMAN_APPROVAL` — which asserts the architecture principle against a container
+rather than against the source, and confirms a build without the SOP corpus degrades one
+endpoint to `503` rather than the service.
+
+The local check is **not** retired by this, and that is a decision rather than an
+oversight:
 
 ```bash
 python scripts/verify_container_contract.py
 ```
 
-That reproduces every step of the Dockerfile that does not need a daemon &mdash; builds
-the wheel, checks the UI assets are inside it, installs it into a clean environment with
-its `[api]` extra, lays out a replica of the image's `/app`, and serves a plan from it.
-Every check passes. It is also how the `__file__`-relative path bug was caught, which a
-green container build would have shipped happily: the image would have built, started,
-and answered its healthcheck, because the bug only appears when the package is installed
-somewhere other than its checkout. The two checks catch different things and neither
-replaces the other.
+The `__file__`-relative path bug would have passed a green container build. The image
+builds, starts and answers its healthcheck regardless, because that bug only appears when
+the package is installed somewhere other than its checkout. The two catch different
+things. CI proved the point in the other direction too: `verify_container_contract.py`
+shells out to `python -m build`, which was never declared as a dependency and worked
+locally only because the venv happened to have it. A clean environment found it in
+seconds.
 
-Nothing is deployed and there is no live URL.
+Nothing is deployed and there is no live URL. The repository is private.
 
 ### The hybrid retriever is not the default, because it measured worse
 
@@ -634,7 +638,7 @@ Known, unfixed, and not going to be fixed by more code:
   **not fixed** — the correction needs two SME answers first. See
   [docs/GAP_ANALYSIS.md](docs/GAP_ANALYSIS.md) item 3.
 - **No language model has been run.** Every parsing figure comes from a keyword stub.
-- **Nothing is deployed, and no CI build has run yet.**
+- **Nothing is deployed.** The image builds and runs green in CI, but it is not hosted anywhere and there is no live URL.
 
 ### Known rough edges
 

@@ -763,3 +763,45 @@ At the time of writing the workflow has never run: this checkout has no git remo
 README says so, and says it in the place where a reader would otherwise assume a green
 build.
 
+## D-042 — CI found a dependency that every local run had hidden
+
+`scripts/verify_container_contract.py` shells out to `python -m build`. Nothing declared
+`build` as a dependency. It passed on every local run for days because the development
+venv happened to have it installed, and failed on the first clean environment that ever
+ran it:
+
+    [1/6] building the wheel
+      FAIL  wheel builds
+    /opt/hostedtoolcache/Python/3.12.14/x64/bin/python: No module named build
+
+This is the third instance of the same class in this repository — `numpy` and `pypdf` were
+undeclared before it, and a clean clone failed at import. The pattern is worth naming: a
+dependency introduced by a *script* rather than by the package is invisible to everyone
+who already has it, and the author always does. The only reliable detector is an
+environment that has never been used for development, which is one of the things CI is
+for and which no amount of local discipline substitutes for.
+
+Declared in the `dev` extra, with a comment saying which script needs it, so removing the
+script later removes the reason rather than leaving an orphan.
+
+## D-043 — The green build changes what the README may claim
+
+The container section previously said the image "has never been built" and that the
+workflow "has never run". Both were true when written and both are now false. Run
+[36069363450](https://github.com/Frogman2745/tankerline/actions/runs/36069363450) builds
+the image, runs it under the compose security settings, waits on the Dockerfile's own
+`HEALTHCHECK`, asserts uid 10001 and six readable config files, serves a plan
+(`5 assignments, approval PENDING_HUMAN_APPROVAL`), and confirms the read-only root
+filesystem.
+
+The section now reports that, with the log line that evidences each claim, because a
+README that understates is no more honest than one that overstates — it is simply stale in
+the safer direction, and a reader cannot tell which kind of stale they are reading.
+
+**What did not change is the local check.** `verify_container_contract.py` stays, because
+the `__file__`-relative path bug would have passed a green build: the image builds, starts
+and answers its healthcheck regardless, since that bug only appears once the package is
+installed away from its checkout. CI proved the converse in the same run by catching the
+undeclared `build` dependency that local runs had hidden. Each finds what the other
+cannot.
+
