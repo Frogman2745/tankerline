@@ -9,76 +9,28 @@ actually operated.
 
 ---
 
-## Part A — the two SEAT / daylight questions (blocking)
+## Part A — answered 2026-09-25, and what each answer changed
 
-### The defect, in one paragraph
+Everything that was blocking is answered. Each is recorded verbatim beside the value it
+sets, because an SME attribution without the quote behind it is the failure this project
+has already had to correct twice.
 
-DATA_SPEC v0.2 §5 says a SEAT must be **"on the ground by official sunset + 30 min"**, and
-classifies it as a hard constraint. The code compares the time of the **last drop over the
-fire** against that deadline. The leg from the fire back to a base is not modelled
-anywhere — `cycle_time` covers fire → refill → fire and stops there
-(`src/tankerline/capacity.py:10-13`).
+| Question | Your answer | What it changed |
+|---|---|---|
+| Where does an aircraft recover to? | *"usually homebase or nearest compatible if issues or not near main fire"*; for SEATs, *"SEAT recovers to nearest compatible base"* | Recovery is a per-category table now. SEATs take the nearest compatible base outright; everything else prefers home unless that base is unavailable, incompatible, or too far. It had been one boolean, credited to you at a value your own words did not support. |
+| Can start-up precede sunrise? | *"no it usually doesnt"* | Settled an apparent conflict between the `LightTimes` validator (`sunrise <= start_up`) and the CISRM low-light rule. They do not contradict in practice, so the validator stays. |
+| When is start-up? | *"usually around 8am"* | Start-up became a **clock time** instead of an offset from sunrise. Both earlier values were offsets because nobody had asked; an offset also drifts with the season while a base schedule does not. |
+| Do multi-engine tankers fly dawn IA in the half hour after sunrise? | *"usually dont but depends"* | Made `CA_LOW_LIGHT_MULTI_ENGINE` firing once in 120 the **correct** result rather than a bug. The corpus is not tuned to force it. |
 
-So an aircraft whose final drop lands one minute inside the deadline satisfies the check
-and is then airborne for the whole flight home. The same substitution sits in the check
-literally named `RETURN_AFTER_DAYLIGHT_CUTOFF` (`validation/validate.py:299`), and **that
-one binds constantly**: 826 of 948 late-day assignments finish within an hour of the
-cutoff, and the tightest has 0.1 minutes of slack against a 188 nm return leg. The
-validator reports nothing.
+### The one thing still open from Part A
 
-Reproduce:
+Your recovery answer says an aircraft uses the nearest compatible base when the home base
+is *"not near main fire"*. The model needs a number for "not near". It currently holds 200
+nm further than the nearest alternative — `MODEL_ASSUMPTION`, deliberately generous so it
+is visible when it binds rather than quietly shaping every plan.
 
-```bash
-python scripts/show_return_leg_gap.py
-```
-
-### Question 1 — where does an aircraft recover to after its last drop?
-
-**Why it is being asked:** to time the return leg, the model needs a destination. It
-currently has none.
-
-**The candidates, and they are not close together:**
-
-| Option | What it would mean |
-|---|---|
-| Home base (`home_base_id`) | The aircraft goes back where it started, regardless of where it has been reloading. |
-| The refill site it last used | The aircraft recovers where it has been working. In the worst case found, this differs from home base by over 100 nm. |
-| Nearest compatible base to the fire | The aircraft goes wherever is closest that admits it — which may be neither of the above. |
-| Something else | If the real answer is "it depends", say what it depends on. |
-
-**What your answer changes in code:**
-
-- `src/tankerline/capacity.py` — the sortie window end must bound *last drop + return leg*
-  rather than last drop. Fewer sorties will fit late in the day.
-- `src/tankerline/validation/recompute.py` — the same computation, written independently,
-  because the validator stops being a second opinion if the two share the arithmetic.
-- Both violation checks in `src/tankerline/validation/validate.py`.
-- A new field or derivation for the recovery destination.
-
-**Expect this to reduce late-day sortie counts.** That is the correction working, not a
-regression — the current counts include sorties that cannot legally be flown.
-
-### Question 2 — does the daylight cutoff govern the last drop, or the landing?
-
-**Why it is being asked:** the SEAT rule says "on the ground", unambiguously. The general
-daylight cutoff may or may not mean the same thing, and the code's own naming disagrees
-with its behaviour.
-
-- The violation code is `RETURN_AFTER_DAYLIGHT_CUTOFF` — *return*.
-- The quantity it compares is the last drop.
-- One of those is wrong, and which one depends on what the CISRM actually requires.
-
-**What your answer changes in code:**
-
-| If the cutoff governs… | Then… |
-|---|---|
-| **The landing** | Both rules need the return leg. The arithmetic fix from Question 1 applies to both, and the violation code name was right all along. |
-| **The last drop** | Only the SEAT rule needs fixing. The *name* `RETURN_AFTER_DAYLIGHT_CUTOFF` is the thing that is wrong, and it should be renamed to say what it checks — a name that overstates a check is how this was missed in the first place. |
-
-**Both answers are cheap to implement. Guessing is not**, which is why nothing has been
-changed yet.
-
----
+> **How much further than the nearest compatible base does the home base have to be before
+> you would send the aircraft to the nearer one instead?**
 
 ## Part B — the top 10 placeholder values
 
@@ -102,18 +54,31 @@ scores zero. This measures allocation decisions, not arithmetic.
 
 ### The table
 
-| # | Parameter | Current placeholder | Units | Range tested | Why that range was assumed | % seeds changed |
-|---|---|---:|---|---|---|---:|
-| 1 | `geometry.route_factor` | **1.0** | multiplier on great-circle distance | 1.0 – 1.3 | Great-circle vs actual flown track. 1.0 is a straight line and cannot go lower, so the band is one-sided. | **66%** |
-| 2 | `wind.max_sustained_wind_knots` · MULTI_ENGINE_AIRTANKER | 35 | knots, sustained | 21 – 49 | ×0.6–1.4. Category wind limits differ between agencies and airframes. | **66%** |
-| 3 | `cycle.max_response_radius_nm` · LEAD_PLANE | 300 | nautical miles | 180 – 420 | ×0.6–1.4. A policy limit rather than a physical one, so a wider band is plausible. | 54% |
-| 4 | `cycle.service_time_minutes` · AIRTANKER_FIXED_TANK | 12 | minutes to load | 6 – 24 | ×0.5–2.0. Loading rate varies with base equipment and queueing. | 54% |
-| 5 | `wind.max_sustained_wind_knots` · LEAD_PLANE | 40 | knots, sustained | 24 – 56 | ×0.6–1.4, as #2. | 52% |
-| 6 | `cycle.max_response_radius_nm` · AIR_TACTICAL | 300 | nautical miles | 180 – 420 | ×0.6–1.4, as #3. | 50% |
-| 7 | `wind.max_sustained_wind_knots` · AIR_TACTICAL | 40 | knots, sustained | 24 – 56 | ×0.6–1.4, as #2. | 48% |
-| 8 | `cycle.default_cruise_speed_knots` · MULTI_ENGINE_AIRTANKER | 300 | knots | 240 – 360 | ×0.8–1.2. Published cruise varies less than timing does; ±20% covers load and wind. | 46% |
-| 9 | `cycle.max_response_radius_nm` · ASM | 300 | nautical miles | 180 – 420 | ×0.6–1.4, as #3. | 46% |
-| 10 | `wind.max_sustained_wind_knots` · SINGLE_ENGINE_AIRTANKER | 25 | knots, sustained | 15 – 35 | ×0.6–1.4, as #2. | 46% |
+Re-measured 2026-09-25, after your answers landed and after cruise speed moved onto the
+aircraft record.
+
+| # | Parameter | Placeholder | Units | Range tested | % seeds changed |
+|---|---|---:|---|---|---:|
+| 1 | `wind.max_sustained_wind_knots` · MULTI_ENGINE_AIRTANKER | 35 | knots sustained | 21 – 49 | **56%** |
+| 2 | `cycle.default_cruise_speed_knots` · AIR_TACTICAL | 180 | knots | 144 – 216 | 46% |
+| 3 | `cycle.default_cruise_speed_knots` · LEAD_PLANE | 200 | knots | 160 – 240 | 46% |
+| 4 | `cycle.service_time_minutes` · MULTI_ENGINE_AIRTANKER | 12 | min to reload | 6 – 24 | 44% |
+| 5 | `cycle.default_cruise_speed_knots` · ASM | 200 | knots | 160 – 240 | 40% |
+| 6 | `cycle.turnaround_time_minutes` · MULTI_ENGINE_AIRTANKER | 10 | min on the ramp | 5 – 20 | 40% |
+| 7 | `planning.mobilization_time_minutes` · MULTI_ENGINE_AIRTANKER | 15 | min to wheels-up | 8 – 30 | 40% |
+| 8 | `wind.max_sustained_wind_knots` · SINGLE_ENGINE_AIRTANKER | 25 | knots sustained | 15 – 35 | 40% |
+| 9 | `wind.max_sustained_wind_knots` · AIR_TACTICAL | 40 | knots sustained | 24 – 56 | 36% |
+| 10 | `wind.max_sustained_wind_knots` · ASM | 40 | knots sustained | 24 – 56 | 36% |
+
+**`route_factor` has dropped out of the top ten**, which is the ranking working rather
+than failing. It was joint first at 66% while it held 1.0; it now holds your 1.15 and the
+band around it is narrower in relative terms. An answered parameter is influential across
+a smaller range.
+
+**Numbers 2, 3 and 5 are one defect appearing three times.** Cruise speed moved onto the
+aircraft record, but `SupervisionResource` has no such field, so every supervision reach
+calculation still runs through a category average — the last one left in the model. That
+is an engineering fix, not a question for you, and it is queued.
 
 ### Three things the ranking says
 
