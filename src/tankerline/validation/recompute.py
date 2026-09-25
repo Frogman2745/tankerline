@@ -413,7 +413,7 @@ def _recovery_leg_minutes(
 
     nearest_nm = min(leg(site) for site in usable)
 
-    if params.home_base_recovery_preferred:
+    if params.home_base_recovery_preferred(aircraft.aircraft_category):
         home = next((s for s in usable if s.site_id == aircraft.home_base_id), None)
         if home is not None:
             home_nm = leg(home)

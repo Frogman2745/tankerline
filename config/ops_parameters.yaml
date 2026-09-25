@@ -194,28 +194,23 @@ parameters:
     # by construction, and it took a step-by-step trace to find, because the placeholder
     # inventory could not see it. Third instance of the same pattern in this repository:
     # a value the inventory cannot see is a value nobody reviews.
-    start_up_minutes_from_sunrise:
-      value: 0
-      source: MODEL_ASSUMPTION
-      todo_sme: true
+    # ANSWERED BY THE SME 2026-09-25, and it replaced a guess with a clock time.
+    start_up_local_time:
+      value: "08:00"
+      source: SME_JUDGMENT
+      sme_quote: "usually around 8am"
+      sme_date: "2026-09-25"
       note: >-
-        AN ASSUMPTION, not a derivation, and it is worth being exact about why. The
-        reasoning below argues start-up should be able to precede sunrise; the value is 0
-        only because the domain model forbids anything earlier. A number chosen by what a
-        validator permits is an assumption, whatever the argument around it. The CISRM
-        low-light rule (config/supervision_rules.yaml, CA_LOW_LIGHT_MULTI_ENGINE) requires
-        supervision for multi-engine retardant drops from 30 minutes BEFORE official
-        sunrise. A rule about drops before sunrise presupposes that aircraft can start up
-        before sunrise, so a start-up at sunrise + 30 contradicts the rule the same
-        repository encodes -- and did, making the sunrise half of that band impossible to
-        reach by 15 minutes.
-        IT IS 0, NOT -30, BECAUSE THE DOMAIN MODEL FORBIDS -30. LightTimes asserts
-        sunrise <= start_up (domain/scenario.py:44). That assertion and the CISRM rule
-        cannot both be right, and resolving it is an SME question rather than something to
-        settle by deleting a validator. 0 is the earliest the model permits and it is
-        enough to make the band reachable.
-        TODO(SME): when is start-up relative to official sunrise at the bases you worked?
-        Even "usually around X" is a real answer and replaces this derivation.
+        Start-up is a TIME OF DAY, not an offset from sunrise, and that distinction is the
+        whole correction. The previous value was sunrise + 30, then sunrise + 0 -- both
+        framed as offsets because nobody had asked. Asked, the answer was a clock time.
+        An offset would also drift with the season while the real schedule does not.
+        Asked separately whether start-up can precede sunrise, the SME said "no it usually
+        doesnt", which settles the apparent conflict with the CISRM low-light rule: the
+        LightTimes validator (sunrise <= start_up, domain/scenario.py:44) and the rule do
+        not contradict each other in practice. The rule covers the sunrise band; California
+        airtanker start-up simply lands well after it. See the note on the low-light rule
+        in docs/GAP_ANALYSIS.md.
 
     cutoff_minutes_from_sunset:
       value: -20
@@ -233,22 +228,35 @@ parameters:
     #
     # SME answer 2026-09-24: default to the home base; use the nearest compatible base
     # when the home base is unavailable, incompatible, or too far.
+    # ANSWERED BY THE SME 2026-09-25, and the answer differs by aircraft type, which is
+    # why this is a per-category table rather than the single boolean it used to be.
+    #
+    #   General: "usually homebase or nearest compatible if issues or not near main fire"
+    #   SEATs:   "SEAT recovers to nearest compatible base"
+    #
+    # The earlier single value was labelled SME_JUDGMENT at true, which contradicted the
+    # SME's own words -- they had only ever said "nearest compatible base", about SEATs.
+    # The contradiction is resolved rather than papered over: SEATs take the nearest
+    # compatible base, everything else prefers home unless something prevents it.
     home_base_preferred:
-      value: true
-      source: MODEL_ASSUMPTION
-      todo_sme: true
-      note: >-
-        TODO(SME): THIS CONTRADICTS WHAT THE SME ACTUALLY SAID, and the contradiction is
-        why it is not labelled SME_JUDGMENT.
-        The SME's words, verbatim, 2026-09-24: "route_factor 1.15, SEAT recovers to
-        nearest compatible base." That answer alone sets this FALSE.
-        The instruction that followed refined it to "defaults to home base; uses the
-        nearest compatible base when the home base is unavailable, incompatible, or
-        distant", which sets it TRUE. The refinement came from the written instruction,
-        not from the SME's own answer, so crediting it to them would be exactly the
-        false-attribution failure this repository has already had to correct twice.
-        Which is right? If an aircraft recovers to the nearest compatible base regardless,
-        set this false and the detour threshold below becomes dead.
+      by_category:
+        SINGLE_ENGINE_AIRTANKER:
+          value: false
+          source: SME_JUDGMENT
+          sme_quote: "SEAT recovers to nearest compatible base"
+          sme_date: "2026-09-25"
+        MULTI_ENGINE_AIRTANKER: &home_preferred
+          value: true
+          source: SME_JUDGMENT
+          sme_quote: "usually homebase or nearest compatible if issues or not near main fire"
+          sme_date: "2026-09-25"
+        VLAT: *home_preferred
+        MAFFS: *home_preferred
+        HELICOPTER: *home_preferred
+        WATER_SCOOPER: *home_preferred
+        AIR_TACTICAL: *home_preferred
+        LEAD_PLANE: *home_preferred
+        ASM: *home_preferred
 
     # "Too far" needs a number and the SME did not give one.
     max_home_base_detour_nm:

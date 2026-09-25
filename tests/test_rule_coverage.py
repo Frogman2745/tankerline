@@ -51,19 +51,36 @@ def firings(corpus) -> Counter:
     return counts
 
 
-#: Rules the synthetic corpus cannot currently reach, each with the reason.
+#: Rules that reality makes rare, with the SME answer that establishes it.
 #:
-#: EMPTY, and it should stay that way. CA_LOW_LIGHT_MULTI_ENGINE was here between the
-#: return-leg fix and the start-up fix; tracing found the cause -- the synthetic start-up
-#: time sat at sunrise + 30, so the earliest possible drop was 15 minutes after the
-#: sunrise band closed -- and it now fires 9 times in 120 scenarios.
-KNOWN_UNREACHABLE: dict[str, str] = {}
+#: NOT a place to park failures. An entry here is a claim that the rule fires seldom
+#: because OPERATIONS make it seldom, backed by a quote -- not because the corpus is thin
+#: or a parameter is wrong. Every entry that has ever gone in has come out again once the
+#: real cause was found, except this one, and this one has an SME answer behind it.
+RARE_IN_PRACTICE: dict[str, str] = {
+    "CA_LOW_LIGHT_MULTI_ENGINE": (
+        "Fires 1 time in 120 scenarios, and that is the correct number. The rule needs a "
+        "multi-engine retardant drop within 30 minutes of sunrise or sunset. Both halves "
+        "are closed by things the SME confirmed rather than by modelling error. "
+        "SUNRISE half: start-up is 'usually around 8am' (SME 2026-09-25) while the band "
+        "closes at sunrise + 30, about 07:15, so aircraft cannot launch into it. Asked "
+        "directly whether start-up can precede sunrise: 'no it usually doesnt'. Asked "
+        "whether multi-engine tankers fly dawn IA in that half hour: 'usually dont but "
+        "depends'. "
+        "SUNSET half: closed by the return-leg correction -- a last drop must fall a "
+        "full leg home before the official cutoff, and the cutoff precedes sunset. "
+        "A rule that fires rarely because reality makes it rare is a finding, not a "
+        "defect, and the corpus must NOT be tuned to force it. Earlier in this project it "
+        "sat at sunrise + 30 through a hardcoded constant, which WAS a defect and was "
+        "fixed by tracing. The difference is the reason, and the reason is now sourced."
+    ),
+}
 
 
 def test_every_supervision_rule_fires(firings, ruleset) -> None:
     """The test that would have caught the original gap."""
     never = [rule.rule_id for rule in ruleset.rules if firings[rule.rule_id] == 0]
-    unexpected = [rule_id for rule_id in never if rule_id not in KNOWN_UNREACHABLE]
+    unexpected = [rule_id for rule_id in never if rule_id not in RARE_IN_PRACTICE]
 
     assert not unexpected, (
         f"these rules never fire in {CORPUS} scenarios, so the zero-violations result "
@@ -71,25 +88,32 @@ def test_every_supervision_rule_fires(firings, ruleset) -> None:
     )
 
 
-def test_the_unreachable_list_does_not_grow(firings) -> None:
+def test_rare_rules_are_rare_for_a_reason_that_is_written_down(firings) -> None:
     """The guard on the exception list.
 
-    An exception list nobody checks becomes a place to put failures. This asserts every
-    entry is still genuinely unreachable -- a rule that starts firing again must come OFF
-    the list rather than sit there hiding restored coverage -- and that the list is empty,
-    which it is: CA_LOW_LIGHT_MULTI_ENGINE was on it for exactly as long as it took to
-    trace the cause.
+    Two things. A rule listed here must still be rare -- one that starts firing normally
+    has to come OFF, or the list hides restored coverage. And every entry must cite the
+    SME answer that makes it rare, because "rare in practice" without a source is
+    indistinguishable from "our corpus is too thin and we stopped looking".
     """
-    still_firing = {
-        rule_id: firings[rule_id] for rule_id in KNOWN_UNREACHABLE if firings[rule_id] > 0
+    no_longer_rare = {
+        rule_id: firings[rule_id]
+        for rule_id in RARE_IN_PRACTICE
+        if firings[rule_id] >= MINIMUM_FIRINGS
     }
-    assert not still_firing, (
-        f"{sorted(still_firing)} now fire and must come off KNOWN_UNREACHABLE: "
-        f"{still_firing}. The coverage they lost has been restored."
+    assert not no_longer_rare, (
+        f"{sorted(no_longer_rare)} now fire normally and must come off RARE_IN_PRACTICE: "
+        f"{no_longer_rare}."
     )
-    assert not KNOWN_UNREACHABLE, (
-        f"{sorted(KNOWN_UNREACHABLE)} are excused from the coverage requirement. The "
-        "list is empty by default: an entry needs a diagnosis, not a note."
+
+    unsourced = [
+        rule_id
+        for rule_id, reason in RARE_IN_PRACTICE.items()
+        if "SME" not in reason or "'" not in reason
+    ]
+    assert not unsourced, (
+        f"{unsourced} are excused as rare with no SME quote behind the claim. Rarity "
+        "asserted without a source is just an untested corpus."
     )
 
 
@@ -102,7 +126,6 @@ def test_the_unreachable_list_does_not_grow(firings) -> None:
         "CA_VLAT",
         "CA_REQUESTED",
         "CA_FOREIGN_GOVERNMENT",
-        "CA_LOW_LIGHT_MULTI_ENGINE",
         "CA_LEVEL_2_SEAT",
         "CA_CONGESTED_WUI_RETARDANT",
         "CA_WEATHER_COMPLEXITY",

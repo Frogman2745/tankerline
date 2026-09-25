@@ -133,10 +133,13 @@ class OpsParameters:
         """CA_CISRM_2026 p.97: night operations typically within one hour of the host base."""
         return int(self.value("night_operations.max_flight_time_from_host_base_minutes"))
 
-    @property
-    def home_base_recovery_preferred(self) -> bool:
-        """SME 2026-09-24: recover to the home base unless something prevents it."""
-        return bool(self.value("recovery.home_base_preferred"))
+    def home_base_recovery_preferred(self, category: AircraftCategory) -> bool:
+        """Whether this category recovers to its home base by preference.
+
+        Per category because the SME's answer differs by type: SEATs take the nearest
+        compatible base, everything else prefers home unless something prevents it.
+        """
+        return bool(self.by_category("recovery.home_base_preferred.by_category", category))
 
     @property
     def max_home_base_detour_nm(self) -> float:

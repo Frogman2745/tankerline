@@ -315,8 +315,13 @@ def recovery_site(
 ) -> Recovery:
     """Where this aircraft recovers after working this incident.
 
-    SME answer 2026-09-24: the home base by default, the nearest compatible base when the
-    home base is unavailable, incompatible, or too far.
+    SME answers 2026-09-25, and they differ by aircraft type:
+
+        general -- "usually homebase or nearest compatible if issues or not near main fire"
+        SEATs   -- "SEAT recovers to nearest compatible base"
+
+    So a SEAT takes the nearest compatible base outright, and everything else prefers its
+    home base unless that base is unavailable, incompatible, or too far.
 
     This exists because the model previously had no concept of an aircraft going home, so
     every time-of-day limit was enforced against the last drop rather than the landing --
@@ -346,7 +351,7 @@ def recovery_site(
     nearest = min(candidates, key=leg)
     nearest_nm = leg(nearest)
 
-    if not params.home_base_recovery_preferred:
+    if not params.home_base_recovery_preferred(aircraft.aircraft_category):
         return Recovery(nearest, nearest_nm, "nearest compatible base")
 
     home = next((s for s in candidates if s.site_id == aircraft.home_base_id), None)

@@ -61,6 +61,16 @@ def _point(rng: random.Random) -> tuple[float, float]:
     )
 
 
+def _clock(hhmm: str) -> datetime:
+    """A local clock time on the synthetic scenario date.
+
+    Start-up is a time of day, not an offset from sunrise -- the SME's answer was "usually
+    around 8am". An offset would drift with the season while a real base schedule does not.
+    """
+    hour, minute = (int(part) for part in str(hhmm).split(":"))
+    return BASE_DATE.replace(hour=hour, minute=minute)
+
+
 def _light_times(base_site_id: str) -> LightTimes:
     """Official light times for a synthetic base.
 
@@ -80,8 +90,7 @@ def _light_times(base_site_id: str) -> LightTimes:
     return LightTimes(
         base_site_id=base_site_id,
         sunrise=sunrise,
-        start_up=sunrise
-        + timedelta(minutes=params.value("synthetic_light_times.start_up_minutes_from_sunrise")),
+        start_up=_clock(params.value("synthetic_light_times.start_up_local_time")),
         cutoff=sunset
         + timedelta(minutes=params.value("synthetic_light_times.cutoff_minutes_from_sunset")),
         sunset=sunset,
