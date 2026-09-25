@@ -296,7 +296,14 @@ def test_meta_reports_source_verification_status(client) -> None:
     sources = client.get("/api/meta").json()["sources"]
     by_id = {s["source_id"]: s for s in sources}
     assert by_id["CA_CISRM_2026"]["verification_status"] == "VERIFIED"
-    assert by_id["CA_CISRM_2026"]["verified_by"] == "SME"
+    # NOT "SME". The page anchors were checked against the document text by an AI
+    # assistant, and the SME spot-check is still pending. The API must say so: a reader
+    # who sees "verified" and assumes an air base manager did it has been misled by this
+    # field, which is the one field whose whole job is to prevent that.
+    verified_by = by_id["CA_CISRM_2026"]["verified_by"]
+    assert "AI assistant" in verified_by
+    assert "SME spot-check pending" in verified_by
+    assert verified_by != "SME", "the catalog claims SME verification that has not happened"
     assert by_id["NIFC_RED_BOOK_2026"]["verification_status"] == "UNVERIFIED"
 
 

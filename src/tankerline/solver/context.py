@@ -162,18 +162,74 @@ def build_supervision_reach(
                     continue
 
             nm = distance_nm(position, (incident.latitude, incident.longitude), params)
-            limit = params.max_response_radius_nm(speed_category)
-            if nm > limit:
+            leg_minutes = transit_minutes(nm, knots)
+
+            # REACH IS AN ENDURANCE BUDGET, NOT A RADIUS.
+            #
+            # The parameter this replaced -- max_response_radius_nm for AIR_TACTICAL,
+            # LEAD_PLANE and ASM -- had no source. A full-text search of NWCG PMS 505 (135
+            # pages) and CISRM 2026 (202 pages) found no dispatch range limit for
+            # supervision aircraft. Every distance in PMS 505 is Fire Traffic Area
+            # geometry around an incident: the 12 nm communication ring and 7 nm NoCom
+            # ring (p.51, p.76, p.102), the 7 nm suggested TFR radius (p.53). None of
+            # those limits how far a supervisor may be sent. It was nonetheless ranking in
+            # the sensitivity sweep's top ten, precisely because an invented hard cutoff
+            # moves plans.
+            #
+            # What actually limits reach is fuel and time: fly out, hold long enough to be
+            # useful, and land with the reserve intact. Every term is per resource and
+            # marked TODO(SME), so each is a number somebody can confirm or correct.
+            role = resource.supervision_role
+            endurance = resource.endurance_minutes or params.supervision_endurance_minutes(role)
+            reserve = (
+                resource.fuel_reserve_minutes
+                if resource.fuel_reserve_minutes is not None
+                else params.supervision_fuel_reserve_minutes(role)
+            )
+            on_station = (
+                resource.required_time_on_station_minutes
+                if resource.required_time_on_station_minutes is not None
+                else params.supervision_time_on_station_minutes(role)
+            )
+
+            usable = endurance - reserve
+            needed = leg_minutes * 2 + on_station
+            if needed > usable:
                 reach[key] = SupervisionReach(
                     *key,
                     reachable=False,
                     distance_nm=nm,
-                    reason=f"{nm:.0f} nm exceeds the {limit:.0f} nm radius",
+                    reason=(
+                        f"{needed:.0f} min needed ({leg_minutes:.0f} out, {on_station} on "
+                        f"station, {leg_minutes:.0f} back) exceeds the {usable:.0f} min "
+                        f"usable endurance for {resource.supervision_resource_id} "
+                        f"({endurance} min less a {reserve} min reserve)"
+                    ),
                 )
                 continue
 
+            # SOURCED: CA_CISRM_2026 p.97 -- "Night operations will typically be conducted
+            # within one (1) hour of flight time from the aircraft's host base." One hour
+            # of FLIGHT TIME, so it converts through this aircraft's own cruise speed and
+            # is not a radius. "Typically", with exceptions "considered with appropriate
+            # coordination", is why it binds only the plan and not the universe.
+            if incident.night_ops_authorized:
+                night_limit = params.night_ops_max_flight_time_minutes
+                if leg_minutes > night_limit:
+                    reach[key] = SupervisionReach(
+                        *key,
+                        reachable=False,
+                        distance_nm=nm,
+                        reason=(
+                            f"night operations: {leg_minutes:.0f} min flight time from the "
+                            f"host base exceeds the {night_limit} min the CISRM p.97 "
+                            f"describes as typical"
+                        ),
+                    )
+                    continue
+
             arrival = available + timedelta(
-                minutes=params.mobilization_minutes(speed_category) + transit_minutes(nm, knots)
+                minutes=params.mobilization_minutes(speed_category) + leg_minutes
             )
             if arrival > scenario.window_end:
                 reach[key] = SupervisionReach(

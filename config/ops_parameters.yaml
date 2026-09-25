@@ -85,8 +85,25 @@ parameters:
         WATER_SCOOPER:             {value: 200, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
 
     # Maximum straight-line distance from origin to incident considered reachable.
-    # A crude stand-in for range, endurance and fuel planning, none of which Phase 0
-    # models. Deliberately generous so it bites rarely and visibly.
+    # A crude stand-in for range, endurance and fuel planning. Deliberately generous so it
+    # bites rarely and visibly.
+    #
+    # REMOVED 2026-09-24: AIR_TACTICAL, LEAD_PLANE and ASM. A full-text search of both
+    # primary sources found NO dispatch range limit for supervision aircraft:
+    #
+    #   NWCG PMS 505 (135 pages, searched in full): every distance is Fire Traffic Area
+    #   geometry around an incident -- the 12 nm communication ring and 7 nm NoCom ring
+    #   (p.51, p.76, p.102), the 7 nm suggested TFR radius and 20 nm special-frequency
+    #   threshold (p.53), and "on scene may include areas as far as 5 nm from incident
+    #   center" (p.102). None of these is a limit on how far a supervisor may be sent.
+    #
+    #   CISRM 2026 (202 pages, searched in full): no dispatch radius. Lead planes and ASMs
+    #   are dispatched through the GACCs as national IA resources. The only distance-like
+    #   rule is the night-ops one below.
+    #
+    # A 300 nm figure with no source was ranking in the top ten of the sensitivity sweep
+    # -- influential precisely because it was an invented hard cutoff. Supervision reach is
+    # now derived from endurance; see supervision.endurance below.
     max_response_radius_nm:
       by_category:
         HELICOPTER:                {value: 150, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
@@ -94,10 +111,77 @@ parameters:
         SINGLE_ENGINE_AIRTANKER:   {value: 250, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
         VLAT:                      {value: 800, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
         MAFFS:                     {value: 600, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
-        AIR_TACTICAL:              {value: 300, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
-        LEAD_PLANE:                {value: 300, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
-        ASM:                       {value: 300, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
         WATER_SCOOPER:             {value: 300, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+
+  # ---------------------------------------------------------------------- supervision
+  supervision:
+    # Supervision reach is a fuel-and-time problem, not a radius. A supervisor must fly
+    # out, hold over the incident for as long as the mission needs, and fly somewhere it
+    # can land, all inside its endurance less a reserve. That is what limits how far one
+    # can be sent -- and unlike a radius, every term of it has an operational meaning
+    # somebody can confirm or correct.
+    #
+    # These are DEFAULTS. A SupervisionResource may carry its own values, and should: an
+    # ASM and a Lead Plane do not have the same endurance.
+    endurance:
+      default_endurance_minutes:
+        by_role:
+          ATGS: {value: 240, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+          LEAD: {value: 210, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+          ASM:  {value: 240, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+          ATCO: {value: 240, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+          HLCO: {value: 150, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+
+      # Fuel that must remain on landing. Never available for the mission.
+      default_fuel_reserve_minutes:
+        by_role:
+          ATGS: {value: 45, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+          LEAD: {value: 45, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+          ASM:  {value: 45, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+          ATCO: {value: 45, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+          HLCO: {value: 30, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+
+      # Time the supervisor must be usefully over the incident for the trip to be worth
+      # making. A supervisor that arrives with ten minutes of fuel has not supervised.
+      default_required_time_on_station_minutes:
+        by_role:
+          ATGS: {value: 60, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+          LEAD: {value: 45, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+          ASM:  {value: 60, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+          ATCO: {value: 60, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+          HLCO: {value: 45, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+
+    default_max_incidents_per_supervisor:
+      value: 1
+      source: MODEL_ASSUMPTION
+      note: >-
+        One ATGS can support multiple fire starts (NWCG_PMS_505_2025 p.99), but proximity
+        alone never implies simultaneous coverage. Anything above one requires the
+        scenario to state an explicit supervision group.
+
+    require_manual_approval_for_shared_coverage:
+      value: true
+      source: MODEL_ASSUMPTION
+      note: "TODO(SME): verify whether shared coverage needs dispatch/operations sign-off."
+
+  # ------------------------------------------------------------------------ night ops
+  night_operations:
+    # SOURCED: CA_CISRM_2026 p.97, quoted verbatim:
+    #
+    #   "Night operations will typically be conducted within one (1) hour of flight time
+    #    from the aircraft's host base. For planning purposes, exceptions involving
+    #    missions beyond this range may be considered with appropriate coordination."
+    #
+    # "Typically" and "exceptions ... may be considered" is why this is not a hard
+    # constraint. It bounds the plan unless the scenario explicitly records the
+    # coordination the document requires.
+    max_flight_time_from_host_base_minutes:
+      value: 60
+      source: CA_CISRM_2026
+      citation_page: "97"
+      note: >-
+        One hour of FLIGHT TIME, not distance -- so it converts through the aircraft's own
+        cruise speed and is not a radius. Applies only when night_ops_authorized.
 
   # ---------------------------------------------------------------------------- duty
 
@@ -236,22 +320,6 @@ parameters:
     # Deliberately absent: any penalty on deviating from the closest-resource baseline.
     # Surfacing deviations is the tool's purpose; penalising them would suppress the
     # output the whole thing exists to produce.
-
-  # -------------------------------------------------------------------- supervision
-
-  supervision:
-    default_max_incidents_per_supervisor:
-      value: 1
-      source: MODEL_ASSUMPTION
-      note: >-
-        One ATGS can support multiple fire starts (NWCG_PMS_505_2025 p.99), but proximity
-        alone never implies simultaneous coverage. Anything above one requires the
-        scenario to state an explicit supervision group.
-
-    require_manual_approval_for_shared_coverage:
-      value: true
-      source: MODEL_ASSUMPTION
-      note: "TODO(SME): verify whether shared coverage needs dispatch/operations sign-off."
 
   # ------------------------------------------------------------------------ geometry
 

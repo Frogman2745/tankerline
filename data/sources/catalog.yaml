@@ -11,10 +11,12 @@
 #                    FLAG them. Never cite an UNVERIFIED source as authoritative.
 #   NOT_APPLICABLE - synthetic, derived, or assumption pseudo-sources.
 #
-# The author of this codebase has NOT personally read the CISRM or PMS 505 documents.
-# Those entries were verified against document text by the project subject-matter expert;
-# `verified_by` records this so no reader mistakes a transcription for an independent
-# reading.
+# WHO VERIFIED WHAT, precisely. The CISRM and PMS 505 entries were checked against the
+# document text by an AI assistant reading the PDFs, NOT by the project's subject-matter
+# expert. An SME spot-check is still pending. `verified_by` records that on every entry,
+# because "verified" without saying by whom is the kind of claim that hardens into an
+# assumption -- and a wildfire professional reading this repository is entitled to know
+# that a machine, not an air base manager, is what checked these page anchors.
 
 sources:
 
@@ -29,7 +31,7 @@ sources:
     source_type: PRIMARY_PUBLIC_GUIDANCE
     retrieved_at: "2026-09-23"
     verification_status: VERIFIED
-    verified_by: SME
+    verified_by: "verified against document text by AI assistant 2026-09-23; SME spot-check pending"
     verified_on: "2026-09-23"
     supports_fields:
       - aircraft_status
@@ -65,7 +67,7 @@ sources:
     source_type: PRIMARY_PUBLIC_GUIDANCE
     retrieved_at: "2026-09-23"
     verification_status: VERIFIED
-    verified_by: SME
+    verified_by: "verified against document text by AI assistant 2026-09-23; SME spot-check pending"
     verified_on: "2026-09-23"
     supports_fields:
       - tactical_resource_definition
@@ -92,7 +94,7 @@ sources:
     source_type: PUBLIC_DATASET
     retrieved_at: "2026-09-23"
     verification_status: VERIFIED
-    verified_by: SME
+    verified_by: "verified against document text by AI assistant 2026-09-23; SME spot-check pending"
     verified_on: "2026-09-23"
     supports_fields:
       - site_latitude

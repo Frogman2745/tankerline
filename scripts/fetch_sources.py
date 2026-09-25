@@ -59,7 +59,7 @@ class Source:
     pinned_note: str
 
 
-#: Checksums taken from the copies the SME verified page anchors against on 2026-09-23.
+#: Checksums taken from the copies the page anchors were verified against on 2026-09-23.
 #: `tests/test_sop_rule_provenance.py` checks 12 rule anchors against these exact files,
 #: and the printed-page offsets in `data/sources/catalog.yaml` are offsets into them.
 #:
@@ -74,7 +74,7 @@ SOURCES: tuple[Source, ...] = (
         filename="CA_CISRM_2026.pdf",
         sha256="e59911ab8cf2723dcdf3262d69d9dd813a8b7743e57ef398e750812f72cd60ba",
         size_bytes=3_308_074,
-        pinned_note="2026 CISRM full document, Chapter 50 verified by SME 2026-09-23",
+        pinned_note="2026 CISRM full document, verified against document text by AI assistant 2026-09-23; SME spot-check pending",
     ),
     Source(
         source_id="NWCG_PMS_505_2025",

@@ -206,6 +206,20 @@ class SupervisionResource(Provenanced):
     endorsements: tuple[str, ...] = ()
     supported_operation_types: tuple[str, ...] = ()
 
+    #: How far this resource can be sent is a fuel-and-time problem, not a radius. It
+    #: must fly out, hold over the incident long enough to be useful, and land with its
+    #: reserve intact. Each term is per aircraft because an ASM and a Lead Plane do not
+    #: share an endurance, and each is None here to mean "use the role default from
+    #: ops_parameters" rather than to mean unlimited.
+    #:
+    #: The radius parameter these replace had no source: a full-text search of PMS 505
+    #: (135 pages) and CISRM 2026 (202 pages) found no dispatch range limit for
+    #: supervision aircraft. Every distance in PMS 505 is Fire Traffic Area geometry
+    #: around an incident, not a limit on how far a supervisor may be sent.
+    endurance_minutes: int | None = Field(default=None, gt=0)
+    fuel_reserve_minutes: int | None = Field(default=None, ge=0)
+    required_time_on_station_minutes: int | None = Field(default=None, ge=0)
+
     #: Coverage. One ATGS can support multiple fire starts -- PMS 505 p.99 describes the
     #: responsibilities -- but proximity alone never implies simultaneous coverage. Phase 0
     #: defaults to one incident, and anything wider requires the scenario to state a

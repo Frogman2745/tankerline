@@ -17,7 +17,7 @@ from typing import Any
 
 import yaml
 
-from tankerline.domain.enums import AircraftCategory, DeliverySystem
+from tankerline.domain.enums import AircraftCategory, DeliverySystem, SupervisionRole
 from tankerline.paths import config_dir
 
 DEFAULT_PARAMETERS_PATH = config_dir() / "ops_parameters.yaml"
@@ -106,6 +106,27 @@ class OpsParameters:
 
     def by_category(self, dotted: str, category: AircraftCategory) -> Any:
         return self.parameter(f"{dotted}.{category.value}").value
+
+    def by_role(self, dotted: str, role: SupervisionRole) -> Any:
+        return self.parameter(f"{dotted}.{role.value}").value
+
+    def supervision_endurance_minutes(self, role: SupervisionRole) -> int:
+        return int(self.by_role("supervision.endurance.default_endurance_minutes.by_role", role))
+
+    def supervision_fuel_reserve_minutes(self, role: SupervisionRole) -> int:
+        return int(self.by_role("supervision.endurance.default_fuel_reserve_minutes.by_role", role))
+
+    def supervision_time_on_station_minutes(self, role: SupervisionRole) -> int:
+        return int(
+            self.by_role(
+                "supervision.endurance.default_required_time_on_station_minutes.by_role", role
+            )
+        )
+
+    @property
+    def night_ops_max_flight_time_minutes(self) -> int:
+        """CA_CISRM_2026 p.97: night operations typically within one hour of the host base."""
+        return int(self.value("night_operations.max_flight_time_from_host_base_minutes"))
 
     def by_delivery_system(self, dotted: str, system: DeliverySystem) -> Any:
         return self.parameter(f"{dotted}.{system.value}").value
