@@ -220,6 +220,18 @@ class SupervisionResource(Provenanced):
     fuel_reserve_minutes: int | None = Field(default=None, ge=0)
     required_time_on_station_minutes: int | None = Field(default=None, ge=0)
 
+    #: This airframe's cruise speed, on the record, with no role fallback anywhere.
+    #:
+    #: Delivery aircraft got theirs first; supervision resources were left reading a
+    #: category average, and the sensitivity sweep then ranked that average second, third
+    #: and fifth of every placeholder in the model. It ranked that high for a structural
+    #: reason: supervision is a HARD constraint, so a speed that is wrong for this
+    #: airframe does not make a plan worse, it makes a different plan illegal.
+    #:
+    #: ``None`` means the record is incomplete, never "use the role default". Reach
+    #: refuses to compute rather than substituting a number nobody supplied.
+    cruise_speed_knots: float | None = Field(default=None, gt=0.0)
+
     #: Coverage. One ATGS can support multiple fire starts -- PMS 505 p.99 describes the
     #: responsibilities -- but proximity alone never implies simultaneous coverage. Phase 0
     #: defaults to one incident, and anything wider requires the scenario to state a
@@ -285,6 +297,25 @@ class RuleEvaluation(Provenanced):
             self.status in {RequirementStatus.ORDER_REQUIRED, RequirementStatus.REQUIRED_ON_SCENE}
             and supervisor_status is ResourceStatus.EN_ROUTE
         )
+
+
+#: Which aircraft category each supervision role is treated as, for CATEGORY-WIDE limits.
+#:
+#: This no longer supplies a cruise speed. Speed is per airframe and lives on the resource
+#: record, because it is a property of the aeroplane and not of the role; the map is now
+#: only for limits that genuinely are stated per category -- the wind limit and the
+#: mobilization time -- both of which remain TODO(SME) in their own right.
+#:
+#: TODO(SME): verify that an ATGS platform sits under AIR_TACTICAL's wind limit, a Lead
+#: under LEAD_PLANE's, and so on. This is a mapping of role onto category, not a claim
+#: about any particular airframe.
+ROLE_SPEED_CATEGORY: dict[SupervisionRole, AircraftCategory] = {
+    SupervisionRole.ATGS: AircraftCategory.AIR_TACTICAL,
+    SupervisionRole.ATCO: AircraftCategory.AIR_TACTICAL,
+    SupervisionRole.LEAD: AircraftCategory.LEAD_PLANE,
+    SupervisionRole.ASM: AircraftCategory.ASM,
+    SupervisionRole.HLCO: AircraftCategory.HELICOPTER,
+}
 
 
 #: Which roles a given role can satisfy.

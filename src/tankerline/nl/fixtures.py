@@ -245,6 +245,7 @@ def eval_scenario() -> Scenario:
             supervision_role=SupervisionRole.ATGS,
             current_location_id="BASE-NORTH",
             available_at=DECISION_TIME,
+            cruise_speed_knots=_FIXTURE_CRUISE[AircraftCategory.AIR_TACTICAL],
             source_ids=(SYNTHETIC,),
         ),
         SupervisionResource(
@@ -252,6 +253,7 @@ def eval_scenario() -> Scenario:
             supervision_role=SupervisionRole.LEAD,
             current_location_id="BASE-NORTH",
             available_at=DECISION_TIME,
+            cruise_speed_knots=_FIXTURE_CRUISE[AircraftCategory.LEAD_PLANE],
             endorsements=("VLAT_LEAD", "MAFFS_LEAD"),
             source_ids=(SYNTHETIC,),
         ),

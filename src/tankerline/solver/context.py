@@ -11,30 +11,18 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from tankerline.capacity import Capacity, build_capacity_table
+from tankerline.capacity import Capacity, MissingCruiseSpeedError, build_capacity_table
 from tankerline.config.parameters import OpsParameters
 from tankerline.config.rules import RuleSet
 from tankerline.domain.aircraft import ResolvedAircraftState
-from tankerline.domain.enums import AircraftCategory, SupervisionRole, wing_type_of
+from tankerline.domain.enums import wing_type_of
 from tankerline.domain.incident import DemandCap, Incident
 from tankerline.domain.scenario import Scenario
-from tankerline.domain.supervision import SupervisionResource
+from tankerline.domain.supervision import ROLE_SPEED_CATEGORY, SupervisionResource
 from tankerline.geo import distance_nm, transit_minutes
 from tankerline.resolve import allocatable_states
 from tankerline.scoring import value_at_risk
 from tankerline.timeline import IncidentLightWindow, resolve_all_light_windows
-
-#: Which aircraft category's cruise speed stands in for each supervision role.
-#:
-#: TODO(SME): verify. Supervision platforms vary; this maps a role onto the speed profile
-#: used for its transit estimate.
-ROLE_SPEED_CATEGORY: dict[SupervisionRole, AircraftCategory] = {
-    SupervisionRole.ATGS: AircraftCategory.AIR_TACTICAL,
-    SupervisionRole.ATCO: AircraftCategory.AIR_TACTICAL,
-    SupervisionRole.LEAD: AircraftCategory.LEAD_PLANE,
-    SupervisionRole.ASM: AircraftCategory.ASM,
-    SupervisionRole.HLCO: AircraftCategory.HELICOPTER,
-}
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,6 +97,25 @@ def _supervision_position(
     return None
 
 
+def _supervision_knots(resource: SupervisionResource) -> float:
+    """This supervisor's cruise speed, or a refusal.
+
+    NO ROLE FALLBACK, for the same reason delivery aircraft have no category fallback: a
+    role average silently replaces a missing figure with one that is wrong for this
+    airframe, and every reach decision downstream inherits it without saying so. The
+    difference here is that reach is a HARD constraint, so the substituted number does
+    not merely mis-time a plan -- it decides which plans exist.
+    """
+    if resource.cruise_speed_knots is None or resource.cruise_speed_knots <= 0:
+        raise MissingCruiseSpeedError(
+            f"{resource.supervision_resource_id} ({resource.supervision_role.value}) has "
+            f"no cruise_speed_knots. Supply it on the resource record rather than falling "
+            f"back to a role average, which would be wrong for this airframe and would "
+            f"not say so."
+        )
+    return float(resource.cruise_speed_knots)
+
+
 def build_supervision_reach(
     scenario: Scenario, params: OpsParameters
 ) -> dict[tuple[str, str], SupervisionReach]:
@@ -118,7 +125,7 @@ def build_supervision_reach(
     for resource in scenario.supervision_resources:
         position = _supervision_position(resource, scenario)
         speed_category = ROLE_SPEED_CATEGORY[resource.supervision_role]
-        knots = params.default_cruise_knots(speed_category)
+        knots = _supervision_knots(resource)
         available = resource.available_at or scenario.decision_time
 
         for incident in scenario.incidents:

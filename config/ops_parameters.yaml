@@ -93,19 +93,6 @@ parameters:
         MAFFS:                     {value: 20, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
         WATER_SCOOPER:             {value: 5,  source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
 
-    # Fallback cruise speeds, used only when an aircraft record carries none.
-    default_cruise_speed_knots:
-      by_category:
-        HELICOPTER:                {value: 120, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
-        MULTI_ENGINE_AIRTANKER:    {value: 300, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
-        SINGLE_ENGINE_AIRTANKER:   {value: 150, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
-        VLAT:                      {value: 440, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
-        MAFFS:                     {value: 300, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
-        AIR_TACTICAL:              {value: 180, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
-        LEAD_PLANE:                {value: 200, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
-        ASM:                       {value: 200, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
-        WATER_SCOOPER:             {value: 200, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
-
     # Maximum straight-line distance from origin to incident considered reachable.
     # A crude stand-in for range, endurance and fuel planning. Deliberately generous so it
     # bites rarely and visibly.
@@ -239,6 +226,35 @@ parameters:
       source: MODEL_ASSUMPTION
       todo_sme: true
       note: "TODO(SME): the official cutoff relative to sunset. 19:00 vs a 19:20 sunset."
+
+  synthetic_aircraft:
+    # CRUISE SPEED IS DATA, NOT POLICY, AND THIS BLOCK IS WHY IT STILL APPEARS HERE.
+    #
+    # It used to live at cycle.default_cruise_speed_knots and was described as a fallback
+    # "used only when an aircraft record carries none". There is no such fallback any
+    # more, in either direction: capacity.py refuses an aircraft without a cruise speed
+    # and solver/context.py refuses a supervision resource without one. A category
+    # average that silently stands in for a missing figure is exactly the false assurance
+    # this model keeps removing.
+    #
+    # So the numbers moved rather than being deleted, and the move is the honest part:
+    # their ONLY consumer is generator/synthetic.py, which fabricates the corpus's
+    # airframes. Keeping them under `cycle` would have implied an operational limit that
+    # no longer exists; deleting them would have hidden the figures that every transit in
+    # the corpus is actually computed from. They stay visible to scripts/todo_sme.py and
+    # to the sensitivity sweep because they move plans, hard, and the SME question --
+    # "what does a Lead Plane cruise at?" -- is a real one whichever field holds it.
+    cruise_speed_knots:
+      by_category:
+        HELICOPTER:                {value: 120, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        MULTI_ENGINE_AIRTANKER:    {value: 300, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        SINGLE_ENGINE_AIRTANKER:   {value: 150, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        VLAT:                      {value: 440, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        MAFFS:                     {value: 300, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        AIR_TACTICAL:              {value: 180, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        LEAD_PLANE:                {value: 200, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        ASM:                       {value: 200, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        WATER_SCOOPER:             {value: 200, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
 
   # ---------------------------------------------------------------------- recovery
   recovery:

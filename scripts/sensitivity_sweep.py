@@ -64,7 +64,7 @@ FAMILY_BANDS: list[tuple[str, float, float, str]] = [
         "ground time varies with base congestion",
     ),
     (
-        "cycle.default_cruise_speed_knots",
+        "synthetic_aircraft.cruise_speed_knots",
         0.8,
         1.2,
         "published cruise varies less than timing; +/-20% covers load and wind",
@@ -216,7 +216,7 @@ def set_at(raw: dict, dotted: str, value) -> None:
 
 def baseline_signatures(seeds: range, params: OpsParameters, ruleset: RuleSet) -> dict:
     return {
-        seed: signature_of(run_allocation(generate_scenario(seed), params, ruleset))
+        seed: signature_of(run_allocation(generate_scenario(seed, params=params), params, ruleset))
         for seed in seeds
     }
 
@@ -266,8 +266,14 @@ def main(argv: list[str] | None = None) -> int:
             params = OpsParameters(variant)
             for seed in seeds:
                 try:
+                    # PARAMS GO TO THE GENERATOR TOO, and that is not a tidy-up.
+                    # Cruise speed now lives on the aircraft and supervision RECORDS, so
+                    # a sweep that varied only the solver's copy of the config would have
+                    # scored the most influential figure in the model at 0% -- and a
+                    # parameter that drops out because it became invisible looks exactly
+                    # like one that stopped mattering.
                     signature = signature_of(
-                        run_allocation(generate_scenario(seed), params, ruleset)
+                        run_allocation(generate_scenario(seed, params=params), params, ruleset)
                     )
                 except Exception:  # noqa: BLE001 - a variant that cannot solve is a finding
                     changed_seeds.add(seed)

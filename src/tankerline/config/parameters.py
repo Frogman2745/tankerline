@@ -181,8 +181,18 @@ class OpsParameters:
             self.by_delivery_system("cycle.service_time_minutes.by_delivery_system", system)
         )
 
-    def default_cruise_knots(self, category: AircraftCategory) -> float:
-        return float(self.by_category("cycle.default_cruise_speed_knots.by_category", category))
+    def synthetic_cruise_knots(self, category: AircraftCategory) -> float:
+        """The fabricated cruise speed the synthetic generator gives this category.
+
+        NOT a fallback. Nothing in the solver, capacity or validation path may call this:
+        both engines refuse a record with no cruise speed rather than substituting an
+        average. tests/test_supervision_reach.py asserts that the only caller is the
+        generator, because the name a value carries stops mattering the moment production
+        code reaches for it.
+        """
+        return float(
+            self.by_category("synthetic_aircraft.cruise_speed_knots.by_category", category)
+        )
 
     def max_response_radius_nm(self, category: AircraftCategory) -> float:
         return float(self.by_category("cycle.max_response_radius_nm.by_category", category))

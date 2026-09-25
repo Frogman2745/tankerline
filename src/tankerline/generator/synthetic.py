@@ -18,6 +18,7 @@ from __future__ import annotations
 import random
 from datetime import datetime, timedelta
 
+from tankerline.config.parameters import OpsParameters
 from tankerline.domain.aircraft import Aircraft
 from tankerline.domain.enums import (
     AircraftCategory,
@@ -42,7 +43,7 @@ from tankerline.domain.enums import (
 from tankerline.domain.incident import DemandCap, Incident
 from tankerline.domain.scenario import LightTimes, Scenario
 from tankerline.domain.site import Site
-from tankerline.domain.supervision import SupervisionResource
+from tankerline.domain.supervision import ROLE_SPEED_CATEGORY, SupervisionResource
 
 SYNTHETIC = "SYNTHETIC_SCENARIO"
 
@@ -71,7 +72,7 @@ def _clock(hhmm: str) -> datetime:
     return BASE_DATE.replace(hour=hour, minute=minute)
 
 
-def _light_times(base_site_id: str) -> LightTimes:
+def _light_times(base_site_id: str, params: OpsParameters) -> LightTimes:
     """Official light times for a synthetic base.
 
     Fabricated, like everything else here. Real scenarios take these from the official
@@ -82,9 +83,6 @@ def _light_times(base_site_id: str) -> LightTimes:
     start-up one sat at sunrise + 30 -- which made the sunrise half of the low-light
     supervision rule unreachable by 15 minutes and took a step-by-step trace to find.
     """
-    from tankerline.config.parameters import OpsParameters
-
-    params = OpsParameters.load()
     sunrise = BASE_DATE.replace(hour=6, minute=45)
     sunset = BASE_DATE.replace(hour=19, minute=20)
     return LightTimes(
@@ -205,17 +203,25 @@ def _make_sites(rng: random.Random, count: int) -> list[Site]:
 #: Nominal cruise by category, used ONLY to generate plausible synthetic aircraft. The
 #: model itself no longer has a category fallback: a real aircraft record must carry its
 #: own cruise speed, and one that does not is a validation error rather than an average.
-_CATEGORY_CRUISE_KNOTS: dict[AircraftCategory, int] = {
-    AircraftCategory.HELICOPTER: 120,
-    AircraftCategory.MULTI_ENGINE_AIRTANKER: 300,
-    AircraftCategory.SINGLE_ENGINE_AIRTANKER: 150,
-    AircraftCategory.VLAT: 440,
-    AircraftCategory.MAFFS: 300,
-    AircraftCategory.WATER_SCOOPER: 200,
-    AircraftCategory.AIR_TACTICAL: 180,
-    AircraftCategory.LEAD_PLANE: 200,
-    AircraftCategory.ASM: 200,
-}
+#: How far one fabricated airframe's cruise speed sits from its category figure.
+CRUISE_SPREAD = (0.92, 1.08)
+
+
+def _fabricated_cruise_knots(
+    category: AircraftCategory, spread: float, params: OpsParameters
+) -> float:
+    """A cruise speed for one fabricated airframe.
+
+    The category figure comes from ``synthetic_aircraft.cruise_speed_knots`` rather than
+    from a dict in this file. It was a dict in this file, and that is the third time a
+    hardcoded constant here has turned out to drive the corpus while being invisible to
+    scripts/todo_sme.py -- the low-light start-up offset was the last one, and finding it
+    took a step-by-step trace.
+
+    The spread is passed in rather than drawn here, because where it comes from differs
+    between aircraft and supervisors and the difference matters. See ``_make_supervision``.
+    """
+    return round(params.synthetic_cruise_knots(category) * spread)
 
 
 def _make_aircraft(
@@ -223,6 +229,7 @@ def _make_aircraft(
     sites: list[Site],
     count: int,
     decision_time: datetime,
+    params: OpsParameters,
 ) -> list[Aircraft]:
     """A mixed fleet.
 
@@ -334,8 +341,8 @@ def _make_aircraft(
                 # so the per-aircraft path was never exercised and a real record missing
                 # the field would have behaved identically to one that had it. Spread
                 # around the category figure so the values are not all the average.
-                cruise_speed_knots=round(
-                    _CATEGORY_CRUISE_KNOTS[category] * rng.uniform(0.92, 1.08)
+                cruise_speed_knots=_fabricated_cruise_knots(
+                    category, rng.uniform(*CRUISE_SPREAD), params
                 ),
                 night_capable=night_capable,
                 supervision_roles=(),
@@ -397,7 +404,18 @@ def _make_supervision(
     count: int,
     decision_time: datetime,
     supervision_groups: list[str],
+    params: OpsParameters,
 ) -> list[SupervisionResource]:
+    """Supervisors, each carrying its own cruise speed.
+
+    THE CRUISE SPREAD IS SEEDED ON THE RESOURCE ID, NOT DRAWN FROM ``rng``. Drawing it
+    would add calls to the shared stream and silently re-roll every scenario -- including
+    seed 13, which an SME is judging from a printed situation right now. A case somebody
+    has already written must not change underneath them because an unrelated field was
+    added to the generator. Keyed on the id it is still deterministic and still varies per
+    airframe, which is what stops a role average from passing undetected for a record
+    read: a mutation that puts the category figure back changes the answer.
+    """
     bases = [s for s in sites if s.site_type is SiteType.AIRTANKER_BASE]
     resources: list[SupervisionResource] = []
 
@@ -425,6 +443,11 @@ def _make_supervision(
                 supervision_role=role,
                 current_location_id=rng.choice(bases).site_id,
                 available_at=decision_time,
+                cruise_speed_knots=_fabricated_cruise_knots(
+                    ROLE_SPEED_CATEGORY[role],
+                    random.Random(f"SYN-SUP-{index:02d}").uniform(*CRUISE_SPREAD),
+                    params,
+                ),
                 endorsements=tuple(endorsements),
                 source_ids=(SYNTHETIC,),
                 **extra,
@@ -522,6 +545,7 @@ def generate_scenario(
     evaluation_window_minutes: int = 240,
     use_real_bases: bool = False,
     decision_hour: int | None = None,
+    params: OpsParameters | None = None,
 ) -> Scenario:
     """Build one reproducible synthetic scenario.
 
@@ -539,6 +563,12 @@ def generate_scenario(
     result would say nothing about it.
     """
     rng = random.Random(seed)
+    # Generation reads parameters too -- fabricated cruise speeds and the synthetic light
+    # times. Taking them as an argument is what lets scripts/sensitivity_sweep.py vary a
+    # value that now lives on a RECORD rather than in the solver's config: without it,
+    # moving cruise speed onto the aircraft would have made the single most influential
+    # figure in the model invisible to the ranking that exists to find it.
+    params = params if params is not None else OpsParameters.load()
 
     site_count = site_count if site_count is not None else rng.randint(3, 6)
     incident_count = incident_count if incident_count is not None else rng.randint(2, 6)
@@ -567,12 +597,12 @@ def generate_scenario(
     # Incidents first: aircraft may already be committed to one, and a supervisor may
     # cover a declared group of them.
     incidents, groups = _make_incidents(rng, incident_count, decision_time)
-    aircraft = _make_aircraft(rng, sites, aircraft_count, decision_time)
+    aircraft = _make_aircraft(rng, sites, aircraft_count, decision_time, params)
     aircraft, incidents = _commit_aircraft(rng, aircraft, incidents)
-    supervision = _make_supervision(rng, sites, supervision_count, decision_time, groups)
+    supervision = _make_supervision(rng, sites, supervision_count, decision_time, groups, params)
 
     light_times = tuple(
-        _light_times(site.site_id)
+        _light_times(site.site_id, params)
         for site in sites
         if site.site_type in {SiteType.AIRTANKER_BASE, SiteType.AIRTANKER_RELOAD_BASE}
     )

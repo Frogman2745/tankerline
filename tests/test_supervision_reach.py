@@ -13,8 +13,11 @@ useful, land with the reserve intact, and every term is per resource and TODO(SM
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
+from tankerline.capacity import MissingCruiseSpeedError
 from tankerline.config.parameters import MissingParameterError, OpsParameters
 from tankerline.domain.enums import AircraftCategory, SupervisionRole
 from tankerline.generator.synthetic import generate_scenario
@@ -242,3 +245,109 @@ def test_role_speed_mapping_covers_every_role() -> None:
     """A role with no speed category would raise a KeyError at reach time."""
     for role in SupervisionRole:
         assert role in ROLE_SPEED_CATEGORY
+
+
+# ------------------------------------------------------- speed is per airframe, not role
+
+
+def test_a_supervisor_without_a_cruise_speed_is_refused(params, ruleset) -> None:
+    """The refusal that replaced the role average.
+
+    Delivery aircraft got this first; supervision resources kept reading a category
+    figure, and the sensitivity sweep then ranked that figure second, third and fifth of
+    every placeholder in the model. It ranked that high for a structural reason:
+    supervision is a HARD constraint, so a speed wrong for this airframe does not make a
+    plan worse, it makes a different plan illegal.
+    """
+    scenario = generate_scenario(13)
+    assert scenario.supervision_resources
+
+    blanked = scenario.model_copy(
+        update={
+            "supervision_resources": tuple(
+                r.model_copy(update={"cruise_speed_knots": None})
+                for r in scenario.supervision_resources
+            )
+        }
+    )
+    with pytest.raises(MissingCruiseSpeedError) as caught:
+        _reach(blanked, params, ruleset)
+    assert "role average" in str(caught.value)
+
+
+def test_reach_reads_this_supervisors_speed_and_not_its_roles(params, ruleset) -> None:
+    """The mutation this catches: putting `synthetic_cruise_knots(category)` back.
+
+    Two supervisors of the SAME role, in the same place, at different speeds. If reach
+    went back to a role figure both would get identical transit legs, and every assertion
+    below would still pass except this one.
+    """
+    scenario = generate_scenario(13)
+    original = scenario.supervision_resources[0]
+
+    def clone(suffix: str, knots: float):
+        return original.model_copy(
+            update={
+                "supervision_resource_id": f"{original.supervision_resource_id}-{suffix}",
+                "cruise_speed_knots": knots,
+            }
+        )
+
+    paired = scenario.model_copy(
+        update={"supervision_resources": (clone("SLOW", 90.0), clone("FAST", 260.0))}
+    )
+    reach = _reach(paired, params, ruleset)
+    incident_id = scenario.incidents[0].incident_id
+    slow = reach[(f"{original.supervision_resource_id}-SLOW", incident_id)]
+    fast = reach[(f"{original.supervision_resource_id}-FAST", incident_id)]
+
+    assert slow.distance_nm == fast.distance_nm, "the two differ only in speed"
+    if slow.reachable and fast.reachable:
+        assert slow.arrival_at is not None and fast.arrival_at is not None
+        assert slow.arrival_at > fast.arrival_at, (
+            "both supervisors arrived at the same time from the same place at 90 and 260 "
+            "knots, so reach is not reading the record"
+        )
+    else:
+        assert not slow.reachable, (
+            "the 90 kt supervisor was not the one refused; reach is not reading the record"
+        )
+
+
+def test_the_corpus_gives_supervisors_of_one_role_different_speeds() -> None:
+    """A per-record field that every record fills identically proves nothing.
+
+    The corpus would pass the test above and still be unable to tell a record read from a
+    role lookup, because the two would agree everywhere.
+    """
+    by_role: dict[SupervisionRole, set[float]] = {}
+    for seed in SWEEP:
+        for resource in generate_scenario(seed).supervision_resources:
+            assert resource.cruise_speed_knots, (
+                f"{resource.supervision_resource_id} has no cruise speed, so this seed "
+                "cannot be solved at all"
+            )
+            by_role.setdefault(resource.supervision_role, set()).add(resource.cruise_speed_knots)
+
+    spread = {role: values for role, values in by_role.items() if len(values) > 1}
+    assert spread, f"every supervisor of a role shares one speed: {by_role}"
+
+
+def test_no_production_code_reads_the_synthetic_cruise_table() -> None:
+    """The table is corpus fabrication. The moment the solver reads it, it is a fallback.
+
+    A name is not a guarantee -- `default_cruise_knots` was named like a fallback and was
+    the live speed of every supervision aircraft in the model. This asserts the property
+    the name only claims.
+    """
+    source = Path(__file__).resolve().parents[1] / "src" / "tankerline"
+    allowed = {source / "config" / "parameters.py", source / "generator" / "synthetic.py"}
+    offenders = [
+        path.relative_to(source).as_posix()
+        for path in source.rglob("*.py")
+        if path not in allowed and "synthetic_cruise_knots" in path.read_text(encoding="utf-8")
+    ]
+    assert not offenders, (
+        f"{offenders} read the synthetic cruise table. It fabricates corpus data; a "
+        "solver that reads it has a category fallback again, under a new name."
+    )
