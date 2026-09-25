@@ -315,7 +315,11 @@ def recompute_capacity(
             ),
         )
 
-    speed = aircraft.cruise_speed_knots or params.default_cruise_knots(category)
+    # Independently: the validator refuses an invented speed too. A category average
+    # here would make the two engines agree on a number neither of them was given.
+    if aircraft.cruise_speed_knots is None or aircraft.cruise_speed_knots <= 0:
+        return nothing(f"{aircraft.aircraft_id} has no cruise_speed_knots")
+    speed = float(aircraft.cruise_speed_knots)
     minutes_to_fire = (distance / speed) * 60.0
     minutes_to_refill = (refill_distance / speed) * 60.0
     mobilization = params.mobilization_minutes(category)
@@ -325,7 +329,7 @@ def recompute_capacity(
 
     cycle = (
         minutes_to_refill * 2
-        + params.service_minutes(aircraft.delivery_system)
+        + params.reload_minutes(aircraft, site)
         + params.turnaround_minutes(category)
     )
     if cycle <= 0:
@@ -343,6 +347,14 @@ def recompute_capacity(
 
     first_sortie = mobilization + minutes_to_fire + minutes_to_refill
 
+    # DUTY GATE, re-derived. An aircraft whose crew cannot complete even the first sortie
+    # delivers nothing, so its capacity is zero rather than whatever the timing arithmetic
+    # would otherwise give. This was computed here and then not acted on: the solver
+    # rejected such pairs while the validator returned one sortie, and the two only
+    # disagreed once the return-leg correction pushed a first sortie past a duty limit.
+    # A quantity computed and ignored is a disagreement waiting for the numbers to move.
+    duty_forbids_first_sortie = first_sortie > remaining_duty_minutes
+
     # THE RETURN LEG, re-derived here rather than taken from the solver's capacity. The
     # aircraft must be wheels down by effective_end, so the last drop has to fall a full
     # leg home before it. Recomputed independently -- including which base it recovers to
@@ -352,8 +364,14 @@ def recompute_capacity(
         return nothing(f"{aircraft.aircraft_id} has nowhere to land after its last drop")
     latest_last_drop = effective_end - timedelta(minutes=recovery)
 
-    if first_arrival > latest_last_drop:
+    if duty_forbids_first_sortie or first_arrival > latest_last_drop:
+        # Zero SORTIES, but first_sortie_minutes is still reported. validate_plan compares
+        # that figure against remaining duty to raise INSUFFICIENT_DUTY_FOR_FIRST_SORTIE,
+        # and an early return here blanked it -- silencing the very violation this gate
+        # exists to agree with. Zeroing the count and keeping the evidence is the whole
+        # distinction.
         sorties = 0
+        available_minutes = 0.0
     else:
         available_minutes = (latest_last_drop - first_arrival).total_seconds() / 60.0
         sorties = 1 + int(available_minutes // cycle)

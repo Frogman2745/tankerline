@@ -22,7 +22,7 @@ SOLVABLE_SEED = 13
 #: consumes RNG draws and reshuffles every downstream value, so a seed chosen for a
 #: property does not keep it. test_the_infeasible_seed_is_still_infeasible below turns
 #: that from a confusing failure elsewhere into one that names the cause.
-INFEASIBLE_SEED = 6
+INFEASIBLE_SEED = 1
 
 
 @pytest.fixture(scope="module")

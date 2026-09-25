@@ -61,6 +61,28 @@ parameters:
         SCOOPER:                   {value: 0,  source: MODEL_ASSUMPTION}  # not modelled in Phase 0
         NONE:                      {value: 0,  source: MODEL_ASSUMPTION}
 
+      # RELOAD TIME IS A PROPERTY OF THE BASE AS WELL AS THE AIRCRAFT. Pit configuration,
+      # pump rate, how many aircraft the ramp can work at once -- a VLAT at a base built
+      # for SEATs is not the same twelve minutes as a VLAT at San Bernardino.
+      #
+      # Resolution order, most specific first:
+      #   1. Site.reload_service_minutes[category] -- that base, that category
+      #   2. by_category below                     -- any base, that category
+      #   3. by_delivery_system above              -- the original fallback
+      #
+      # The sensitivity sweep ranks AIRTANKER_FIXED_TANK service time in the top five, so
+      # this is a number worth getting per-base rather than averaging.
+      by_category:
+        MULTI_ENGINE_AIRTANKER:    {value: 12, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        SINGLE_ENGINE_AIRTANKER:   {value: 8,  source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        VLAT:                      {value: 20, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        MAFFS:                     {value: 20, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        HELICOPTER:                {value: 3,  source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+        WATER_SCOOPER:             {value: 0,  source: MODEL_ASSUMPTION}  # not modelled in Phase 0
+        AIR_TACTICAL:              {value: 0,  source: MODEL_ASSUMPTION}  # carries no payload
+        LEAD_PLANE:                {value: 0,  source: MODEL_ASSUMPTION}
+        ASM:                       {value: 0,  source: MODEL_ASSUMPTION}
+
     # Everything that is not flying and not loading: taxi, queue, checks.
     turnaround_time_minutes:
       by_category:

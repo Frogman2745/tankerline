@@ -42,6 +42,22 @@ EVAL_DATE = datetime(2026, 9, 23)
 DECISION_TIME = EVAL_DATE.replace(hour=13, minute=0)
 
 
+#: Cruise speeds for the fixture fleet. The model has no category fallback -- a record
+#: without its own speed is a validation error -- so fixtures must carry one like any
+#: other aircraft record.
+_FIXTURE_CRUISE = {
+    AircraftCategory.HELICOPTER: 120,
+    AircraftCategory.MULTI_ENGINE_AIRTANKER: 300,
+    AircraftCategory.SINGLE_ENGINE_AIRTANKER: 150,
+    AircraftCategory.VLAT: 440,
+    AircraftCategory.MAFFS: 300,
+    AircraftCategory.WATER_SCOOPER: 200,
+    AircraftCategory.AIR_TACTICAL: 180,
+    AircraftCategory.LEAD_PLANE: 200,
+    AircraftCategory.ASM: 200,
+}
+
+
 def _site(site_id: str, name: str, lat: float, lon: float, codes) -> Site:
     return Site(
         site_id=site_id,
@@ -99,6 +115,7 @@ def _tanker(
         owning_agency="SYNTHETIC AGENCY",
         aircraft_model=model,
         aircraft_category=category,
+        cruise_speed_knots=_FIXTURE_CRUISE[category],
         ics_type=ics,
         home_base_id=home,
         current_status=AircraftStatus.AVAILABLE_AT_BASE,
@@ -156,6 +173,7 @@ def eval_scenario() -> Scenario:
             owning_agency="SYNTHETIC AGENCY",
             aircraft_model="Synthetic Type 1 Helicopter",
             aircraft_category=AircraftCategory.HELICOPTER,
+            cruise_speed_knots=_FIXTURE_CRUISE[AircraftCategory.HELICOPTER],
             home_base_id="BASE-SOUTH",
             current_status=AircraftStatus.AVAILABLE_AT_BASE,
             status_as_of=DECISION_TIME,

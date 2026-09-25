@@ -202,6 +202,22 @@ def _make_sites(rng: random.Random, count: int) -> list[Site]:
     return sites
 
 
+#: Nominal cruise by category, used ONLY to generate plausible synthetic aircraft. The
+#: model itself no longer has a category fallback: a real aircraft record must carry its
+#: own cruise speed, and one that does not is a validation error rather than an average.
+_CATEGORY_CRUISE_KNOTS: dict[AircraftCategory, int] = {
+    AircraftCategory.HELICOPTER: 120,
+    AircraftCategory.MULTI_ENGINE_AIRTANKER: 300,
+    AircraftCategory.SINGLE_ENGINE_AIRTANKER: 150,
+    AircraftCategory.VLAT: 440,
+    AircraftCategory.MAFFS: 300,
+    AircraftCategory.WATER_SCOOPER: 200,
+    AircraftCategory.AIR_TACTICAL: 180,
+    AircraftCategory.LEAD_PLANE: 200,
+    AircraftCategory.ASM: 200,
+}
+
+
 def _make_aircraft(
     rng: random.Random,
     sites: list[Site],
@@ -313,7 +329,14 @@ def _make_aircraft(
                 delivery_system=delivery,
                 supported_materials=materials,
                 mission_capabilities=capabilities,
-                cruise_speed_knots=None,
+                # Every synthetic aircraft carries its own cruise speed. It used to be
+                # None, which meant the whole corpus silently ran on category averages --
+                # so the per-aircraft path was never exercised and a real record missing
+                # the field would have behaved identically to one that had it. Spread
+                # around the category figure so the values are not all the average.
+                cruise_speed_knots=round(
+                    _CATEGORY_CRUISE_KNOTS[category] * rng.uniform(0.92, 1.08)
+                ),
                 night_capable=night_capable,
                 supervision_roles=(),
                 endorsements=(),

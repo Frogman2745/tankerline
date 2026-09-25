@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import pytest
 
-from tankerline.domain.enums import AircraftCategory, SiteOperationalStatus
+from tankerline.domain.enums import AircraftCategory, SiteOperationalStatus, SiteType
 from tankerline.generator.synthetic import generate_scenario
 from tankerline.routing import recovery_site
 from tankerline.solver.context import build_context
@@ -25,6 +25,20 @@ SWEEP = range(20)
 
 def _first(scenario, category: AircraftCategory):
     return next((a for a in scenario.aircraft if a.aircraft_category is category), None)
+
+
+def _home_preferring(scenario, params):
+    """Any aircraft whose category prefers its home base, whichever the corpus provides.
+
+    NOT hardcoded to MAFFS. Adding a cruise-speed draw to the generator shifted the whole
+    RNG stream and seed 13 stopped containing one, failing four tests for a reason that
+    had nothing to do with recovery. A test that names a category is pinned to a corpus
+    that is free to change.
+    """
+    return next(
+        (a for a in scenario.aircraft if params.home_base_recovery_preferred(a.aircraft_category)),
+        None,
+    )
 
 
 # ------------------------------------------------------------------ the SME rule
@@ -53,20 +67,33 @@ def test_a_seat_takes_the_nearest_compatible_base(params) -> None:
 def test_other_types_prefer_the_home_base(params) -> None:
     """SME: "usually homebase or nearest compatible if issues or not near main fire"."""
     scenario = generate_scenario(13)
-    maffs = _first(scenario, AircraftCategory.MAFFS)
-    assert maffs is not None
+    maffs = _home_preferring(scenario, params)
+    assert maffs is not None, "no home-preferring aircraft in this scenario"
 
-    recovery = recovery_site(maffs, scenario.incidents[0], scenario.sites, params)
+    # Give it a home base that is genuinely the nearest, so the detour rule cannot fire
+    # and the home-base preference is the only thing under test. Picking an aircraft whose
+    # home happened to be close made this a test of the corpus rather than of the rule.
+    fire = scenario.incidents[0]
+    nearest = min(
+        (s for s in scenario.sites if s.site_type is SiteType.AIRTANKER_BASE),
+        key=lambda s: (s.latitude - fire.latitude) ** 2 + (s.longitude - fire.longitude) ** 2,
+    )
+    at_home = maffs.model_copy(update={"home_base_id": nearest.site_id})
+
+    recovery = recovery_site(at_home, fire, scenario.sites, params)
     assert recovery.is_resolvable
-    assert recovery.site.site_id == maffs.home_base_id, (
-        "a MAFFS did not recover to its home base despite that base being usable"
+    assert recovery.site.site_id == nearest.site_id
+    assert recovery.reason == f"home base {nearest.site_id}", (
+        f"a home-preferring aircraft recovered via {recovery.reason!r} to a base that "
+        "is both its home and the nearest option"
     )
 
 
 def test_the_home_base_is_abandoned_when_it_is_too_far(params) -> None:
     """The "not near main fire" half of the SME's answer."""
     scenario = generate_scenario(13)
-    maffs = _first(scenario, AircraftCategory.MAFFS)
+    maffs = _home_preferring(scenario, params)
+    assert maffs is not None
     far_from_home = maffs.model_copy(update={"home_base_id": "SYN-ATB-99"})
 
     recovery = recovery_site(far_from_home, scenario.incidents[0], scenario.sites, params)
@@ -77,7 +104,8 @@ def test_the_home_base_is_abandoned_when_it_is_too_far(params) -> None:
 def test_a_closed_home_base_is_not_used(params) -> None:
     """The "if issues" half."""
     scenario = generate_scenario(13)
-    maffs = _first(scenario, AircraftCategory.MAFFS)
+    maffs = _home_preferring(scenario, params)
+    assert maffs is not None
     closed = tuple(
         s.model_copy(update={"operational_status": SiteOperationalStatus.CLOSED})
         if s.site_id == maffs.home_base_id
@@ -96,7 +124,8 @@ def test_nowhere_to_land_is_reported_rather_than_assumed(params) -> None:
     Pretending the return leg is zero is exactly how the original defect worked.
     """
     scenario = generate_scenario(13)
-    maffs = _first(scenario, AircraftCategory.MAFFS)
+    maffs = _home_preferring(scenario, params)
+    assert maffs is not None
 
     recovery = recovery_site(maffs, scenario.incidents[0], (), params)
     assert not recovery.is_resolvable

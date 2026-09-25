@@ -91,6 +91,14 @@ class Site(Provenanced):
     maximum_helicopter_type: str | None = None
 
     service_rate_gallons_per_minute: float | None = None
+
+    #: Minutes to reload one aircraft of each category AT THIS BASE. Overrides the
+    #: category default in ops_parameters. Empty means "use the default", never "instant".
+    #:
+    #: Per base because reload time is a property of the pit and the ramp as much as of
+    #: the aircraft: a VLAT at a base built for SEATs is not the same twelve minutes as a
+    #: VLAT at a base equipped for it.
+    reload_service_minutes: dict[AircraftCategory, float] = Field(default_factory=dict)
     simultaneous_aircraft_capacity: int | None = Field(default=None, ge=0)
 
     availability_windows: tuple[AvailabilityWindow, ...] = ()

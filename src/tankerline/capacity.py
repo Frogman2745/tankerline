@@ -37,6 +37,10 @@ from tankerline.routing import RefillOption, nearest_refill_site, recovery_site
 from tankerline.timeline import IncidentLightWindow
 
 
+class MissingCruiseSpeedError(ValueError):
+    """An aircraft record carries no cruise speed and none may be assumed."""
+
+
 class Ineligibility(StrEnum):
     """Why an aircraft cannot work an incident at all."""
 
@@ -81,7 +85,21 @@ class Capacity:
 
 
 def _cruise_knots(aircraft: Aircraft, params: OpsParameters) -> float:
-    return aircraft.cruise_speed_knots or params.default_cruise_knots(aircraft.aircraft_category)
+    """This aircraft's cruise speed, or a refusal.
+
+    NO CATEGORY FALLBACK. A category average silently replaces a missing figure with one
+    that is wrong for this airframe, and every transit, sortie count and daylight
+    calculation downstream inherits it without saying so. An aircraft record with no
+    cruise speed is incomplete data, and incomplete data should be visible.
+    """
+    if aircraft.cruise_speed_knots is None or aircraft.cruise_speed_knots <= 0:
+        raise MissingCruiseSpeedError(
+            f"{aircraft.aircraft_id} ({aircraft.aircraft_category.value}) has no "
+            f"cruise_speed_knots. Supply it on the aircraft record rather than falling "
+            f"back to a category average, which would be wrong for this airframe and "
+            f"would not say so."
+        )
+    return float(aircraft.cruise_speed_knots)
 
 
 def _window_end_for(
@@ -219,7 +237,7 @@ def compute_capacity(
     refill_leg = transit_minutes(refill.distance_from_incident_nm, knots)
     cycle = (
         refill_leg
-        + params.service_minutes(aircraft.delivery_system)
+        + params.reload_minutes(aircraft, refill.site)
         + refill_leg
         + params.turnaround_minutes(category)
     )

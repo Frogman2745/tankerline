@@ -157,6 +157,25 @@ class OpsParameters:
     def turnaround_minutes(self, category: AircraftCategory) -> float:
         return float(self.by_category("cycle.turnaround_time_minutes.by_category", category))
 
+    def reload_minutes(self, aircraft, site) -> float:
+        """Minutes to reload this aircraft at this base, most specific source first.
+
+        1. the base's own table for this category
+        2. the category default
+        3. the delivery-system fallback
+
+        Three layers rather than one because reload time depends on both the airframe and
+        the ramp, and the sensitivity sweep ranks the airtanker figure in the top five --
+        which makes averaging it across bases an expensive simplification.
+        """
+        category = aircraft.aircraft_category
+        if site is not None and category in site.reload_service_minutes:
+            return float(site.reload_service_minutes[category])
+        try:
+            return float(self.by_category("cycle.service_time_minutes.by_category", category))
+        except MissingParameterError:
+            return self.service_minutes(aircraft.delivery_system)
+
     def service_minutes(self, system: DeliverySystem) -> float:
         return float(
             self.by_delivery_system("cycle.service_time_minutes.by_delivery_system", system)
