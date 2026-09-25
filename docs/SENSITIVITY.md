@@ -7,7 +7,7 @@ python scripts/sensitivity_sweep.py --seeds 50
 ```
 
 One parameter varied at a time over a stated plausible band, 50 seeded scenarios each,
-about 6,100 solver runs. **The bands are this script author's assumption, not an SME's** — each
+about 7,850 solver runs. **The bands are this script author's assumption, not an SME's** — each
 is printed beside its result so the ranking reads as "sensitive across THIS band" rather
 than as a property of the parameter. Interactions between parameters are not measured.
 
@@ -16,52 +16,63 @@ parameter that shifts gallons or timing without moving an aircraft scores zero, 
 the intended reading: this measures allocation decisions, not arithmetic.
 
 ```
-61 parameters, 50 seeds each, one parameter varied at a time.
+78 parameters, 50 seeds each, one parameter varied at a time.
 Ranges are the SCRIPT AUTHOR'S stated assumption, not an SME's. See --help.
 
 parameter                                                  placeholder           range  % seeds  what changed
 ------------------------------------------------------------------------------------------------------------
-wind.max_sustained_wind_knots.by_category.MULTI_ENGINE_AIRTANKER          35           21-49      58%  assignments (31), supervision (21), unmet demand (16)
-synthetic_aircraft.cruise_speed_knots.by_category.MULTI_ENGINE_AIRTANKER         300         240-360      52%  assignments (36), supervision (19), unmet demand (15)
-synthetic_aircraft.cruise_speed_knots.by_category.LEAD_PLANE         200         160-240      48%  supervision (23), assignments (19), unmet demand (6), feasibility (2)
-synthetic_aircraft.cruise_speed_knots.by_category.AIR_TACTICAL         180         144-216      46%  supervision (29), assignments (13)
-wind.max_sustained_wind_knots.by_category.SINGLE_ENGINE_AIRTANKER          25           15-35      46%  assignments (23), supervision (14), unmet demand (4)
-cycle.service_time_minutes.by_category.MULTI_ENGINE_AIRTANKER          12            6-24      44%  assignments (27), supervision (16), unmet demand (11)
-cycle.turnaround_time_minutes.by_category.MULTI_ENGINE_AIRTANKER          10            5-20      42%  assignments (27), supervision (14), unmet demand (10)
-planning.mobilization_time_minutes.by_category.MULTI_ENGINE_AIRTANKER          15            8-30      42%  assignments (22), supervision (11), unmet demand (7)
-synthetic_aircraft.cruise_speed_knots.by_category.ASM              200         160-240      42%  supervision (26), assignments (18), unmet demand (7), feasibility (2)
-wind.max_sustained_wind_knots.by_category.AIR_TACTICAL              40           24-56      38%  supervision (18), assignments (8), feasibility (1), unmet demand (1)
-wind.max_sustained_wind_knots.by_category.LEAD_PLANE                40           24-56      38%  supervision (19), assignments (10), unmet demand (5), feasibility (1)
-wind.max_sustained_wind_knots.by_category.ASM                       40           24-56      36%  supervision (17), assignments (7), unmet demand (1)
-cycle.max_response_radius_nm.by_category.HELICOPTER                150          90-210      30%  assignments (15), supervision (12)
-value_at_risk.weights.initial_attack_bonus                          15            4-60      30%  supervision (12), assignments (12), unmet demand (5)
-cycle.max_response_radius_nm.by_category.SINGLE_ENGINE_AIRTANKER         250         150-350      28%  assignments (15), supervision (8), unmet demand (1)
-objective.weights.divert_penalty                                100000    25000-400000      28%  assignments (13), supervision (6), unmet demand (2)
-wind.max_sustained_wind_knots.by_category.VLAT                      35           21-49      26%  assignments (13), supervision (11), unmet demand (7), feasibility (1)
-cycle.max_response_radius_nm.by_category.MULTI_ENGINE_AIRTANKER         500         300-700      22%  assignments (11), supervision (5), unmet demand (3)
-synthetic_aircraft.cruise_speed_knots.by_category.HELICOPTER         120          96-144      22%  assignments (10), supervision (5), unmet demand (2)
-synthetic_aircraft.cruise_speed_knots.by_category.SINGLE_ENGINE_AIRTANKER         150         120-180      22%  assignments (9), supervision (6), unmet demand (1)
-wind.max_sustained_wind_knots.by_category.HELICOPTER                30           18-42      22%  assignments (11), supervision (5), feasibility (1), unmet demand (1)
-wind.max_sustained_wind_knots.by_category.MAFFS                     35           21-49      22%  assignments (11), supervision (7), unmet demand (3), feasibility (1)
-objective.weights.delivered_capacity                                 1             1-4      20%  assignments (7), supervision (3)
-objective.weights.unmet_recommended_supervision_penalty         250000     62500-1e+06      20%  assignments (7), supervision (6)
-synthetic_aircraft.cruise_speed_knots.by_category.MAFFS            300         240-360      20%  assignments (9), supervision (1), unmet demand (1)
-value_at_risk.weights.priority_multiplier                           20            5-80      20%  assignments (9), supervision (8), unmet demand (5)
-planning.mobilization_time_minutes.by_category.MAFFS                30           15-60      18%  assignments (8), unmet demand (1), supervision (1)
-geometry.route_factor.by_wing.ROTOR_WING                          1.15      1.15-1.495      16%  assignments (7), supervision (5)
-value_at_risk.weights.base                                          10            2-40      16%  assignments (7), supervision (5), unmet demand (1)
-value_at_risk.weights.congested_or_wui_bonus                        40          10-160      14%  assignments (9), supervision (6), unmet demand (4)
-cycle.service_time_minutes.by_category.MAFFS                        20           10-40      12%  assignments (6), unmet demand (1), supervision (1)
-cycle.turnaround_time_minutes.by_category.MAFFS                     20           10-40      12%  assignments (6), unmet demand (1), supervision (1)
-cycle.service_time_minutes.by_category.SINGLE_ENGINE_AIRTANKER           8            4-16      10%  supervision (3), assignments (3)
-cycle.turnaround_time_minutes.by_category.SINGLE_ENGINE_AIRTANKER           8            4-16      10%  supervision (3), assignments (3)
-planning.mobilization_time_minutes.by_category.SINGLE_ENGINE_AIRTANKER          10            5-20      10%  supervision (3), assignments (2)
-cycle.service_time_minutes.by_category.VLAT                         20           10-40       8%  assignments (4)
-cycle.turnaround_time_minutes.by_category.VLAT                      20           10-40       8%  assignments (4)
-planning.mobilization_time_minutes.by_category.VLAT                 25           12-50       8%  assignments (4)
-synthetic_aircraft.cruise_speed_knots.by_category.VLAT             440         352-528       8%  assignments (4), unmet demand (1)
+supervision.endurance.default_endurance_minutes.by_role.LEAD         210         105-315      94%  supervision (61), assignments (42), unmet demand (22), feasibility (5)
+supervision.endurance.default_endurance_minutes.by_role.ATGS         240         120-360      82%  supervision (53), assignments (28), unmet demand (2), feasibility (1)
+supervision.endurance.default_endurance_minutes.by_role.ASM         240         120-360      74%  supervision (47), assignments (34), unmet demand (15), feasibility (5)
+supervision.endurance.default_required_time_on_station_minutes.by_role.ATGS          60           30-90      54%  supervision (32), assignments (13)
+synthetic_aircraft.cruise_speed_knots.by_category.MULTI_ENGINE_AIRTANKER         300         240-360      52%  assignments (33), supervision (17), unmet demand (6)
+wind.max_sustained_wind_knots.by_category.MULTI_ENGINE_AIRTANKER          35           21-49      52%  assignments (30), unmet demand (19), supervision (17)
+supervision.endurance.default_fuel_reserve_minutes.by_role.LEAD          45           22-68      48%  assignments (19), supervision (19), unmet demand (6), feasibility (2)
+supervision.endurance.default_required_time_on_station_minutes.by_role.LEAD          45           22-68      48%  assignments (19), supervision (19), unmet demand (6), feasibility (2)
+synthetic_aircraft.cruise_speed_knots.by_category.LEAD_PLANE         200         160-240      48%  supervision (20), assignments (18), unmet demand (6), feasibility (2)
+synthetic_aircraft.cruise_speed_knots.by_category.AIR_TACTICAL         180         144-216      46%  supervision (28), assignments (13)
+wind.max_sustained_wind_knots.by_category.SINGLE_ENGINE_AIRTANKER          25           15-35      40%  assignments (21), supervision (10), unmet demand (1)
+cycle.max_response_radius_nm.by_category.HELICOPTER                150          90-210      38%  assignments (19), supervision (15)
+supervision.endurance.default_required_time_on_station_minutes.by_role.ASM          60           30-90      38%  supervision (24), assignments (16), unmet demand (7), feasibility (2)
+cycle.service_time_minutes.by_category.MULTI_ENGINE_AIRTANKER          12            6-24      36%  assignments (22), supervision (14), unmet demand (5)
+supervision.endurance.default_fuel_reserve_minutes.by_role.ATGS          45           22-68      36%  supervision (20), assignments (11)
+synthetic_aircraft.cruise_speed_knots.by_category.ASM              200         160-240      36%  supervision (20), assignments (15), unmet demand (7), feasibility (2)
+wind.max_sustained_wind_knots.by_category.AIR_TACTICAL              40           24-56      36%  supervision (17), assignments (9), feasibility (1), unmet demand (1)
+wind.max_sustained_wind_knots.by_category.LEAD_PLANE                40           24-56      36%  supervision (17), assignments (11), unmet demand (6), feasibility (1)
+cycle.turnaround_time_minutes.by_category.MULTI_ENGINE_AIRTANKER          10            5-20      34%  assignments (22), supervision (11), unmet demand (5)
+planning.mobilization_time_minutes.by_category.MULTI_ENGINE_AIRTANKER          15            8-30      34%  assignments (18), supervision (9), unmet demand (1)
+wind.max_sustained_wind_knots.by_category.ASM                       40           24-56      34%  supervision (16), assignments (6), unmet demand (2)
+cycle.max_response_radius_nm.by_category.SINGLE_ENGINE_AIRTANKER         250         150-350      32%  assignments (19), supervision (9), unmet demand (1)
+supervision.endurance.default_fuel_reserve_minutes.by_role.ASM          45           22-68      32%  supervision (18), assignments (14), unmet demand (6), feasibility (2)
+objective.weights.divert_penalty                                100000    25000-400000      30%  assignments (18), supervision (5), unmet demand (3)
+wind.max_sustained_wind_knots.by_category.HELICOPTER                30           18-42      28%  assignments (14), supervision (8), unmet demand (2), feasibility (1)
+geometry.route_factor.by_wing.ROTOR_WING                          1.15      1.15-1.495      24%  assignments (10), supervision (6)
+recovery.max_home_base_detour_nm                                   200          50-400      24%  assignments (13), supervision (8)
+wind.max_sustained_wind_knots.by_category.VLAT                      35           21-49      24%  assignments (12), supervision (8), unmet demand (6), feasibility (1)
+objective.weights.delivered_capacity                                 1             1-4      22%  assignments (10), supervision (2)
+value_at_risk.weights.initial_attack_bonus                          15            4-60      22%  assignments (12), supervision (8), unmet demand (3)
+wind.max_sustained_wind_knots.by_category.MAFFS                     35           21-49      22%  assignments (11), supervision (8), unmet demand (5), feasibility (1)
+cycle.max_response_radius_nm.by_category.MULTI_ENGINE_AIRTANKER         500         300-700      18%  assignments (9), supervision (6), unmet demand (1)
+objective.weights.unmet_recommended_supervision_penalty         250000     62500-1e+06      18%  assignments (8), supervision (7)
+synthetic_light_times.cutoff_minutes_from_sunset                   -20          -40--5      18%  assignments (10), supervision (6), unmet demand (4)
+value_at_risk.weights.priority_multiplier                           20            5-80      18%  assignments (11), supervision (3), unmet demand (1)
+synthetic_aircraft.cruise_speed_knots.by_category.HELICOPTER         120          96-144      16%  assignments (7), supervision (2), unmet demand (2)
+synthetic_aircraft.cruise_speed_knots.by_category.SINGLE_ENGINE_AIRTANKER         150         120-180      16%  assignments (9), supervision (5)
+value_at_risk.weights.congested_or_wui_bonus                        40          10-160      16%  assignments (8), supervision (6), unmet demand (1)
+value_at_risk.weights.base                                          10            2-40      14%  assignments (9), supervision (5)
+planning.mobilization_time_minutes.by_category.MAFFS                30           15-60      12%  assignments (6)
+cycle.service_time_minutes.by_category.MAFFS                        20           10-40      10%  assignments (5)
+cycle.turnaround_time_minutes.by_category.MAFFS                     20           10-40      10%  assignments (5)
+synthetic_aircraft.cruise_speed_knots.by_category.MAFFS            300         240-360      10%  assignments (5)
+cycle.service_time_minutes.by_category.SINGLE_ENGINE_AIRTANKER           8            4-16       8%  assignments (3), supervision (2)
+cycle.turnaround_time_minutes.by_category.SINGLE_ENGINE_AIRTANKER           8            4-16       8%  assignments (3), supervision (2)
+planning.mobilization_time_minutes.by_category.SINGLE_ENGINE_AIRTANKER          10            5-20       8%  assignments (3), supervision (1)
+planning.mobilization_time_minutes.by_category.VLAT                 25           12-50       4%  assignments (2), supervision (1)
+synthetic_aircraft.cruise_speed_knots.by_category.VLAT             440         352-528       4%  assignments (2), unmet demand (1), supervision (1)
 cycle.max_response_radius_nm.by_category.MAFFS                     600         360-840       2%  assignments (1)
-planning.mobilization_time_minutes.by_category.HELICOPTER           10            5-20       2%  assignments (1), supervision (1)
+cycle.service_time_minutes.by_category.VLAT                         20           10-40       2%  assignments (1)
+cycle.turnaround_time_minutes.by_category.VLAT                      20           10-40       2%  assignments (1)
+planning.mobilization_time_minutes.by_category.HELICOPTER           10            5-20       2%  assignments (1)
 cycle.max_response_radius_nm.by_category.VLAT                      800        480-1120       0%  nothing
 cycle.max_response_radius_nm.by_category.WATER_SCOOPER             300         180-420       0%  nothing
 cycle.service_time_minutes.by_category.HELICOPTER                    3             2-6       0%  nothing
@@ -80,71 +91,94 @@ planning.mobilization_time_minutes.by_category.AIR_TACTICAL          10         
 planning.mobilization_time_minutes.by_category.ASM                  10            5-20       0%  nothing
 planning.mobilization_time_minutes.by_category.LEAD_PLANE           10            5-20       0%  nothing
 planning.mobilization_time_minutes.by_category.WATER_SCOOPER          15            8-30       0%  nothing
+supervision.endurance.default_endurance_minutes.by_role.ATCO         240         120-360       0%  nothing
+supervision.endurance.default_endurance_minutes.by_role.HLCO         150          75-225       0%  nothing
+supervision.endurance.default_fuel_reserve_minutes.by_role.ATCO          45           22-68       0%  nothing
+supervision.endurance.default_fuel_reserve_minutes.by_role.HLCO          30           15-45       0%  nothing
+supervision.endurance.default_required_time_on_station_minutes.by_role.ATCO          60           30-90       0%  nothing
+supervision.endurance.default_required_time_on_station_minutes.by_role.HLCO          45           22-68       0%  nothing
 synthetic_aircraft.cruise_speed_knots.by_category.WATER_SCOOPER         200         160-240       0%  nothing
 wind.max_sustained_wind_knots.by_category.WATER_SCOOPER             30           18-42       0%  nothing
 
-41 of 61 parameters changed at least one plan.
-20 changed nothing across 50 seeds.
-17 placeholder(s) had no band defined and were skipped: ['supervision.endurance.default_endurance_minutes.by_role.ATGS', 'supervision.endurance.default_endurance_minutes.by_role.LEAD', 'supervision.endurance.default_endurance_minutes.by_role.ASM', 'supervision.endurance.default_endurance_minutes.by_role.ATCO', 'supervision.endurance.default_endurance_minutes.by_role.HLCO', 'supervision.endurance.default_fuel_reserve_minutes.by_role.ATGS', 'supervision.endurance.default_fuel_reserve_minutes.by_role.LEAD', 'supervision.endurance.default_fuel_reserve_minutes.by_role.ASM', 'supervision.endurance.default_fuel_reserve_minutes.by_role.ATCO', 'supervision.endurance.default_fuel_reserve_minutes.by_role.HLCO', 'supervision.endurance.default_required_time_on_station_minutes.by_role.ATGS', 'supervision.endurance.default_required_time_on_station_minutes.by_role.LEAD', 'supervision.endurance.default_required_time_on_station_minutes.by_role.ASM', 'supervision.endurance.default_required_time_on_station_minutes.by_role.ATCO', 'supervision.endurance.default_required_time_on_station_minutes.by_role.HLCO', 'synthetic_light_times.cutoff_minutes_from_sunset', 'recovery.max_home_base_detour_nm']
+52 of 78 parameters changed at least one plan.
+26 changed nothing across 50 seeds.
+2 placeholder(s) had no band defined and were skipped: ['synthetic_decision_window.first_hour_local', 'synthetic_decision_window.last_hour_local']
 ```
 
 ---
 
 ## What to verify first
 
-Re-measured 2026-09-25, after cruise speed moved onto the aircraft **and** supervision
-records and after the sweep was taught to reach values that live on records rather than in
-the solver's config.
+Re-measured 2026-09-25, after three separate measurement defects were fixed. Read the
+section below this table before acting on the ranking.
 
-| # | Parameter | Placeholder | % seeds changed |
-|---|---|---:|---:|
-| 1 | `wind.max_sustained_wind_knots` · MULTI_ENGINE_AIRTANKER | 35 kt | **58%** |
-| 2 | `synthetic_aircraft.cruise_speed_knots` · MULTI_ENGINE_AIRTANKER | 300 kt | 52% |
-| 3 | `synthetic_aircraft.cruise_speed_knots` · LEAD_PLANE | 200 kt | 48% |
-| 4 | `synthetic_aircraft.cruise_speed_knots` · AIR_TACTICAL | 180 kt | 46% |
-| 5 | `wind.max_sustained_wind_knots` · SINGLE_ENGINE_AIRTANKER | 25 kt | 46% |
-| 6 | `cycle.service_time_minutes` · MULTI_ENGINE_AIRTANKER | 12 min | 44% |
-| 7 | `cycle.turnaround_time_minutes` · MULTI_ENGINE_AIRTANKER | 10 min | 42% |
-| 8 | `planning.mobilization_time_minutes` · MULTI_ENGINE_AIRTANKER | 15 min | 42% |
-| 9 | `synthetic_aircraft.cruise_speed_knots` · ASM | 200 kt | 42% |
-| 10 | `wind.max_sustained_wind_knots` · AIR_TACTICAL, LEAD_PLANE | 40 kt | 38% |
+| # | Parameter | Placeholder | Band tested | % seeds changed |
+|---|---|---:|---|---:|
+| 1 | `supervision.endurance.default_endurance_minutes` · LEAD | 210 min | 105–315 | **94%** |
+| 2 | `supervision.endurance.default_endurance_minutes` · ATGS | 240 min | 120–360 | 82% |
+| 3 | `supervision.endurance.default_endurance_minutes` · ASM | 240 min | 120–360 | 74% |
+| 4 | `supervision.endurance.default_required_time_on_station_minutes` · ATGS | 60 min | 30–90 | 54% |
+| 5 | `synthetic_aircraft.cruise_speed_knots` · MULTI_ENGINE_AIRTANKER | 300 kt | 240–360 | 52% |
+| 6 | `wind.max_sustained_wind_knots` · MULTI_ENGINE_AIRTANKER | 35 kt | 21–49 | 52% |
+| 7= | `supervision.endurance.default_fuel_reserve_minutes` · LEAD | 45 min | 22–68 | 48% |
+| 7= | `supervision.endurance.default_required_time_on_station_minutes` · LEAD | 45 min | 22–68 | 48% |
+| 9 | `synthetic_aircraft.cruise_speed_knots` · LEAD_PLANE | 200 kt | 160–240 | 48% |
+| 10 | `synthetic_aircraft.cruise_speed_knots` · AIR_TACTICAL | 180 kt | 144–216 | 46% |
 
-Four things this run says.
+**Seven of the top ten are supervision endurance or supervision cruise speed, and until
+this run fifteen of them were not measured at all.** They had no band defined, so the sweep
+skipped them and printed their names in a footnote. A skipped parameter is as invisible to
+a ranking as an unread one, and "not measured" printed under a top ten reads as "not
+important". That is the same mistake as reporting 0% for a parameter with no consumer, in a
+different costume.
 
-**Cruise speed for delivery airtankers appears for the first time, at 52%.** It was not
-low last run. It was **structurally zero**, and that is the more useful finding. Cruise had
-already moved onto the aircraft record, so `capacity.py` read the record and never the
-config; but the generator built those records by loading parameters *from disk*, which the
-sweep's in-memory override never touched. `git grep default_cruise_knots` at that commit
-returns two lines — its own definition, and the supervision path. For every delivery
-category the parameter had no consumer at all, so varying it could not possibly move a
-plan. The sweep was faithfully reporting the influence of a value nothing read.
+**Read number 1 with suspicion.** 94% is measured across 105–315 minutes, and halving a
+Lead Plane's endurance to 105 minutes is probably not a plausible figure — the band is a
+flat ±50% applied to a family of three different quantities. The honest reading is *the
+model is extremely sensitive to supervision endurance across a range I cannot justify*, and
+the fix is the real numbers rather than a narrower guess. Endurance, reserve and required
+time on station for an ATGS platform, a Lead Plane and an ASM are now the six most valuable
+figures an SME could supply.
 
-The fix is one argument: `generate_scenario(seed, params=params)`. **A figure that moves to
-a record leaves the ranking unless the ranking follows it**, and a parameter that vanishes
-because nothing can see it looks exactly like one that stopped mattering. That failure mode
-has now happened twice in this file — the nine wind parameters below were the first.
+The reason is structural, and it is the same reason supervision keeps appearing here:
+supervision is a **hard** constraint, and reach is an endurance budget. A supervisor that
+cannot fly out, hold, and land with its reserve intact does not make a plan worse — it
+makes the plan *illegal*, and the solver rearranges every delivery aircraft around that.
 
-**Supervision cruise speed did not drop out, and should not have.** It sat second, third
-and fifth last run because every supervisor's transit ran through a category average;
-`SupervisionResource` now carries its own speed and reach refuses a record without one. The
-influence stayed (48%, 46%, 42%) because the question behind the number never changed:
-*what does a Lead Plane cruise at?* What changed is that a real record's own figure is now
-used instead of being silently ignored, and a missing one is visible instead of substituted.
-Fixing a false substitution is not supposed to make the underlying uncertainty go away.
+## Three measurement defects, and what each one cost
 
-**Five of the top ten still govern supervision aircraft** — three cruise speeds and the
-AIR_TACTICAL and LEAD_PLANE wind limits. The reason is structural: supervision is a **hard**
-constraint. A supervisor out of endurance range or grounded by wind does not make a plan
-worse, it makes the plan *illegal*, and the solver rearranges every delivery aircraft
-around that.
+Each of these produced a number that reads as a result. That is what makes them worth
+writing down rather than quietly fixing.
 
-**`route_factor` FIXED_WING is not in this table at all**, and that is worth stating
-plainly rather than leaving a reader to notice the absence. It is not there because it is
-answered: it holds the SME's 1.15 with a recorded quote and no `todo_sme` flag, so it is
-not a placeholder and the placeholder inventory does not list it. It left when the answer
-landed, not in this run. The rotor factor is still here at 16%, because 1.15 for a rotor is
-my extrapolation from a fixed-wing answer and not something anybody said.
+**A parameter with no consumer scored 0%.** `cycle.default_cruise_speed_knots` was reported
+at 0% for every delivery category. Cruise speed had moved onto the aircraft record, so
+`capacity.py` read the record and never the config; the generator built those records by
+loading parameters *from disk*, which the sweep's in-memory override never touched. `git
+grep default_cruise_knots` at that commit returns two lines: its own definition and the
+supervision path. For a delivery aircraft nothing read it. **A parameter with no consumer
+and a parameter with no influence produce identical output from a sweep**, and only one of
+them is a finding about the model.
+
+Fixed by `generate_scenario(seed, params=params)`, so a figure that lives on a record stays
+inside the ranking — the multi-engine cruise speed reappeared immediately at 52%. And
+`tests/test_parameter_consumers.py` now records every parameter read during a full run and
+fails if any parameter is never read, which also turned up five parameters nothing read at
+all, one of them sourced and cited.
+
+**A parameter with no band was silently skipped.** Nineteen placeholders, fifteen of them
+supervision endurance terms feeding a hard constraint. They now hold seven of the top ten.
+Two remain unbanded on purpose: `synthetic_decision_window.first_hour_local` and
+`last_hour_local`, because a multiplier on a clock hour is not a plausible range — half of
+08:00 is 04:00 — and the window is better moved as a whole than scaled at one end. Reported
+as unmeasured rather than given a fake band.
+
+**A sign bug invented the most influential parameter in the model.**
+`synthetic_light_times.cutoff_minutes_from_sunset` is -20, twenty minutes *before* sunset.
+The band arithmetic clamped integers to at least 1, so both ends became +1 — a cutoff
+*after* sunset — which every scenario rejected. The sweep counted each rejection as a
+changed plan and ranked it **first, at 100%**, above every real result. It scores 18% with
+the sign preserved. A guard written for positive minutes produced a perfect score for a
+parameter that had simply been set to an illegal value.
 
 ## The nine wind parameters: dead, then fixed
 

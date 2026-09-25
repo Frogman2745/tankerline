@@ -111,50 +111,58 @@ scores zero. This measures allocation decisions, not arithmetic.
 
 ### The table
 
-Re-measured 2026-09-25, after cruise speed moved onto the aircraft and supervision records
-and after the sweep was taught to follow a value that lives on a record.
+Re-measured 2026-09-25, after three measurement defects were fixed. **The ranking changed
+a lot, and the reason is that a third of the list was not being measured at all** — see
+[SENSITIVITY.md](SENSITIVITY.md) for what each defect cost.
 
-| # | Parameter | Placeholder | Units | Range tested | % seeds changed |
+| # | Parameter | Placeholder | Units | Band tested | % seeds changed |
 |---|---|---:|---|---|---:|
-| 1 | `wind.max_sustained_wind_knots` · MULTI_ENGINE_AIRTANKER | 35 | knots sustained | 21 – 49 | **58%** |
-| 2 | `synthetic_aircraft.cruise_speed_knots` · MULTI_ENGINE_AIRTANKER | 300 | knots | 240 – 360 | 52% |
-| 3 | `synthetic_aircraft.cruise_speed_knots` · LEAD_PLANE | 200 | knots | 160 – 240 | 48% |
-| 4 | `synthetic_aircraft.cruise_speed_knots` · AIR_TACTICAL | 180 | knots | 144 – 216 | 46% |
-| 5 | `wind.max_sustained_wind_knots` · SINGLE_ENGINE_AIRTANKER | 25 | knots sustained | 15 – 35 | 46% |
-| 6 | `cycle.service_time_minutes` · MULTI_ENGINE_AIRTANKER | 12 | min to reload | 6 – 24 | 44% |
-| 7 | `cycle.turnaround_time_minutes` · MULTI_ENGINE_AIRTANKER | 10 | min on the ramp | 5 – 20 | 42% |
-| 8 | `planning.mobilization_time_minutes` · MULTI_ENGINE_AIRTANKER | 15 | min to wheels-up | 8 – 30 | 42% |
-| 9 | `synthetic_aircraft.cruise_speed_knots` · ASM | 200 | knots | 160 – 240 | 42% |
-| 10 | `wind.max_sustained_wind_knots` · AIR_TACTICAL and LEAD_PLANE | 40 | knots sustained | 24 – 56 | 38% |
+| 1 | `supervision.endurance.default_endurance_minutes` · LEAD | 210 | min total endurance | 105 – 315 | **94%** |
+| 2 | `supervision.endurance.default_endurance_minutes` · ATGS | 240 | min total endurance | 120 – 360 | 82% |
+| 3 | `supervision.endurance.default_endurance_minutes` · ASM | 240 | min total endurance | 120 – 360 | 74% |
+| 4 | `supervision.endurance.default_required_time_on_station_minutes` · ATGS | 60 | min usefully overhead | 30 – 90 | 54% |
+| 5 | `synthetic_aircraft.cruise_speed_knots` · MULTI_ENGINE_AIRTANKER | 300 | knots | 240 – 360 | 52% |
+| 6 | `wind.max_sustained_wind_knots` · MULTI_ENGINE_AIRTANKER | 35 | knots sustained | 21 – 49 | 52% |
+| 7= | `supervision.endurance.default_fuel_reserve_minutes` · LEAD | 45 | min that must remain | 22 – 68 | 48% |
+| 7= | `supervision.endurance.default_required_time_on_station_minutes` · LEAD | 45 | min usefully overhead | 22 – 68 | 48% |
+| 9 | `synthetic_aircraft.cruise_speed_knots` · LEAD_PLANE | 200 | knots | 160 – 240 | 48% |
+| 10 | `synthetic_aircraft.cruise_speed_knots` · AIR_TACTICAL | 180 | knots | 144 – 216 | 46% |
 
-**Four of the top nine are cruise speeds, and one of them was invisible last time.** The
-multi-engine airtanker figure is new at number 2 — not because it rose, but because nothing
-was measuring it. Cruise speed had moved onto the aircraft record, and the sweep varied only
-the solver's copy of the config, which by then nothing read for delivery aircraft. It now
-varies the figure the corpus is actually built from. Worth knowing when you read any rank
-here: a low score can mean "does not matter" or it can mean "nothing was looking".
+### The six numbers that would help most
 
-**The supervision cruise speeds stayed high after being fixed**, which is the right outcome
-rather than a failed fix. Last time they ranked second, third and fifth because every
-supervisor's transit ran through a category average instead of its own record. That is
-repaired — the field exists, and the model now refuses a supervision record without a speed
-rather than substituting one. The influence stayed because the question behind it is
-unchanged: *what does an ATGS platform, a Lead Plane and an ASM actually cruise at?* Those
-are three of the most valuable numbers you could give us.
+Seven of the top ten are supervision figures, and six of them are the same three questions
+asked of three platforms:
 
-### Two more things the ranking says
+> **For an ATGS platform, a Lead Plane and an ASM: roughly how long can each stay up, how
+> much fuel has to be left on landing, and how long does it need to be usefully over the
+> fire for the trip to have been worth making?**
 
-**Four of the top ten are wind limits**, and every one of them was at 0% two days ago
-because wind was not modelled at all. Nine parameters, 15% of this queue, wired to nothing
-and waiting to spend your time for no effect. They are live now.
+Rough is fine. "About four hours, 45 minutes reserve" is enormously better than the
+placeholder, and a range is better than a single number.
 
-**Five of the top ten govern supervision aircraft** — three cruise speeds and the
-AIR_TACTICAL and LEAD_PLANE wind limits. This surprised me, and the reason is structural:
-supervision is a **hard** constraint. A supervisor out of endurance range or grounded by
-wind does not make a plan worse, it makes the plan *illegal*, and the solver then
-rearranges every delivery aircraft around that. Supervision reach is doing more work in
-this model than airtanker performance, which is a claim about the model worth your
-scepticism as much as the numbers are.
+**And please push back on my band before you read number 1 as a result.** 94% is measured
+across 105 to 315 minutes, because I applied a flat ±50% to every endurance term. Halving a
+Lead Plane's endurance to 105 minutes is probably not a plausible figure at all, which would
+make the rank wrong rather than the sensitivity real. The honest statement is *the model is
+extremely sensitive to supervision endurance across a range I cannot justify*.
+
+**Why supervision keeps dominating this list.** Supervision is a **hard** constraint, and
+reach is a fuel-and-time budget rather than a radius: fly out, hold long enough to be
+useful, land with the reserve intact. A supervisor that cannot do all three does not make a
+plan worse, it makes the plan *illegal*, and the solver then rearranges every delivery
+aircraft around it. That is a claim about the model that deserves your scepticism as much as
+the numbers do — if supervision reach should not be doing this much work, that is a more
+important finding than any single value.
+
+### Two more things the ranking says### Two more things the ranking says
+
+**The wind limits are live now, and one is still sixth.** Two days ago all nine scored 0%
+because wind was not modelled at all — nine parameters, an eighth of this queue, waiting to
+spend your time for no effect.
+
+**`recovery.max_home_base_detour_nm` is measurable for the first time**, at 24% across
+50–400 nm. It is the placeholder standing in for your *"not near main fire"*, and it had no
+band until this run, so it was in the skipped footnote rather than the table.
 
 ### What a low rank does not mean
 

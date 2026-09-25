@@ -58,7 +58,7 @@ just becomes harder to talk to.
 | Infeasible scenarios returning named contradicting constraints | 100% |
 | Supervision rules exercised by the corpus | **9 of 10** &mdash; the tenth is blocked by a placeholder, see Known rough edges |
 | Baseline/solver disagreements on feasibility | 0 |
-| Test suite | **515 passed, 0 skipped in CI** — the source PDFs are fetched and checksum-verified on the runner |
+| Test suite | **522 passed, 0 skipped in CI** — the source PDFs are fetched and checksum-verified on the runner |
 | Operational parameters awaiting SME verification | **80 of 107** |
 | NL parsing: hallucinated references / assignment leaks / over-extractions | **0 / 0 / 0** |
 | NL parsing: exact match *(offline provider only -- see below)* | 50/51 |
@@ -67,7 +67,7 @@ just becomes harder to talk to.
 | SOP citation: answered from the wrong document | **0%** *(was 23.8%)* |
 | Plan latency, p50 / p95 *(4 incidents, 10 aircraft)* | **6.7 ms / 14.5 ms** |
 | Model calls per plan | **at most 1**, never during solving |
-| Placeholder parameters that change a plan | **40 of 59 swept**; top movers `route_factor` and the multi-engine wind limit, both 66% |
+| Placeholder parameters that change a plan | **52 of 78 swept**; top mover is Lead Plane endurance at 94% &mdash; and three measurement defects had to be fixed before that table meant anything |
 | **Expert replay: agreement with SME judgment** | **not measured &mdash; no SME has authored a case** *(and counts, not percentages, below 10 scenarios)* |
 
 **The parsing accuracy figure above was produced by a deterministic keyword stub, not by a
@@ -322,7 +322,7 @@ published rate card would be inventing a number this README is not entitled to.
 | NL parsing, safety | same | 0 hallucinations, 0 leaks, 0 over-extractions |
 | SOP citation, page@5 / MRR / support@5 | `python scripts/eval_sop_retrieval.py --retriever all --precedence both` | 100% / 0.873 / 100% |
 | Container contract, no daemon | `python scripts/verify_container_contract.py` | all checks pass |
-| Placeholder sensitivity | `python scripts/sensitivity_sweep.py --seeds 50` | [40 of 59 move a plan](docs/SENSITIVITY.md) |
+| Placeholder sensitivity | `python scripts/sensitivity_sweep.py --seeds 50` | [52 of 78 move a plan](docs/SENSITIVITY.md) |
 | Secret scan, tree and full history | `python scripts/scan_secrets.py` | 0 findings across 216 blobs |
 | Source documents match their checksums | `python scripts/fetch_sources.py --check` | 2 of 2 verified, **and re-verified on every CI run** |
 | DATA_SPEC conformance | `python scripts/check_data_spec.py` | [98/98 fields; 1 open conflict](docs/GAP_ANALYSIS.md) |
@@ -671,8 +671,17 @@ influence of a value nothing read.
 from a sweep**, and only one of them is a finding about the model. The other is a bug, and
 it is the one an SME must never be handed as though it were the first.
 
-Two things fixed it. `generate_scenario` now takes the parameters it is given, so a figure
-that lives on a record stays inside the ranking — the multi-engine cruise speed reappeared
+It was not the only one. Two more defects in the same sweep each produced a number that
+reads as a result: **nineteen placeholders had no band defined and were silently skipped**,
+fifteen of them supervision endurance terms feeding a hard constraint, which now hold seven
+of the top ten; and a **sign bug** clamped the negative `cutoff_minutes_from_sunset` to +1,
+a cutoff *after* sunset, which every scenario rejected — the sweep counted each rejection as
+a changed plan and ranked it **first at 100%**, above every real result. It scores 18% with
+the sign preserved. All three are written up with what each cost in
+[docs/SENSITIVITY.md](docs/SENSITIVITY.md).
+
+Two things fixed the first. `generate_scenario` now takes the parameters it is given, so a
+figure that lives on a record stays inside the ranking — the multi-engine cruise speed reappeared
 immediately at 52%, the highest score in the table. And
 [`tests/test_parameter_consumers.py`](tests/test_parameter_consumers.py) records every
 parameter read during a full run and fails if any parameter is never read, with an explicit
