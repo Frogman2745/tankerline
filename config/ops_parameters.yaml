@@ -168,10 +168,13 @@ parameters:
         alone never implies simultaneous coverage. Anything above one requires the
         scenario to state an explicit supervision group.
 
-    require_manual_approval_for_shared_coverage:
-      value: true
-      source: MODEL_ASSUMPTION
-      note: "TODO(SME): verify whether shared coverage needs dispatch/operations sign-off."
+    # A shared-coverage resource also carries `manual_approval_required` on its own
+    # record, which is where the scenario states it. A global boolean here duplicated that
+    # and was read by nothing.
+    #
+    # TODO(SME): whether shared coverage needs dispatch or operations sign-off is still an
+    # open question -- it is now asked in docs/SME_QUEUE.md rather than answered by a dead
+    # parameter that implied the answer was already configured.
 
   # ------------------------------------------------------------------------ night ops
   night_operations:
@@ -226,6 +229,48 @@ parameters:
       source: MODEL_ASSUMPTION
       todo_sme: true
       note: "TODO(SME): the official cutoff relative to sunset. 19:00 vs a 19:20 sunset."
+
+  synthetic_decision_window:
+    # WHEN A SCENARIO'S DECISION IS MADE. Only the seeded generator reads these.
+    #
+    # WHAT THIS REPLACED, because the replacement is the point. The decision hour used to
+    # be drawn from a hardcoded [6, 6, 7, 9, 11, 13, 15, 17], and 06:00 carried DOUBLE
+    # weight for a specific reason: it was then the only hour from which a drop could
+    # reach the sunrise half of the low-light band, back when start-up was modelled as an
+    # offset from sunrise. The SME's "usually around 8am" (2026-09-25) closed that band --
+    # it shuts around 07:15 and nothing launches until 08:00 -- so the weighting was
+    # tuning for a door that no longer opens.
+    #
+    # The cost was not cosmetic. 42 of 120 scenarios opened before start-up with 60 to 120
+    # minutes in which nothing could launch, and when every aircraft waits on the same
+    # gate, the differences in WHEN EACH ONE CAME AVAILABLE stop affecting the plan. A
+    # third of the corpus was measuring "who can be over the fire soonest after 08:00"
+    # instead of "who is closest now". SME direction 2026-09-25: draw from a realistic
+    # operational window instead.
+    #
+    # UNIFORM, DELIBERATELY. Weighting toward the afternoon burning period would be more
+    # realistic and is probably right, but it is a second invented claim on top of the
+    # window itself, and the last invented weighting is what this replaced. Uniform is the
+    # weaker assumption and the one that is easiest to correct.
+    first_hour_local:
+      value: 8
+      source: MODEL_ASSUMPTION
+      todo_sme: true
+      note: >-
+        TODO(SME): the earliest hour a dispatch decision is realistically made. Set to
+        start-up, so NO scenario now opens with a pre-start-up wait. That is a modelling
+        choice rather than an observation, and it is probably too clean: a dawn report and
+        a plan built while crews come on is a real situation. The proportion of a dispatch
+        day decided before start-up is the open question.
+    last_hour_local:
+      value: 18
+      source: MODEL_ASSUMPTION
+      todo_sme: true
+      note: >-
+        TODO(SME): the latest hour a decision is still worth making. 18:00 leaves an hour
+        to the 19:00 cutoff, which keeps the sunset half of the low-light band reachable
+        at all. Pushing it earlier would make CA_LOW_LIGHT_MULTI_ENGINE unreachable by
+        construction, which is the exact defect this corpus already had once.
 
   synthetic_aircraft:
     # CRUISE SPEED IS DATA, NOT POLICY, AND THIS BLOCK IS WHY IT STILL APPEARS HERE.
@@ -312,11 +357,6 @@ parameters:
   duty:
     # Phase 0 enforces exactly one duty check: the first sortie must fit inside the crew's
     # remaining duty. Full duty accounting is Phase 5.
-    enforce_first_sortie_only:
-      value: true
-      source: MODEL_ASSUMPTION
-      note: "Scope decision, not an operational limit. Phase 5 replaces this."
-
     minimum_remaining_duty_minutes:
       value: 30
       source: MODEL_ASSUMPTION
@@ -367,11 +407,16 @@ parameters:
         TYPE_3: {minimum: 800,  maximum: 1799,  ics_type: "3"}
         TYPE_4: {minimum: 0,    maximum: 799,   ics_type: "4"}
 
-    # SOURCED: CA_CISRM_2026 p.91, p.107. VLATs reload only at bases approved for VLAT.
-    vlat_requires_approved_reload_base:
-      value: true
-      source: CA_CISRM_2026
-      citation_page: "91"
+    # VLATs reload only at bases approved for VLAT -- SOURCED, CA_CISRM_2026 p.91 and
+    # p.107. THE RULE IS ENFORCED; the parameter that used to sit here was not.
+    #
+    # `vlat_requires_approved_reload_base: true` had an accessor and no caller. Compatibility
+    # is enforced structurally instead, by CATEGORY_REQUIRED_CODES and `site_admits` in
+    # routing.py, unconditionally and with the same citation. A configured switch that reads
+    # as governing a safety rule while nothing consults it is worse than no switch: set it
+    # to false and the rule stays on, so the file would be lying in the direction of
+    # appearing permissive. Deleted rather than wired up, because VLAT base approval is not
+    # a thing this model should offer to turn off.
 
   # ----------------------------------------------------------------------------- wind
 
@@ -419,15 +464,11 @@ parameters:
 
   objective:
     # All terms are integer-scaled; CP-SAT does not do floating point.
-    gallons_scale:
-      value: 1
-      source: MODEL_ASSUMPTION
-      note: "Gallons are already integral at the resolution that matters."
-
-    value_weight_scale:
-      value: 1
-      source: MODEL_ASSUMPTION
-      note: "Fixed-point denominator for value-at-risk weights."
+    # TWO FIXED-POINT SCALES USED TO SIT HERE, both at 1, and both read by nothing.
+    # solver/model.py rounds gallons inline with int(round(...)) and solver/context.py
+    # rounds value-at-risk the same way, so the scales were superseded and never removed.
+    # At 1 they were invisible: wiring them up would have changed no number, which is
+    # exactly why nobody noticed they were disconnected.
 
     # These are RELATIVE weights, and only their ratios matter. The delivered-capacity
     # term is value_at_risk x gallons, so for a high-value incident one productive

@@ -56,10 +56,10 @@ just becomes harder to talk to.
 | …checked on the closest-resource baseline | 0 |
 | Solver/validator capacity agreement across 40 scenarios | exact |
 | Infeasible scenarios returning named contradicting constraints | 100% |
-| Supervision rules exercised by the corpus | **10 of 10** |
+| Supervision rules exercised by the corpus | **9 of 10** &mdash; the tenth is blocked by a placeholder, see Known rough edges |
 | Baseline/solver disagreements on feasibility | 0 |
 | Test suite | **515 passed, 0 skipped in CI** — the source PDFs are fetched and checksum-verified on the runner |
-| Operational parameters awaiting SME verification | **79 of 110** |
+| Operational parameters awaiting SME verification | **80 of 107** |
 | NL parsing: hallucinated references / assignment leaks / over-extractions | **0 / 0 / 0** |
 | NL parsing: exact match *(offline provider only -- see below)* | 50/51 |
 | Supervision rules verified against the primary source PDF | **12 of 12 anchors** |
@@ -316,7 +316,7 @@ published rate card would be inventing a number this README is not entitled to.
 |---|---|---|
 | Hard-constraint violations, 120 scenarios | `pytest tests/test_zero_violations.py` | **0** on both plans |
 | Solver/validator capacity agreement | `pytest tests/test_capacity_agreement.py` | exact across 40 |
-| Supervision rule coverage | `pytest tests/test_rule_coverage.py` | 10 of 10 fire |
+| Supervision rule coverage | `pytest tests/test_rule_coverage.py` | 9 of 10 fire; the tenth's arithmetic is written down |
 | Rule anchors vs the primary source PDF | `pytest tests/test_sop_rule_provenance.py` | 12 of 12 |
 | NL parsing, exact match | `python scripts/eval_nl_parser.py` | 50/51 *(offline stub)* |
 | NL parsing, safety | same | 0 hallucinations, 0 leaks, 0 over-extractions |
@@ -391,7 +391,7 @@ Stated at Phase 0 rather than deferred to a release that might never arrive.
 
 ### The numbers are not real yet
 
-**79 of 110 operational parameters are placeholders.** Speeds, turnaround times,
+**80 of 107 operational parameters are placeholders.** Speeds, turnaround times,
 mobilization times, response radii, wind limits and every value-at-risk weight are invented
 figures that exist so the model runs. They are wrong until the subject-matter expert replaces them. Run
 `python scripts/todo_sme.py` for the current inventory.
@@ -628,7 +628,7 @@ Known, unfixed, and not going to be fixed by more code:
   category-wide limit was found for it in either primary source. `route_factor` used to
   hold this place at 1.0 and 66%; it now holds an SME's 1.15 for fixed wing, and the rotor
   figure is still extrapolated from that answer rather than given.
-- **Every operational figure is a placeholder.** 79 of 110 parameters are marked
+- **Every operational figure is a placeholder.** 80 of 107 parameters are marked
   `TODO(SME)`, and `tests/test_provenance_and_config.py` fails if that count drifts from
   what this README claims. A plan that respects them is arithmetically consistent and
   operationally unfounded.
@@ -653,6 +653,39 @@ Known, unfixed, and not going to be fixed by more code:
 - **No language model has been run.** Every parsing figure comes from a keyword stub.
 - **Nothing is deployed.** The image builds and runs green in CI, but it is not hosted anywhere and there is no live URL.
 
+### A measurement defect that made part of this ranking invalid
+
+Worth stating in full, because it is the kind of error that reads as a result.
+
+The placeholder sensitivity sweep varies one parameter at a time and counts the scenarios
+whose plan changes. For a run, it reported `cycle.default_cruise_speed_knots` at **0% for
+every delivery category** — which looks like a finding, *varying this changes no plan*, and
+was not one. Cruise speed had moved onto the aircraft record, so the solver read the record
+and never the config; but the generator built those records by loading parameters **from
+disk**, and the sweep's override lived in memory. `git grep default_cruise_knots` at that
+commit returns two lines: its own definition, and the supervision path. For a delivery
+aircraft the parameter had no consumer at all. The sweep was faithfully reporting the
+influence of a value nothing read.
+
+**A parameter with no consumer and a parameter with no influence produce identical output
+from a sweep**, and only one of them is a finding about the model. The other is a bug, and
+it is the one an SME must never be handed as though it were the first.
+
+Two things fixed it. `generate_scenario` now takes the parameters it is given, so a figure
+that lives on a record stays inside the ranking — the multi-engine cruise speed reappeared
+immediately at 52%, the highest score in the table. And
+[`tests/test_parameter_consumers.py`](tests/test_parameter_consumers.py) records every
+parameter read during a full run and fails if any parameter is never read, with an explicit
+list of the unreachable ones and a written reason for each.
+
+That audit then found five more parameters nothing read, including
+`airtanker.vlat_requires_approved_reload_base` — **sourced** to CISRM p.91 with a citation
+page, with an accessor, and with no caller. The rule itself is enforced, unconditionally, by
+`site_admits` in `routing.py`; the parameter was simply not consulted. A cited value that
+nothing reads is worse than an unverified one, because the citation is what persuades a
+reader not to check. All five are deleted, and the statements they encoded now live in prose
+beside the code that actually enforces them.
+
 ### Known rough edges
 
 - Deviation reasons are inferred heuristically. `UNEXPLAINED` is a real outcome, and
@@ -660,6 +693,12 @@ Known, unfixed, and not going to be fixed by more code:
 - The SEAT sunset+30 deadline never binds in day operations, because the official cutoff
   is always earlier. It is enforced and independently checked, but the sweep exercises it
   only through night-authorised incidents.
+- **`CA_LOW_LIGHT_MULTI_ENGINE` fires 0 times in 120 scenarios**, and the arithmetic is in
+  `tests/test_rule_coverage.py`. Start-up at 08:00 closes the sunrise band, and the 19:00
+  cutoff leaves the sunset band a ten-minute slice that no return leg fits inside. What
+  closes it is a *placeholder* cutoff blocking a *sourced* rule, which is why it is an open
+  SME question rather than an accepted gap. The corpus is deliberately not widened to force
+  it: this rule once sat at zero through a hardcoded constant, and that was a real defect.
 - The 120-scenario sweep runs on synthetic bases. Real-base scenarios are covered by
   `tests/test_sites.py` on three seeds, not across the whole sweep.
 - Base `available_materials` is inferred from site type: CISRM p.107 lists which aircraft

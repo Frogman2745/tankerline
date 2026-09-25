@@ -35,10 +35,7 @@ def value_at_risk(incident: Incident, params: OpsParameters) -> float:
     return score
 
 
-def scaled_value_at_risk(incident: Incident, params: OpsParameters) -> int:
-    """Integer-scaled value at risk.
-
-    CP-SAT does not do floating point, so weights become fixed-point integers. The
-    denominator lives in ops_parameters.yaml rather than being written here as a literal.
-    """
-    return int(round(value_at_risk(incident, params) * params.value_weight_scale))
+# `scaled_value_at_risk` used to live here, multiplying by a configured fixed-point
+# denominator. Nothing called it, and the denominator was 1, so wiring it up would have
+# changed no number -- which is why the disconnection went unnoticed. solver/context.py
+# rounds this score inline, as solver/model.py does for gallons.

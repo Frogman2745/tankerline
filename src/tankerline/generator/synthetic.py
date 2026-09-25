@@ -576,26 +576,15 @@ def generate_scenario(
     supervision_count = supervision_count if supervision_count is not None else rng.randint(2, 5)
 
     if decision_hour is None:
-        # Weighted toward the middle of the day, with BOTH ends of the light window
-        # represented.
-        #
-        # THE DOUBLE WEIGHT ON 06:00 NOW HAS NO PURPOSE, and this comment used to claim
-        # otherwise. It was added because 06:00 was the only hour from which a drop could
-        # land in the sunrise half of the low-light band, when start-up was modelled as
-        # an offset from sunrise. The SME then answered that start-up is "usually around
-        # 8am" (2026-09-25), and the band closes at sunrise + 30, about 07:15. No
-        # decision hour can reach it now: the weighting was tuning for a mechanism the
-        # answer removed.
-        #
-        # TWO CONSEQUENCES, BOTH LEFT DELIBERATELY UNFIXED pending a decision. 42 of 120
-        # scenarios have a decision time before start-up, so they open with 60 to 120
-        # minutes in which nothing can launch -- capacity.py:157 departs at
-        # max(available_at, start_up) -- which also flattens any difference in when
-        # individual aircraft came available. And 22 of those 42 are early for the reason
-        # above, which no longer exists. Changing the distribution changes every seeded
-        # scenario, including ones an SME has already judged, so it is a decision rather
-        # than a cleanup. See docs/SME_QUEUE.md.
-        decision_hour = rng.choice([6, 6, 7, 9, 11, 13, 15, 17])
+        # A realistic operational window, from ops_parameters.yaml rather than a literal
+        # here. The list it replaced was [6, 6, 7, 9, 11, 13, 15, 17], and the double
+        # weight on 06:00 was tuning for the sunrise low-light band -- which the SME's
+        # 08:00 start-up closed. See synthetic_decision_window in the config for what that
+        # cost and why this is uniform.
+        decision_hour = rng.randint(
+            int(params.value("synthetic_decision_window.first_hour_local")),
+            int(params.value("synthetic_decision_window.last_hour_local")),
+        )
     decision_time = BASE_DATE.replace(hour=decision_hour, minute=0)
 
     if use_real_bases:

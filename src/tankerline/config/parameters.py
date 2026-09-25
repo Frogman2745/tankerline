@@ -11,6 +11,7 @@ test can assert that separation never happens.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -29,6 +30,34 @@ DEFAULT_PARAMETERS_PATH = config_dir() / "ops_parameters.yaml"
 
 #: Source ids that mark a value as a placeholder rather than a sourced fact.
 ASSUMPTION_SOURCES = frozenset({"MODEL_ASSUMPTION", "SYNTHETIC_SCENARIO"})
+
+
+#: When not ``None``, every successful parameter read records its dotted path here.
+#:
+#: WHY THIS EXISTS. The sensitivity sweep ranked `cycle.default_cruise_speed_knots` for
+#: every delivery category at 0% for a run, and that 0% was not a measurement -- nothing
+#: read the parameter at all. A value with no consumer and a value with no influence
+#: produce identical output from a sweep, and only one of them is a finding about the
+#: model. Recording reads is the difference: a parameter nobody asked for cannot hide
+#: behind a plausible-looking zero.
+_READ_LOG: set[str] | None = None
+
+
+@contextmanager
+def record_parameter_reads() -> Iterator[set[str]]:
+    """Collect every parameter path read inside the block.
+
+    Not thread-safe and not meant to be: it exists for tests and audits, where a single
+    run is the whole point.
+    """
+    global _READ_LOG
+    previous, _READ_LOG = _READ_LOG, set()
+    try:
+        yield _READ_LOG
+    finally:
+        seen, _READ_LOG = _READ_LOG, previous
+        if previous is not None:
+            previous |= seen
 
 
 class MissingParameterError(KeyError):
@@ -97,6 +126,8 @@ class OpsParameters:
         node = self.node(dotted)
         if not isinstance(node, dict) or "value" not in node:
             raise MissingParameterError(f"{dotted!r} is a group, not a parameter")
+        if _READ_LOG is not None:
+            _READ_LOG.add(dotted)
         return Parameter(
             path=dotted,
             value=node["value"],
@@ -221,10 +252,6 @@ class OpsParameters:
         return bool(self.value("light.allow_computed_fallback"))
 
     @property
-    def vlat_requires_approved_reload_base(self) -> bool:
-        return bool(self.value("airtanker.vlat_requires_approved_reload_base"))
-
-    @property
     def ics_capacity_bands(self) -> dict[str, dict[str, Any]]:
         return dict(self.node("airtanker.ics_type_capacity_bands_gallons")["bands"])
 
@@ -254,10 +281,6 @@ class OpsParameters:
 
     def objective_weight(self, name: str) -> int:
         return int(self.value(f"objective.weights.{name}"))
-
-    @property
-    def value_weight_scale(self) -> int:
-        return int(self.value("objective.value_weight_scale"))
 
     @property
     def solver_max_time_seconds(self) -> float:

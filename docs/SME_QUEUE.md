@@ -52,12 +52,42 @@ It also has an effect worth knowing about. When every aircraft waits for the sam
 differences in *when each one came available* stop mattering, so those 42 scenarios measure
 "who can be over the fire soonest after 08:00" rather than "who is closest now".
 
-> **Is a 07:00 decision with an 08:00 first launch a situation you would actually be
-> planning in — and how much of a dispatch day is decided before start-up?**
+> **How much of a dispatch day is decided before start-up?**
 
-Nothing has been changed pending your answer. Redrawing the distribution re-rolls every
-seeded scenario, including any you have already judged, so it is your call and not a
-cleanup.
+**Answered and applied 2026-09-25:** *"decision times should be drawn from a realistic
+operational window."* Decision hours are now drawn uniformly from 08:00 to 18:00, from
+`synthetic_decision_window` in the config rather than a literal in the generator. **No
+scenario now opens with a pre-start-up wait — 0 of 120, down from 42.** That is almost
+certainly too clean in the other direction, since a dawn report and a plan built while
+crews come on is a real situation, so the proportion is the part still worth your answer.
+
+### And a third question, which the same change exposed
+
+`CA_LOW_LIGHT_MULTI_ENGINE` now fires **0 times in 120 scenarios**, and the reason is
+arithmetic, not a thin corpus:
+
+```
+sunrise 06:45   start-up 08:00   cutoff 19:00   sunset 19:20
+low-light band  +/- 30 min  (CA_CISRM_2026 p.89-90, SOURCED)
+  sunrise half  06:45 .. 07:15   closed: nothing is airborne before 08:00
+  sunset  half  18:50 .. 19:50   cutoff is 19:00, so the legal-and-in-band slice is
+                                 18:50 .. 19:00 -- TEN MINUTES -- and a last drop must
+                                 precede wheels-down by a full return leg, 15 to 30 min
+                                 for a multi-engine at these distances
+```
+
+So no legal drop can land in the sunset band **at any distance**. What closes it is
+`cutoff_minutes_from_sunset: -20`, which is **my placeholder**, while the 30-minute band is
+**cited to the CISRM**. A placeholder is making a sourced rule impossible to exercise, and a
+cutoff nearer sunset would make it reachable immediately.
+
+> **How far before sunset is the official cutoff, really?** And is a multi-engine retardant
+> drop inside the last half hour before sunset something that happens at all, or is the
+> sunrise half the only part of that rule that ever applies in practice?
+
+The corpus has deliberately **not** been widened to force this rule to fire. Earlier in this
+project it sat at zero through a hardcoded constant, which was a real defect found by
+tracing; the difference now is that the mechanism is measured and written down.
 
 ## Part B — the top 10 placeholder values
 

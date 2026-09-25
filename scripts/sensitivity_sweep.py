@@ -115,6 +115,34 @@ FAMILY_BANDS: list[tuple[str, float, float, str]] = [
         1.3,
         "great-circle vs flown track; 1.0 is straight-line and cannot go lower",
     ),
+    # THE THREE BELOW HAD NO BAND, so they were skipped rather than scored, and a skipped
+    # parameter is as invisible to this ranking as an unread one. Fifteen of the nineteen
+    # skips were supervision endurance terms -- which feed a HARD constraint, so they could
+    # have been top-ranked and nobody would have known. "Not measured" printed next to a
+    # top ten reads as "not important"; that is the same mistake as reporting a 0% for a
+    # parameter with no consumer.
+    (
+        "supervision.endurance",
+        0.5,
+        1.5,
+        "airframe endurance, reserve and time on station differ by platform, not by 3x",
+    ),
+    (
+        "recovery.max_home_base_detour_nm",
+        0.25,
+        2.0,
+        "a deliberately generous placeholder, so the plausible range around it is wide",
+    ),
+    (
+        "synthetic_light_times.cutoff_minutes_from_sunset",
+        0.25,
+        2.0,
+        "how far before sunset the official cutoff falls; -5 to -40 spans the plausible day",
+    ),
+    # DELIBERATELY UNBANDED: synthetic_decision_window.first_hour_local and
+    # last_hour_local. A multiplier on a clock hour is not a plausible range -- 0.5x of
+    # 08:00 is 04:00 -- and the window's effect is better measured by moving it as a whole
+    # than by scaling one end. Reported as unmeasured rather than given a fake band.
 ]
 
 
@@ -206,6 +234,33 @@ def band_for(path: str) -> tuple[float, float, str] | None:
     return None
 
 
+def scaled_band(shipped, low_mult: float, high_mult: float):
+    """The low and high ends of a parameter's band.
+
+    THE `max(1, ...)` THIS REPLACED WAS A BUG, and it produced a 100% score rather than a
+    crash report. `synthetic_light_times.cutoff_minutes_from_sunset` is -20 -- twenty
+    minutes BEFORE sunset -- and clamping an integer band to at least 1 turned both ends
+    into +1, a cutoff AFTER sunset, which every scenario then rejected. The sweep counted
+    each rejection as "the plan changed" and ranked the parameter first at 100%.
+
+    So a guard written for positive minutes invented the single most influential parameter
+    in the model. Sign is preserved now, and a negative value's band runs from nearest zero
+    to furthest from it.
+    """
+    if isinstance(shipped, float):
+        return round(shipped * low_mult, 3), round(shipped * high_mult, 3)
+    if not shipped:
+        return 0, 0
+    low, high = round(shipped * low_mult), round(shipped * high_mult)
+    if shipped > 0:
+        # Never collapse a positive limit to zero: a 0-minute mobilization is not a
+        # plausible end of a band, it is a different model.
+        low, high = max(1, low), max(1, high)
+    else:
+        low, high = min(-1, low), min(-1, high)
+    return (low, high) if low <= high else (high, low)
+
+
 def set_at(raw: dict, dotted: str, value) -> None:
     node = raw["parameters"]
     parts = dotted.split(".")
@@ -249,11 +304,7 @@ def main(argv: list[str] | None = None) -> int:
             skipped.append(path)
             continue
         low_mult, high_mult, why = band
-        if isinstance(shipped, float):
-            low, high = round(shipped * low_mult, 3), round(shipped * high_mult, 3)
-        else:
-            low = max(1, round(shipped * low_mult)) if shipped else 0
-            high = max(1, round(shipped * high_mult)) if shipped else 0
+        low, high = scaled_band(shipped, low_mult, high_mult)
 
         changed_seeds: set[int] = set()
         changes: dict[str, int] = {}

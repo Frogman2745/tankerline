@@ -118,7 +118,7 @@ def test_sourced_values_are_not_marked_as_placeholders(params: OpsParameters) ->
     for path in (
         "light.low_light_band_minutes",
         "light.seat_on_ground_by_sunset_plus_minutes",
-        "airtanker.vlat_requires_approved_reload_base",
+        "night_operations.max_flight_time_from_host_base_minutes",
     ):
         parameter = params.parameter(path)
         assert parameter.source == "CA_CISRM_2026"
