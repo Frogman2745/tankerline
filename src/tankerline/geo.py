@@ -11,6 +11,7 @@ from __future__ import annotations
 from math import asin, cos, radians, sin, sqrt
 
 from tankerline.config.parameters import OpsParameters
+from tankerline.domain.enums import WingType
 
 
 def haversine_nm(
@@ -33,8 +34,18 @@ def distance_nm(
     origin: tuple[float, float],
     destination: tuple[float, float],
     params: OpsParameters,
+    wing: WingType | None = None,
 ) -> float:
-    """Configured distance between two points, in nautical miles."""
+    """Distance between two points in nautical miles, as the given wing would fly it.
+
+    ``wing=None`` means the great-circle distance with NO routing factor. That is the
+    right answer for a geometric question -- "which airtanker base is nearest this fire"
+    -- where inflating every candidate by the same multiplier changes the number without
+    changing the answer, and where there is no aircraft whose wing type to use.
+
+    Passing a wing applies that wing's factor, because a rotor following terrain and
+    drainages does not fly the same track as a fixed wing crossing them.
+    """
     raw = haversine_nm(
         origin[0],
         origin[1],
@@ -42,7 +53,7 @@ def distance_nm(
         destination[1],
         earth_radius_nm=params.earth_radius_nm,
     )
-    return raw * params.route_factor
+    return raw if wing is None else raw * params.route_factor(wing)
 
 
 def transit_minutes(distance: float, cruise_speed_knots: float) -> float:

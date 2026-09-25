@@ -252,6 +252,13 @@ parameters:
   # ----------------------------------------------------------------------------- wind
 
   wind:
+    # NO PUBLISHED CATEGORY-WIDE LIMIT FOUND. A full-text search of CISRM 2026 (202 pages)
+    # and NWCG PMS 505 (135 pages) returned no sustained-wind limit by aircraft category.
+    # These stay per category and stay TODO(SME) because that is what they are: modelling
+    # assumptions with no source, not transcriptions. They are NOT dead any more -- wind is
+    # a hard constraint in both engines as of 2026-09-24 -- which is exactly why the values
+    # now matter.
+
     # Maximum sustained wind at the incident at which a category may work.
     # No public source for these was available to the author; every value is a placeholder.
     max_sustained_wind_knots:
@@ -329,12 +336,35 @@ parameters:
       source: DERIVED_VALUE
       note: "Mean Earth radius in nautical miles. Not an operational parameter."
 
-    # Multiplier applied to great-circle distance to approximate a real routing.
+    # Multiplier applied to great-circle distance to approximate a real flown track.
     # Phase 0 models no terrain, airspace or TFRs; this is the crudest possible stand-in.
+    #
+    # SPLIT 2026-09-24 into fixed-wing and rotor-wing. They do not route alike: a rotor
+    # follows terrain and drainages where a fixed wing flies over them, and the old single
+    # figure forced one answer onto both.
+    #
+    # The SME supplied 1.15 BEFORE the split existed, so it is recorded against fixed wing
+    # -- the case they were most likely picturing -- and carried across to rotor wing as a
+    # starting point rather than an answer. The rotor value stays todo_sme for that reason.
     route_factor:
-      value: 1.0
-      source: MODEL_ASSUMPTION
-      note: "TODO(SME): verify. 1.0 means straight-line distance is used unmodified."
+      by_wing:
+        FIXED_WING:
+          value: 1.15
+          source: SME_JUDGMENT
+          note: >-
+            Supplied by the project SME 2026-09-24 as a single figure, before this
+            parameter was split by wing type. Not from a published table.
+        ROTOR_WING:
+          value: 1.15
+          source: MODEL_ASSUMPTION
+          todo_sme: true
+          note: >-
+            TODO(SME): NOT the SME's figure. The SME gave one number for all aircraft
+            before this parameter was split by wing type; carrying it across to rotors is
+            an extrapolation by the codebase author, so it is labelled as the assumption
+            it is. Confirm whether a rotor routes longer than a fixed wing for the same
+            pair of points -- terrain following and drainage routing suggest it might, and
+            the sweep ranks this parameter first, so the difference would matter.
 
   # -------------------------------------------------------------------------- solver
 

@@ -90,6 +90,50 @@ AIRTANKER_CATEGORIES: frozenset[AircraftCategory] = frozenset(
 )
 
 
+class WingType(StrEnum):
+    """Fixed wing or rotor wing.
+
+    Exists because they do not route alike: a rotor follows terrain and drainages where a
+    fixed wing flies over them, so the great-circle-to-flown-track multiplier differs. It
+    is derived from the category rather than stored, because an aircraft category already
+    determines it and two fields that must agree eventually disagree.
+    """
+
+    FIXED_WING = "FIXED_WING"
+    ROTOR_WING = "ROTOR_WING"
+
+
+#: Which wing type each category flies on. Exhaustive: `wing_type_of` raises on a category
+#: missing here rather than picking a default, because a default would silently apply a
+#: fixed-wing routing factor to a helicopter.
+WING_TYPE_BY_CATEGORY: dict[AircraftCategory, WingType] = {
+    AircraftCategory.HELICOPTER: WingType.ROTOR_WING,
+    AircraftCategory.MULTI_ENGINE_AIRTANKER: WingType.FIXED_WING,
+    AircraftCategory.SINGLE_ENGINE_AIRTANKER: WingType.FIXED_WING,
+    AircraftCategory.VLAT: WingType.FIXED_WING,
+    AircraftCategory.MAFFS: WingType.FIXED_WING,
+    AircraftCategory.WATER_SCOOPER: WingType.FIXED_WING,
+    AircraftCategory.AIR_TACTICAL: WingType.FIXED_WING,
+    AircraftCategory.LEAD_PLANE: WingType.FIXED_WING,
+    AircraftCategory.ASM: WingType.FIXED_WING,
+}
+
+
+def wing_type_of(category: AircraftCategory) -> WingType:
+    """The wing type for a category, or a loud failure.
+
+    HLCO supervision flies on a helicopter and every other supervision role on a fixed
+    wing, which is why this is keyed on category rather than on role.
+    """
+    try:
+        return WING_TYPE_BY_CATEGORY[category]
+    except KeyError:  # pragma: no cover - guarded by a test over every category
+        raise KeyError(
+            f"{category.value} has no wing type. Add it to WING_TYPE_BY_CATEGORY rather "
+            "than defaulting: a default would route a rotor like a fixed wing."
+        ) from None
+
+
 class ICSType(StrEnum):
     """Airtanker ICS type. Capacity bands are defined in ops_parameters.yaml.
 
@@ -397,6 +441,11 @@ class SourceType(StrEnum):
     LIVE_OPERATIONAL_STATUS = "LIVE_OPERATIONAL_STATUS"
     LOCAL_POLICY = "LOCAL_POLICY"
     USER_PROVIDED = "USER_PROVIDED"
+    #: A value supplied by the project's subject-matter expert from operational
+    #: experience, not transcribed from a document. Ranks below a published source and
+    #: above a model assumption -- and unlike either, it cannot be checked by re-reading
+    #: a page, so it carries the expert's name and the date they gave it.
+    SME_JUDGMENT = "SME_JUDGMENT"
     MODEL_ASSUMPTION = "MODEL_ASSUMPTION"
     DERIVED_VALUE = "DERIVED_VALUE"
     SYNTHETIC_SCENARIO = "SYNTHETIC_SCENARIO"

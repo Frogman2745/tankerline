@@ -17,7 +17,12 @@ from typing import Any
 
 import yaml
 
-from tankerline.domain.enums import AircraftCategory, DeliverySystem, SupervisionRole
+from tankerline.domain.enums import (
+    AircraftCategory,
+    DeliverySystem,
+    SupervisionRole,
+    WingType,
+)
 from tankerline.paths import config_dir
 
 DEFAULT_PARAMETERS_PATH = config_dir() / "ops_parameters.yaml"
@@ -185,9 +190,14 @@ class OpsParameters:
     def earth_radius_nm(self) -> float:
         return float(self.value("geometry.earth_radius_nm"))
 
-    @property
-    def route_factor(self) -> float:
-        return float(self.value("geometry.route_factor"))
+    def route_factor(self, wing: WingType) -> float:
+        """Great-circle to flown-track multiplier, per wing type.
+
+        No default. A caller that does not know the wing is asking a geometric question
+        ("which base is nearest") rather than a routing one, and should pass wing=None to
+        `distance_nm` instead of guessing a multiplier.
+        """
+        return float(self.value(f"geometry.route_factor.by_wing.{wing.value}"))
 
     @property
     def default_max_incidents_per_supervisor(self) -> int:

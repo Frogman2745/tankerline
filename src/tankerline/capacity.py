@@ -29,7 +29,7 @@ from math import floor
 
 from tankerline.config.parameters import OpsParameters
 from tankerline.domain.aircraft import Aircraft, ResolvedAircraftState
-from tankerline.domain.enums import AircraftCategory, MissionCapability
+from tankerline.domain.enums import AircraftCategory, MissionCapability, wing_type_of
 from tankerline.domain.incident import Incident
 from tankerline.domain.site import Site
 from tankerline.geo import distance_nm, transit_minutes
@@ -167,10 +167,12 @@ def compute_capacity(
         )
 
     # --- reach ------------------------------------------------------------------------
+    wing = wing_type_of(category)
     leg_nm = distance_nm(
         (state.origin_latitude, state.origin_longitude),
         (incident.latitude, incident.longitude),
         params,
+        wing,
     )
     # Wind is a hard limit, checked before anything is computed about the sortie: an
     # aircraft that may not fly in this wind has no capacity to calculate. None means the

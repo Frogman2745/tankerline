@@ -15,7 +15,7 @@ from tankerline.capacity import Capacity, build_capacity_table
 from tankerline.config.parameters import OpsParameters
 from tankerline.config.rules import RuleSet
 from tankerline.domain.aircraft import ResolvedAircraftState
-from tankerline.domain.enums import AircraftCategory, SupervisionRole
+from tankerline.domain.enums import AircraftCategory, SupervisionRole, wing_type_of
 from tankerline.domain.incident import DemandCap, Incident
 from tankerline.domain.scenario import Scenario
 from tankerline.domain.supervision import SupervisionResource
@@ -161,7 +161,12 @@ def build_supervision_reach(
                     )
                     continue
 
-            nm = distance_nm(position, (incident.latitude, incident.longitude), params)
+            nm = distance_nm(
+                position,
+                (incident.latitude, incident.longitude),
+                params,
+                wing_type_of(speed_category),
+            )
             leg_minutes = transit_minutes(nm, knots)
 
             # REACH IS AN ENDURANCE BUDGET, NOT A RADIUS.

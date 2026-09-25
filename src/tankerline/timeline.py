@@ -68,6 +68,9 @@ def nearest_light_time_base(
     ingested from the FAA dataset cannot be measured against, and guessing where it is
     would be worse than admitting the gap.
     """
+    # wing=None on purpose: this asks which base is NEAREST, not how an aircraft would
+    # route there. Inflating every candidate by the same factor changes the number without
+    # changing the answer, and there is no aircraft here whose wing type to use.
     candidates = [
         site for site in sites if site.site_type in LIGHT_TIME_SITE_TYPES and site.has_coordinates
     ]

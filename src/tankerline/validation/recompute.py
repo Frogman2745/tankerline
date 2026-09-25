@@ -29,6 +29,8 @@ from tankerline.domain.enums import (
     MissionCapability,
     SiteOperationalStatus,
     SiteType,
+    WingType,
+    wing_type_of,
 )
 from tankerline.domain.incident import Incident
 from tankerline.domain.site import Site
@@ -54,11 +56,22 @@ class RecomputedCapacity:
     problem: str = ""
 
 
-def _distance(lat1: float, lon1: float, lat2: float, lon2: float, params: OpsParameters) -> float:
-    return (
-        haversine_nm(lat1, lon1, lat2, lon2, earth_radius_nm=params.earth_radius_nm)
-        * params.route_factor
-    )
+def _distance(
+    lat1: float,
+    lon1: float,
+    lat2: float,
+    lon2: float,
+    params: OpsParameters,
+    wing: WingType,
+) -> float:
+    """Re-derived here rather than calling geo.distance_nm, deliberately.
+
+    The validator is a second opinion or it is nothing. Sharing the routing arithmetic
+    with the solver would make agreement on it automatic.
+    """
+    return haversine_nm(
+        lat1, lon1, lat2, lon2, earth_radius_nm=params.earth_radius_nm
+    ) * params.route_factor(wing)
 
 
 def _material_for(aircraft: Aircraft, incident: Incident) -> Material | None:
@@ -186,7 +199,14 @@ def find_refill_site(
         if not _codes_admit(aircraft, site):
             continue
 
-        d = _distance(incident.latitude, incident.longitude, site.latitude, site.longitude, params)
+        d = _distance(
+            incident.latitude,
+            incident.longitude,
+            site.latitude,
+            site.longitude,
+            params,
+            wing_type_of(aircraft.aircraft_category),
+        )
         if d < best_distance:
             best_distance = d
             best_site = site
@@ -247,7 +267,14 @@ def recompute_capacity(
                 f"{wind_limit:.0f} kt limit for {category.value}"
             )
 
-    distance = _distance(origin[0], origin[1], incident.latitude, incident.longitude, params)
+    distance = _distance(
+        origin[0],
+        origin[1],
+        incident.latitude,
+        incident.longitude,
+        params,
+        wing_type_of(category),
+    )
     radius = params.max_response_radius_nm(category)
     if distance > radius:
         return RecomputedCapacity(

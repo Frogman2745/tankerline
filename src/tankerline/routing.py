@@ -29,6 +29,7 @@ from tankerline.domain.enums import (
     MissionCapability,
     SiteOperationalStatus,
     SiteType,
+    wing_type_of,
 )
 from tankerline.domain.incident import Incident
 from tankerline.domain.site import Site
@@ -244,6 +245,7 @@ def nearest_refill_site(
                     (incident.latitude, incident.longitude),
                     (site.latitude, site.longitude),  # type: ignore[arg-type]
                     params,
+                    wing_type_of(aircraft.aircraft_category),
                 ),
             )
         )
