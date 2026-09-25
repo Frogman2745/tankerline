@@ -278,12 +278,21 @@ def test_a_supervisor_without_a_cruise_speed_is_refused(params, ruleset) -> None
 def test_reach_reads_this_supervisors_speed_and_not_its_roles(params, ruleset) -> None:
     """The mutation this catches: putting `synthetic_cruise_knots(category)` back.
 
-    Two supervisors of the SAME role, in the same place, at different speeds. If reach
-    went back to a role figure both would get identical transit legs, and every assertion
-    below would still pass except this one.
+    Two supervisors of the SAME role, in the same place, at different speeds, and an
+    incident moved close enough that BOTH reach it. The closeness is the point. The first
+    version of this test allowed for one of them being refused, and under the mutation
+    both were refused for unrelated reasons, so the branch that compares arrival times
+    never ran and the test passed. That is the same conditional escape hatch that let a
+    deleted night-ops rule through earlier in this project: a test that only checks the
+    interesting thing when conditions happen to allow it is not checking it.
     """
     scenario = generate_scenario(13)
     original = scenario.supervision_resources[0]
+    base = next(
+        site
+        for site in scenario.sites
+        if site.site_id == original.current_location_id and site.has_coordinates
+    )
 
     def clone(suffix: str, knots: float):
         return original.model_copy(
@@ -293,25 +302,38 @@ def test_reach_reads_this_supervisors_speed_and_not_its_roles(params, ruleset) -
             }
         )
 
+    # Roughly 12 nm north of the supervisor's base, no wind reported, day operations:
+    # nothing but speed can decide the arrival time.
+    near = scenario.incidents[0].model_copy(
+        update={
+            "latitude": base.latitude + 0.2,
+            "longitude": base.longitude,
+            "sustained_wind_knots": None,
+            "night_ops_authorized": False,
+        }
+    )
+    # The other incidents stay: an aircraft committed to one of them has no resolvable
+    # position once it is removed, and the scenario refuses to load at all.
     paired = scenario.model_copy(
-        update={"supervision_resources": (clone("SLOW", 90.0), clone("FAST", 260.0))}
+        update={
+            "incidents": (near,) + scenario.incidents[1:],
+            "supervision_resources": (clone("SLOW", 90.0), clone("FAST", 260.0)),
+        }
     )
     reach = _reach(paired, params, ruleset)
-    incident_id = scenario.incidents[0].incident_id
-    slow = reach[(f"{original.supervision_resource_id}-SLOW", incident_id)]
-    fast = reach[(f"{original.supervision_resource_id}-FAST", incident_id)]
+    slow = reach[(f"{original.supervision_resource_id}-SLOW", near.incident_id)]
+    fast = reach[(f"{original.supervision_resource_id}-FAST", near.incident_id)]
 
+    assert slow.reachable and fast.reachable, (
+        f"both should reach an incident 12 nm from their own base: "
+        f"slow={slow.reason!r} fast={fast.reason!r}"
+    )
     assert slow.distance_nm == fast.distance_nm, "the two differ only in speed"
-    if slow.reachable and fast.reachable:
-        assert slow.arrival_at is not None and fast.arrival_at is not None
-        assert slow.arrival_at > fast.arrival_at, (
-            "both supervisors arrived at the same time from the same place at 90 and 260 "
-            "knots, so reach is not reading the record"
-        )
-    else:
-        assert not slow.reachable, (
-            "the 90 kt supervisor was not the one refused; reach is not reading the record"
-        )
+    assert slow.arrival_at is not None and fast.arrival_at is not None
+    assert slow.arrival_at > fast.arrival_at, (
+        "both supervisors arrived at the same time from the same place at 90 and 260 "
+        "knots, so reach is not reading the record"
+    )
 
 
 def test_the_corpus_gives_supervisors_of_one_role_different_speeds() -> None:
