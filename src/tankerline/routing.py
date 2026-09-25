@@ -140,6 +140,18 @@ def primary_material(aircraft: Aircraft, incident: Incident) -> Material | None:
     return None
 
 
+#: Where an aircraft may land to recover. A dip site is not a landing site.
+RECOVERY_SITE_TYPES = frozenset(
+    {
+        SiteType.AIRTANKER_BASE,
+        SiteType.AIRTANKER_RELOAD_BASE,
+        SiteType.HOME_BASE,
+        SiteType.HELIBASE,
+        SiteType.HELITACK_BASE,
+    }
+)
+
+
 def candidate_site_types(aircraft: Aircraft, material: Material) -> frozenset[SiteType]:
     """Site types this aircraft may use to take on ``material``.
 
@@ -279,3 +291,82 @@ def nearest_refill_site(
         reason=f"nearest site admitting {aircraft.aircraft_category.value} for {material.value}",
         unknown_compatibility_site_ids=tuple(unknown),
     )
+
+
+@dataclass(frozen=True)
+class Recovery:
+    """Where an aircraft lands after its last drop, and how far that is."""
+
+    site: Site | None
+    distance_nm: float
+    reason: str
+
+    @property
+    def is_resolvable(self) -> bool:
+        return self.site is not None
+
+
+def recovery_site(
+    aircraft: Aircraft,
+    incident: Incident,
+    sites: tuple[Site, ...],
+    params: OpsParameters,
+    at: datetime | None = None,
+) -> Recovery:
+    """Where this aircraft recovers after working this incident.
+
+    SME answer 2026-09-24: the home base by default, the nearest compatible base when the
+    home base is unavailable, incompatible, or too far.
+
+    This exists because the model previously had no concept of an aircraft going home, so
+    every time-of-day limit was enforced against the last drop rather than the landing --
+    scoring as legal a plan whose aircraft was still airborne well past the cutoff.
+
+    A recovery that cannot be resolved is NOT silently treated as zero distance. The
+    caller must decide what an aircraft with nowhere to land means; pretending it lands
+    instantly is how the original defect worked.
+    """
+    candidates = [
+        site
+        for site in sites
+        if site.site_type in RECOVERY_SITE_TYPES
+        and site.has_coordinates
+        and site.operational_status is not SiteOperationalStatus.CLOSED
+        and site_admits(aircraft, site)[0]
+    ]
+    if not candidates:
+        return Recovery(None, 0.0, f"no open compatible base admits {aircraft.aircraft_id}")
+
+    here = (incident.latitude, incident.longitude)
+    wing = wing_type_of(aircraft.aircraft_category)
+
+    def leg(site: Site) -> float:
+        return distance_nm(here, (site.latitude, site.longitude), params, wing)
+
+    nearest = min(candidates, key=leg)
+    nearest_nm = leg(nearest)
+
+    if not params.home_base_recovery_preferred:
+        return Recovery(nearest, nearest_nm, "nearest compatible base")
+
+    home = next((s for s in candidates if s.site_id == aircraft.home_base_id), None)
+    if home is None:
+        return Recovery(
+            nearest,
+            nearest_nm,
+            f"home base {aircraft.home_base_id} is unavailable or does not admit this "
+            f"aircraft; nearest compatible base used",
+        )
+
+    home_nm = leg(home)
+    detour = home_nm - nearest_nm
+    if detour > params.max_home_base_detour_nm:
+        return Recovery(
+            nearest,
+            nearest_nm,
+            f"home base {home.site_id} is {detour:.0f} nm further than the nearest "
+            f"compatible base, beyond the {params.max_home_base_detour_nm:.0f} nm "
+            f"threshold; nearest used",
+        )
+
+    return Recovery(home, home_nm, f"home base {home.site_id}")

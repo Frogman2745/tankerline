@@ -343,10 +343,19 @@ def recompute_capacity(
 
     first_sortie = mobilization + minutes_to_fire + minutes_to_refill
 
-    if first_arrival > effective_end:
+    # THE RETURN LEG, re-derived here rather than taken from the solver's capacity. The
+    # aircraft must be wheels down by effective_end, so the last drop has to fall a full
+    # leg home before it. Recomputed independently -- including which base it recovers to
+    # -- because a validator that shares this arithmetic agrees by construction.
+    recovery = _recovery_leg_minutes(aircraft, incident, sites, params, speed)
+    if recovery is None:
+        return nothing(f"{aircraft.aircraft_id} has nowhere to land after its last drop")
+    latest_last_drop = effective_end - timedelta(minutes=recovery)
+
+    if first_arrival > latest_last_drop:
         sorties = 0
     else:
-        available_minutes = (effective_end - first_arrival).total_seconds() / 60.0
+        available_minutes = (latest_last_drop - first_arrival).total_seconds() / 60.0
         sorties = 1 + int(available_minutes // cycle)
 
     return RecomputedCapacity(
@@ -362,3 +371,53 @@ def recompute_capacity(
         first_sortie_minutes=first_sortie,
         effective_end=effective_end,
     )
+
+
+def _recovery_leg_minutes(
+    aircraft: Aircraft,
+    incident: Incident,
+    sites: tuple[Site, ...],
+    params: OpsParameters,
+    speed_knots: float,
+) -> float | None:
+    """Minutes from the incident to wherever this aircraft lands, or None if nowhere.
+
+    Deliberately NOT a call to routing.recovery_site. The validator re-derives the whole
+    decision -- which bases are candidates, whether the home base is admissible, whether
+    the detour is too far -- so that agreement with the solver is a finding rather than a
+    consequence of shared code.
+    """
+    wing = wing_type_of(aircraft.aircraft_category)
+    landing_types = {
+        SiteType.AIRTANKER_BASE,
+        SiteType.AIRTANKER_RELOAD_BASE,
+        SiteType.HOME_BASE,
+        SiteType.HELIBASE,
+        SiteType.HELITACK_BASE,
+    }
+    usable = [
+        site
+        for site in sites
+        if site.site_type in landing_types
+        and site.has_coordinates
+        and site.operational_status is not SiteOperationalStatus.CLOSED
+        and _codes_admit(aircraft, site)
+    ]
+    if not usable:
+        return None
+
+    def leg(site: Site) -> float:
+        return _distance(
+            incident.latitude, incident.longitude, site.latitude, site.longitude, params, wing
+        )
+
+    nearest_nm = min(leg(site) for site in usable)
+
+    if params.home_base_recovery_preferred:
+        home = next((s for s in usable if s.site_id == aircraft.home_base_id), None)
+        if home is not None:
+            home_nm = leg(home)
+            if home_nm - nearest_nm <= params.max_home_base_detour_nm:
+                return (home_nm / speed_knots) * 60.0
+
+    return (nearest_nm / speed_knots) * 60.0

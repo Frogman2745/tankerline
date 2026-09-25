@@ -183,6 +183,34 @@ parameters:
         One hour of FLIGHT TIME, not distance -- so it converts through the aircraft's own
         cruise speed and is not a radius. Applies only when night_ops_authorized.
 
+  # ---------------------------------------------------------------------- recovery
+  recovery:
+    # WHERE AN AIRCRAFT GOES AFTER ITS LAST DROP. The model had no answer, so every
+    # time-of-day limit was enforced against the last drop instead of the landing, and a
+    # plan whose final drop fell one minute inside the cutoff was scored as legal while
+    # the aircraft was still airborne. 826 of 948 late-day assignments sat within an hour
+    # of the cutoff.
+    #
+    # SME answer 2026-09-24: default to the home base; use the nearest compatible base
+    # when the home base is unavailable, incompatible, or too far.
+    home_base_preferred:
+      value: true
+      source: SME_JUDGMENT
+      note: >-
+        Supplied by the project SME 2026-09-24. An aircraft recovers to its own base
+        unless something prevents it.
+
+    # "Too far" needs a number and the SME did not give one.
+    max_home_base_detour_nm:
+      value: 200
+      source: MODEL_ASSUMPTION
+      todo_sme: true
+      note: >-
+        TODO(SME): beyond how much FURTHER than the nearest compatible base is a home-base
+        recovery no longer the right call? 200 nm is a placeholder chosen to be generous
+        enough to rarely bind, so that when it does bind it is visible rather than silently
+        shaping every plan.
+
   # ---------------------------------------------------------------------------- duty
 
   duty:

@@ -19,7 +19,7 @@ CISRM conflicts first, as requested.
 
 | # | Spec item | Verdict |
 |---|---|---|
-| **C1** | §5 SEAT daylight — "on the ground by official sunset + 30" | **CONFLICTS** |
+| **C1** | §5 SEAT daylight and the daylight cutoff | **FIXED 2026-09-24** — wheels-down is now the bound; see the regression it caused |
 | **C2** | §5 Requirement states | **RESOLVED 2026-09-24** — `UNKNOWN` added, unsupported waiver removed |
 | **C3** | §5 `FEDERAL` profile | **CORRECTED** — my original claim was wrong; see below. Refusal message improved |
 | C4 | §5 Supervision resource `current_status` | **PARTIAL** — present as `resource_status` |
@@ -389,3 +389,47 @@ Phase 0 explicitly does not model).
 **Recommendation:** do not enable the profile until every row above either fires in the
 corpus or is explicitly marked unimplemented. A partially-populated ruleset is the same
 false assurance as an empty one, just harder to notice.
+
+---
+
+## Open regression: `CA_LOW_LIGHT_MULTI_ENGINE` no longer fires
+
+The return-leg correction (C1) closed a real safety gap and opened a coverage one. This is
+recorded here rather than smoothed over, because a rule that never fires contributes no
+violations and is indistinguishable from one that is never violated — the exact defect
+this project has found three times elsewhere.
+
+**The rule** needs a multi-engine airtanker retardant drop within 30 minutes of official
+sunrise or sunset.
+
+**The sunset half closed by construction.** Wheels-down is now the binding limit, so a last
+drop must fall a full leg home before the official cutoff — and the cutoff is at or before
+sunset. There is no longer any way for a drop to land in the sunset band and still recover
+legally. That is the correction working, not a bug.
+
+**The sunrise half was never reachable**, and four attempts to make it so all failed:
+
+| Attempt | Result |
+|---|---|
+| Add early decision hours (06:00, 07:00) | 1 firing in 120 |
+| Reweight toward 05:00–06:00 | 0 |
+| Move an airtanker base to ~12 nm from the fire | 1 |
+| Set `available_at` to the decision time, duty to 480 min | 0 |
+| Hard-pin the aircraft to the incident | 0 |
+
+First drops land **45–75 minutes after sunrise** even from a base 12 nm away, against a
+30-minute band. A 06:00 decision with 15 minutes of mobilization and a 2-minute transit
+should put the first drop near 06:17; the observed figure is 07:32. **The cause of that
+45-minute floor is not understood**, and finding it is the first step.
+
+Two questions, one engineering and one for the SME:
+
+1. What actually sets `first_arrival` in that case? The arithmetic in `capacity.py` does
+   not obviously account for it, and every other explanation was ruled out above.
+2. **Do multi-engine airtankers fly dawn initial attack** in a way this model should
+   represent? If they are rarely airborne inside the sunrise band in practice, the honest
+   answer may be that this rule is genuinely hard to trigger and the corpus is right.
+
+Until then `tests/test_rule_coverage.py::KNOWN_UNREACHABLE` carries one entry, and
+`test_the_unreachable_list_does_not_grow` asserts it stays at one and that nothing on it
+has quietly started working again.

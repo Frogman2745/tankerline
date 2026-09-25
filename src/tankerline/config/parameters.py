@@ -133,6 +133,16 @@ class OpsParameters:
         """CA_CISRM_2026 p.97: night operations typically within one hour of the host base."""
         return int(self.value("night_operations.max_flight_time_from_host_base_minutes"))
 
+    @property
+    def home_base_recovery_preferred(self) -> bool:
+        """SME 2026-09-24: recover to the home base unless something prevents it."""
+        return bool(self.value("recovery.home_base_preferred"))
+
+    @property
+    def max_home_base_detour_nm(self) -> float:
+        """How much further than the nearest base a home-base recovery may be."""
+        return float(self.value("recovery.max_home_base_detour_nm"))
+
     def by_delivery_system(self, dotted: str, system: DeliverySystem) -> Any:
         return self.parameter(f"{dotted}.{system.value}").value
 

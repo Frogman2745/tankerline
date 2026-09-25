@@ -33,7 +33,7 @@ from tankerline.domain.enums import AircraftCategory, MissionCapability, wing_ty
 from tankerline.domain.incident import Incident
 from tankerline.domain.site import Site
 from tankerline.geo import distance_nm, transit_minutes
-from tankerline.routing import RefillOption, nearest_refill_site
+from tankerline.routing import RefillOption, nearest_refill_site, recovery_site
 from tankerline.timeline import IncidentLightWindow
 
 
@@ -52,6 +52,7 @@ class Ineligibility(StrEnum):
     NO_DELIVERABLE_MATERIAL = "NO_DELIVERABLE_MATERIAL"
     NO_PAYLOAD = "NO_PAYLOAD"
     WIND_EXCEEDS_LIMIT = "WIND_EXCEEDS_LIMIT"
+    NO_RECOVERY_BASE = "NO_RECOVERY_BASE"
 
 
 @dataclass(frozen=True, slots=True)
@@ -257,6 +258,23 @@ def compute_capacity(
             refill_site_id=refill.site.site_id if refill.site else None,
         )
 
+    # --- recovery ---------------------------------------------------------------------
+    # WHERE THIS AIRCRAFT LANDS, and how long it takes to get there after the last drop.
+    #
+    # Every time-of-day limit in this model used to be enforced against the LAST DROP,
+    # because nothing here knew an aircraft has to go home. A plan whose final drop fell
+    # one minute inside the official cutoff was scored legal while the aircraft was still
+    # airborne -- 826 of 948 late-day assignments sat within an hour of the cutoff, the
+    # tightest with 0.1 minutes of slack against a 188 nm leg home.
+    recovery = recovery_site(aircraft, incident, sites, params, at=state.available_at)
+    if not recovery.is_resolvable:
+        return reject(
+            Ineligibility.NO_RECOVERY_BASE,
+            f"{aircraft.aircraft_id} has nowhere to land after the last drop: {recovery.reason}",
+            distance_nm=leg_nm,
+        )
+    return_minutes = transit_minutes(recovery.distance_nm, knots)
+
     # --- sortie count -----------------------------------------------------------------
     duty_end = departure_at + timedelta(minutes=state.remaining_duty_minutes)
     endurance_end = (
@@ -266,10 +284,14 @@ def compute_capacity(
     )
     effective_end = min(window_end, duty_end, endurance_end)
 
-    if first_arrival > effective_end:
+    # The aircraft must be WHEELS DOWN by effective_end, so the last drop has to happen a
+    # full return leg before it. Subtracting the leg here is the whole correction.
+    latest_last_drop = effective_end - timedelta(minutes=return_minutes)
+
+    if first_arrival > latest_last_drop:
         sorties = 0
     else:
-        usable_minutes = (effective_end - first_arrival).total_seconds() / 60.0
+        usable_minutes = (latest_last_drop - first_arrival).total_seconds() / 60.0
         sorties = 1 + int(floor(usable_minutes / cycle))
 
     drop_times = tuple(first_arrival + timedelta(minutes=cycle * k) for k in range(sorties))
