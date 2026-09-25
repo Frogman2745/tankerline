@@ -74,7 +74,10 @@ SOURCES: tuple[Source, ...] = (
         filename="CA_CISRM_2026.pdf",
         sha256="e59911ab8cf2723dcdf3262d69d9dd813a8b7743e57ef398e750812f72cd60ba",
         size_bytes=3_308_074,
-        pinned_note="2026 CISRM full document, verified against document text by AI assistant 2026-09-23; SME spot-check pending",
+        pinned_note=(
+            "2026 CISRM full document, verified against document text by AI assistant "
+            "2026-09-23; SME spot-check pending"
+        ),
     ),
     Source(
         source_id="NWCG_PMS_505_2025",
