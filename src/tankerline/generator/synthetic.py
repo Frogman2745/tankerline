@@ -66,13 +66,25 @@ def _light_times(base_site_id: str) -> LightTimes:
 
     Fabricated, like everything else here. Real scenarios take these from the official
     schedule of the airtanker base nearest the fire.
+
+    The start-up and cutoff OFFSETS now come from ops_parameters.yaml rather than being
+    hardcoded here. They were constants, invisible to the placeholder inventory, and the
+    start-up one sat at sunrise + 30 -- which made the sunrise half of the low-light
+    supervision rule unreachable by 15 minutes and took a step-by-step trace to find.
     """
+    from tankerline.config.parameters import OpsParameters
+
+    params = OpsParameters.load()
+    sunrise = BASE_DATE.replace(hour=6, minute=45)
+    sunset = BASE_DATE.replace(hour=19, minute=20)
     return LightTimes(
         base_site_id=base_site_id,
-        sunrise=BASE_DATE.replace(hour=6, minute=45),
-        start_up=BASE_DATE.replace(hour=7, minute=15),
-        cutoff=BASE_DATE.replace(hour=19, minute=0),
-        sunset=BASE_DATE.replace(hour=19, minute=20),
+        sunrise=sunrise,
+        start_up=sunrise
+        + timedelta(minutes=params.value("synthetic_light_times.start_up_minutes_from_sunrise")),
+        cutoff=sunset
+        + timedelta(minutes=params.value("synthetic_light_times.cutoff_minutes_from_sunset")),
+        sunset=sunset,
         source_ids=(SYNTHETIC,),
     )
 
@@ -502,9 +514,14 @@ def generate_scenario(
     supervision_count = supervision_count if supervision_count is not None else rng.randint(2, 5)
 
     if decision_hour is None:
-        # Weighted toward the middle of the day, but late enough often enough that drops
-        # land in the sunset band.
-        decision_hour = rng.choice([9, 11, 13, 13, 13, 15, 17, 17])
+        # Weighted toward the middle of the day, with BOTH ends of the light window
+        # represented. 06:00 carries double weight because it is the ONLY hour from
+        # which a drop can land in the sunrise half of the low-light band: start-up is
+        # at official sunrise, so the earliest possible drop is sunrise + mobilization +
+        # transit, and the band closes 30 minutes after sunrise. One-eighth of scenarios
+        # starting early gave 3 firings in 120; two-eighths gives 9. Monotone, which is
+        # how you can tell it is a mechanism and not RNG luck.
+        decision_hour = rng.choice([6, 6, 7, 9, 11, 13, 15, 17])
     decision_time = BASE_DATE.replace(hour=decision_hour, minute=0)
 
     if use_real_bases:

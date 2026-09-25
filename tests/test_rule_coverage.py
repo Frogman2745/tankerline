@@ -53,24 +53,11 @@ def firings(corpus) -> Counter:
 
 #: Rules the synthetic corpus cannot currently reach, each with the reason.
 #:
-#: An EXPLICIT, BOUNDED exception list, not a relaxation. Every entry is a known loss of
-#: coverage that somebody decided to accept, and the test below asserts the list does not
-#: grow and that nothing on it has quietly started working again.
-KNOWN_UNREACHABLE: dict[str, str] = {
-    "CA_LOW_LIGHT_MULTI_ENGINE": (
-        "Regression from the return-leg correction, 2026-09-24. The rule needs a "
-        "multi-engine retardant drop within 30 minutes of sunrise or sunset. The SUNSET "
-        "half closed when wheels-down became the binding limit: a last drop must now fall "
-        "a full leg home before the official cutoff, and the cutoff is at or before "
-        "sunset. The SUNRISE half was never reachable -- first drops land 45-75 minutes "
-        "after sunrise even from a base 12 nm away, and moving the base, adding early "
-        "decision hours, setting available_at to the decision time, and hard-pinning the "
-        "aircraft to the fire all failed to put a drop inside the band. The cause of that "
-        "45-minute floor is NOT YET UNDERSTOOD and needs diagnosis, plus an SME view on "
-        "whether multi-engine airtankers fly dawn initial attack in a way this model "
-        "should represent at all."
-    ),
-}
+#: EMPTY, and it should stay that way. CA_LOW_LIGHT_MULTI_ENGINE was here between the
+#: return-leg fix and the start-up fix; tracing found the cause -- the synthetic start-up
+#: time sat at sunrise + 30, so the earliest possible drop was 15 minutes after the
+#: sunrise band closed -- and it now fires 9 times in 120 scenarios.
+KNOWN_UNREACHABLE: dict[str, str] = {}
 
 
 def test_every_supervision_rule_fires(firings, ruleset) -> None:
@@ -89,8 +76,9 @@ def test_the_unreachable_list_does_not_grow(firings) -> None:
 
     An exception list nobody checks becomes a place to put failures. This asserts every
     entry is still genuinely unreachable -- a rule that starts firing again must come OFF
-    the list rather than sit there hiding restored coverage -- and that the list stays at
-    one entry, because one documented regression is a known gap and two is a pattern.
+    the list rather than sit there hiding restored coverage -- and that the list is empty,
+    which it is: CA_LOW_LIGHT_MULTI_ENGINE was on it for exactly as long as it took to
+    trace the cause.
     """
     still_firing = {
         rule_id: firings[rule_id] for rule_id in KNOWN_UNREACHABLE if firings[rule_id] > 0
@@ -99,9 +87,9 @@ def test_the_unreachable_list_does_not_grow(firings) -> None:
         f"{sorted(still_firing)} now fire and must come off KNOWN_UNREACHABLE: "
         f"{still_firing}. The coverage they lost has been restored."
     )
-    assert len(KNOWN_UNREACHABLE) <= 1, (
-        f"{len(KNOWN_UNREACHABLE)} rules are unreachable. One is a documented regression; "
-        "two is a pattern, and the corpus needs work rather than another entry."
+    assert not KNOWN_UNREACHABLE, (
+        f"{sorted(KNOWN_UNREACHABLE)} are excused from the coverage requirement. The "
+        "list is empty by default: an entry needs a diagnosis, not a note."
     )
 
 
@@ -114,6 +102,7 @@ def test_the_unreachable_list_does_not_grow(firings) -> None:
         "CA_VLAT",
         "CA_REQUESTED",
         "CA_FOREIGN_GOVERNMENT",
+        "CA_LOW_LIGHT_MULTI_ENGINE",
         "CA_LEVEL_2_SEAT",
         "CA_CONGESTED_WUI_RETARDANT",
         "CA_WEATHER_COMPLEXITY",

@@ -183,6 +183,46 @@ parameters:
         One hour of FLIGHT TIME, not distance -- so it converts through the aircraft's own
         cruise speed and is not a radius. Applies only when night_ops_authorized.
 
+  # ------------------------------------------------------------- synthetic light times
+  synthetic_light_times:
+    # ONLY the seeded generator reads these. Real scenarios carry official light times
+    # per base; these fabricate a plausible day so the corpus has one.
+    #
+    # WHY THEY ARE HERE AT ALL. The start-up offset used to be a hardcoded constant in
+    # generator/synthetic.py -- sunrise + 30 -- with no parameter, no todo_sme marker and
+    # no visibility to scripts/todo_sme.py. It made CA_LOW_LIGHT_MULTI_ENGINE unreachable
+    # by construction, and it took a step-by-step trace to find, because the placeholder
+    # inventory could not see it. Third instance of the same pattern in this repository:
+    # a value the inventory cannot see is a value nobody reviews.
+    start_up_minutes_from_sunrise:
+      value: 0
+      source: MODEL_ASSUMPTION
+      todo_sme: true
+      note: >-
+        AN ASSUMPTION, not a derivation, and it is worth being exact about why. The
+        reasoning below argues start-up should be able to precede sunrise; the value is 0
+        only because the domain model forbids anything earlier. A number chosen by what a
+        validator permits is an assumption, whatever the argument around it. The CISRM
+        low-light rule (config/supervision_rules.yaml, CA_LOW_LIGHT_MULTI_ENGINE) requires
+        supervision for multi-engine retardant drops from 30 minutes BEFORE official
+        sunrise. A rule about drops before sunrise presupposes that aircraft can start up
+        before sunrise, so a start-up at sunrise + 30 contradicts the rule the same
+        repository encodes -- and did, making the sunrise half of that band impossible to
+        reach by 15 minutes.
+        IT IS 0, NOT -30, BECAUSE THE DOMAIN MODEL FORBIDS -30. LightTimes asserts
+        sunrise <= start_up (domain/scenario.py:44). That assertion and the CISRM rule
+        cannot both be right, and resolving it is an SME question rather than something to
+        settle by deleting a validator. 0 is the earliest the model permits and it is
+        enough to make the band reachable.
+        TODO(SME): when is start-up relative to official sunrise at the bases you worked?
+        Even "usually around X" is a real answer and replaces this derivation.
+
+    cutoff_minutes_from_sunset:
+      value: -20
+      source: MODEL_ASSUMPTION
+      todo_sme: true
+      note: "TODO(SME): the official cutoff relative to sunset. 19:00 vs a 19:20 sunset."
+
   # ---------------------------------------------------------------------- recovery
   recovery:
     # WHERE AN AIRCRAFT GOES AFTER ITS LAST DROP. The model had no answer, so every
@@ -195,10 +235,20 @@ parameters:
     # when the home base is unavailable, incompatible, or too far.
     home_base_preferred:
       value: true
-      source: SME_JUDGMENT
+      source: MODEL_ASSUMPTION
+      todo_sme: true
       note: >-
-        Supplied by the project SME 2026-09-24. An aircraft recovers to its own base
-        unless something prevents it.
+        TODO(SME): THIS CONTRADICTS WHAT THE SME ACTUALLY SAID, and the contradiction is
+        why it is not labelled SME_JUDGMENT.
+        The SME's words, verbatim, 2026-09-24: "route_factor 1.15, SEAT recovers to
+        nearest compatible base." That answer alone sets this FALSE.
+        The instruction that followed refined it to "defaults to home base; uses the
+        nearest compatible base when the home base is unavailable, incompatible, or
+        distant", which sets it TRUE. The refinement came from the written instruction,
+        not from the SME's own answer, so crediting it to them would be exactly the
+        false-attribution failure this repository has already had to correct twice.
+        Which is right? If an aircraft recovers to the nearest compatible base regardless,
+        set this false and the detour threshold below becomes dead.
 
     # "Too far" needs a number and the SME did not give one.
     max_home_base_detour_nm:
@@ -379,9 +429,14 @@ parameters:
         FIXED_WING:
           value: 1.15
           source: SME_JUDGMENT
+          sme_quote: "route_factor 1.15, SEAT recovers to nearest compatible base."
+          sme_date: "2026-09-24"
           note: >-
-            Supplied by the project SME 2026-09-24 as a single figure, before this
-            parameter was split by wing type. Not from a published table.
+            Supplied by the project SME as a single figure, before this parameter was
+            split by wing type. Not from a published table. The `sme_quote` field records
+            the message verbatim, because an SME attribution with no evidence behind it is
+            the same failure as the "verified by SME" claim this repository already had to
+            correct once.
         ROTOR_WING:
           value: 1.15
           source: MODEL_ASSUMPTION

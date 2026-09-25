@@ -152,3 +152,83 @@ def test_no_baseline_deviation_penalty_exists(params: OpsParameters) -> None:
         f"objective weights include {offenders}; deviations from the closest-resource "
         "baseline are the product, not an error to be penalised"
     )
+
+
+def test_no_sme_judgment_without_a_recorded_quote() -> None:
+    """Crediting a value to the SME requires evidence that they said it.
+
+    THE FAILURE THIS PREVENTS has already happened twice in this repository, in different
+    disguises. The source catalog claimed `verified_by: SME` for page anchors an AI
+    assistant had checked. A route factor was labelled SME_JUDGMENT on one wing and
+    carried across to the other, where nobody had said anything at all.
+
+    Both were caught late, and the second was caught by a test that checks LABELS -- which
+    cannot tell a true attribution from a false one. This one checks EVIDENCE: every
+    SME_JUDGMENT value must carry the verbatim message it came from and the date. It is
+    still possible to fabricate a quote, but it is no longer possible to do it by
+    accident, and a reviewer has something to check against.
+    """
+    import yaml
+
+    from tankerline.paths import resource_root
+
+    raw = yaml.safe_load(
+        (resource_root() / "config" / "ops_parameters.yaml").read_text(encoding="utf-8")
+    )
+
+    unevidenced: list[str] = []
+
+    def walk(node, path: str) -> None:
+        if not isinstance(node, dict):
+            return
+        if "value" in node and not isinstance(node["value"], dict):
+            if node.get("source") == "SME_JUDGMENT":
+                quote = str(node.get("sme_quote", "")).strip()
+                date = str(node.get("sme_date", "")).strip()
+                if not quote or not date:
+                    unevidenced.append(path)
+            return
+        for key, child in node.items():
+            walk(child, f"{path}.{key}" if path else key)
+
+    walk(raw.get("parameters", {}), "")
+
+    assert not unevidenced, (
+        "these values are credited to the SME with no recorded quote or date:\n  "
+        + "\n  ".join(unevidenced)
+        + "\n\nEither record the message they said it in, or label the value "
+        "MODEL_ASSUMPTION. An attribution nobody can check is worse than no attribution, "
+        "because it reads as authority."
+    )
+
+
+def test_the_sme_evidence_test_would_catch_a_bare_attribution() -> None:
+    """Proves the test above is not vacuous.
+
+    A guard that has never been seen to fail is a hypothesis. This constructs the exact
+    defect -- an SME_JUDGMENT with no quote -- and confirms the walk finds it.
+    """
+    fabricated = {
+        "parameters": {
+            "geometry": {
+                "route_factor": {"value": 1.15, "source": "SME_JUDGMENT"},
+            }
+        }
+    }
+
+    found: list[str] = []
+
+    def walk(node, path: str) -> None:
+        if not isinstance(node, dict):
+            return
+        if "value" in node and not isinstance(node["value"], dict):
+            if node.get("source") == "SME_JUDGMENT" and not node.get("sme_quote"):
+                found.append(path)
+            return
+        for key, child in node.items():
+            walk(child, f"{path}.{key}" if path else key)
+
+    walk(fabricated["parameters"], "")
+    assert found == ["geometry.route_factor"], (
+        "the evidence check does not detect a bare SME attribution"
+    )
