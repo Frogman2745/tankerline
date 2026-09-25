@@ -232,3 +232,41 @@ def test_the_sme_evidence_test_would_catch_a_bare_attribution() -> None:
     assert found == ["geometry.route_factor"], (
         "the evidence check does not detect a bare SME attribution"
     )
+
+
+def test_the_readme_placeholder_count_is_the_real_one() -> None:
+    """The README said "60 of 75" while the inventory said 79 of 110.
+
+    Nobody wrote a wrong number: the count grew as supervision endurance, wind limits and
+    recovery were modelled, and the sentence stayed still. That is how every stale claim
+    in this repository has happened, and it is the one kind of error a reader cannot
+    detect, because a confident wrong number looks exactly like a confident right one.
+
+    This does not pin the count. It pins the README to the count.
+    """
+    import re
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    result = subprocess.run(
+        [sys.executable, "scripts/todo_sme.py"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    match = re.search(r"(\d+) of (\d+) parameters await SME verification", result.stdout)
+    assert match, f"todo_sme.py no longer prints a count:\n{result.stdout[-500:]}"
+    awaiting, total = match.group(1), match.group(2)
+
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    table_claim = r"awaiting SME verification \| \*\*(\d+) of (\d+)\*\*"
+    claimed = set(re.findall(r"(\d+) of (\d+) (?:operational )?parameters", readme))
+    claimed |= set(re.findall(table_claim, readme))
+    wrong = {pair for pair in claimed if pair != (awaiting, total)}
+    assert not wrong, (
+        f"README claims {sorted(wrong)} placeholders; scripts/todo_sme.py counts "
+        f"{awaiting} of {total}"
+    )

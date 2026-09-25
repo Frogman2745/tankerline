@@ -32,6 +32,33 @@ is visible when it binds rather than quietly shaping every plan.
 > **How much further than the nearest compatible base does the home base have to be before
 > you would send the aircraft to the nearer one instead?**
 
+### A second question, opened by your start-up answer
+
+Start-up is now 08:00. The seeded corpus draws its decision time from
+`[6, 6, 7, 9, 11, 13, 15, 17]`, so **42 of 120 scenarios have a decision time before
+start-up** and open with 60 to 120 minutes in which nothing can launch. That is measured,
+not assumed: `capacity.py:157` departs at `max(available_at, start_up)`, and the earliest
+productive arrival in a 06:00 scenario is 08:10.
+
+Part of this is realistic — a report comes in at dawn and the plan is made while crews come
+on. The part that is not is the proportion, and one specific reason behind it. 06:00
+carries **double weight** in that list, and it was given double weight because it was then
+the only hour from which a drop could reach the sunrise low-light band, back when start-up
+was modelled as an offset from sunrise. Your answer removed that mechanism: the band closes
+about 07:15 and nothing launches until 08:00, so no decision hour can reach it. Twenty-two
+of those forty-two scenarios are early for a reason that no longer exists.
+
+It also has an effect worth knowing about. When every aircraft waits for the same gate,
+differences in *when each one came available* stop mattering, so those 42 scenarios measure
+"who can be over the fire soonest after 08:00" rather than "who is closest now".
+
+> **Is a 07:00 decision with an 08:00 first launch a situation you would actually be
+> planning in — and how much of a dispatch day is decided before start-up?**
+
+Nothing has been changed pending your answer. Redrawing the distribution re-rolls every
+seeded scenario, including any you have already judged, so it is your call and not a
+cleanup.
+
 ## Part B — the top 10 placeholder values
 
 Ranked by the percentage of 50 seeded scenarios whose plan changed when that one parameter
@@ -54,58 +81,69 @@ scores zero. This measures allocation decisions, not arithmetic.
 
 ### The table
 
-Re-measured 2026-09-25, after your answers landed and after cruise speed moved onto the
-aircraft record.
+Re-measured 2026-09-25, after cruise speed moved onto the aircraft and supervision records
+and after the sweep was taught to follow a value that lives on a record.
 
 | # | Parameter | Placeholder | Units | Range tested | % seeds changed |
 |---|---|---:|---|---|---:|
-| 1 | `wind.max_sustained_wind_knots` · MULTI_ENGINE_AIRTANKER | 35 | knots sustained | 21 – 49 | **56%** |
-| 2 | `cycle.default_cruise_speed_knots` · AIR_TACTICAL | 180 | knots | 144 – 216 | 46% |
-| 3 | `cycle.default_cruise_speed_knots` · LEAD_PLANE | 200 | knots | 160 – 240 | 46% |
-| 4 | `cycle.service_time_minutes` · MULTI_ENGINE_AIRTANKER | 12 | min to reload | 6 – 24 | 44% |
-| 5 | `cycle.default_cruise_speed_knots` · ASM | 200 | knots | 160 – 240 | 40% |
-| 6 | `cycle.turnaround_time_minutes` · MULTI_ENGINE_AIRTANKER | 10 | min on the ramp | 5 – 20 | 40% |
-| 7 | `planning.mobilization_time_minutes` · MULTI_ENGINE_AIRTANKER | 15 | min to wheels-up | 8 – 30 | 40% |
-| 8 | `wind.max_sustained_wind_knots` · SINGLE_ENGINE_AIRTANKER | 25 | knots sustained | 15 – 35 | 40% |
-| 9 | `wind.max_sustained_wind_knots` · AIR_TACTICAL | 40 | knots sustained | 24 – 56 | 36% |
-| 10 | `wind.max_sustained_wind_knots` · ASM | 40 | knots sustained | 24 – 56 | 36% |
+| 1 | `wind.max_sustained_wind_knots` · MULTI_ENGINE_AIRTANKER | 35 | knots sustained | 21 – 49 | **58%** |
+| 2 | `synthetic_aircraft.cruise_speed_knots` · MULTI_ENGINE_AIRTANKER | 300 | knots | 240 – 360 | 52% |
+| 3 | `synthetic_aircraft.cruise_speed_knots` · LEAD_PLANE | 200 | knots | 160 – 240 | 48% |
+| 4 | `synthetic_aircraft.cruise_speed_knots` · AIR_TACTICAL | 180 | knots | 144 – 216 | 46% |
+| 5 | `wind.max_sustained_wind_knots` · SINGLE_ENGINE_AIRTANKER | 25 | knots sustained | 15 – 35 | 46% |
+| 6 | `cycle.service_time_minutes` · MULTI_ENGINE_AIRTANKER | 12 | min to reload | 6 – 24 | 44% |
+| 7 | `cycle.turnaround_time_minutes` · MULTI_ENGINE_AIRTANKER | 10 | min on the ramp | 5 – 20 | 42% |
+| 8 | `planning.mobilization_time_minutes` · MULTI_ENGINE_AIRTANKER | 15 | min to wheels-up | 8 – 30 | 42% |
+| 9 | `synthetic_aircraft.cruise_speed_knots` · ASM | 200 | knots | 160 – 240 | 42% |
+| 10 | `wind.max_sustained_wind_knots` · AIR_TACTICAL and LEAD_PLANE | 40 | knots sustained | 24 – 56 | 38% |
 
-**`route_factor` has dropped out of the top ten**, which is the ranking working rather
-than failing. It was joint first at 66% while it held 1.0; it now holds your 1.15 and the
-band around it is narrower in relative terms. An answered parameter is influential across
-a smaller range.
+**Four of the top nine are cruise speeds, and one of them was invisible last time.** The
+multi-engine airtanker figure is new at number 2 — not because it rose, but because nothing
+was measuring it. Cruise speed had moved onto the aircraft record, and the sweep varied only
+the solver's copy of the config, which by then nothing read for delivery aircraft. It now
+varies the figure the corpus is actually built from. Worth knowing when you read any rank
+here: a low score can mean "does not matter" or it can mean "nothing was looking".
 
-**Numbers 2, 3 and 5 are one defect appearing three times.** Cruise speed moved onto the
-aircraft record, but `SupervisionResource` has no such field, so every supervision reach
-calculation still runs through a category average — the last one left in the model. That
-is an engineering fix, not a question for you, and it is queued.
+**The supervision cruise speeds stayed high after being fixed**, which is the right outcome
+rather than a failed fix. Last time they ranked second, third and fifth because every
+supervisor's transit ran through a category average instead of its own record. That is
+repaired — the field exists, and the model now refuses a supervision record without a speed
+rather than substituting one. The influence stayed because the question behind it is
+unchanged: *what does an ATGS platform, a Lead Plane and an ASM actually cruise at?* Those
+are three of the most valuable numbers you could give us.
 
-### Three things the ranking says
+### Two more things the ranking says
 
-**`route_factor` is 1.0, and it is tied for the most influential value in the model.**
-Every distance in the system is currently a straight line: fire to base, base to fire,
-everything. It scales every transit, which is why it outranks every operational limit. It
-is also the parameter that is hardest for me to guess and easiest for you — it is a single
-number describing how much longer a real flown track is than the direct line, given
-terrain, airspace and the fire traffic area.
+**Four of the top ten are wind limits**, and every one of them was at 0% two days ago
+because wind was not modelled at all. Nine parameters, 15% of this queue, wired to nothing
+and waiting to spend your time for no effect. They are live now.
 
-**Five of the top ten govern supervision aircraft** — LEAD_PLANE, AIR_TACTICAL and ASM
-operating radius and wind limits. This surprised me and the reason is structural:
-supervision is a **hard** constraint. A supervisor out of range or grounded by wind does
-not make a plan worse, it makes the plan *illegal*, and the solver then rearranges every
-delivery aircraft around that. Supervision reach is doing more work in this model than
-airtanker performance.
-
-**Four of the top ten are wind limits**, which is the first time wind has been measurable
-at all — it was unmodelled until this week, and all nine wind parameters scored 0%.
+**Five of the top ten govern supervision aircraft** — three cruise speeds and the
+AIR_TACTICAL and LEAD_PLANE wind limits. This surprised me, and the reason is structural:
+supervision is a **hard** constraint. A supervisor out of endurance range or grounded by
+wind does not make a plan worse, it makes the plan *illegal*, and the solver then
+rearranges every delivery aircraft around that. Supervision reach is doing more work in
+this model than airtanker performance, which is a claim about the model worth your
+scepticism as much as the numbers are.
 
 ### What a low rank does not mean
 
-The 19 parameters that changed nothing are not proven irrelevant. They may simply be
-unreachable in this synthetic corpus, which is a statement about the corpus. One exception
-worth knowing: `wind.max_sustained_wind_knots.WATER_SCOOPER` is genuinely inert because
-DATA_SPEC §2 lists `WATER_SCOOPER` as "enum only in Phase 0; not modeled", and no scooper
-is ever generated.
+The 20 parameters that changed nothing are not proven irrelevant. They may simply be
+unreachable in this synthetic corpus, which is a statement about the corpus. And as the
+multi-engine cruise speed showed this run, a parameter can score zero because nothing was
+measuring it — so a low rank is a place to ask why, not a place to stop.
+
+Two where the reason is known:
+
+- `wind.max_sustained_wind_knots.WATER_SCOOPER` is genuinely inert. DATA_SPEC §2 lists
+  `WATER_SCOOPER` as "enum only in Phase 0; not modeled", and no scooper is ever generated.
+- `planning.mobilization_time_minutes` for AIR_TACTICAL, LEAD_PLANE and ASM all score 0%.
+  A supervisor's mobilization time reaches only two decisions — whether it arrives before
+  the evaluation window closes, and which of several eligible supervisors the baseline
+  picks first — and a requirement usually names one role, so there is rarely a second
+  candidate to overtake. That is the mechanism I would expect; I have **not** traced it,
+  so it is on my list rather than yours, and it is worth knowing that these three are
+  ranked low by a path I have not confirmed.
 
 ---
 

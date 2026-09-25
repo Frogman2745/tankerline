@@ -58,8 +58,8 @@ just becomes harder to talk to.
 | Infeasible scenarios returning named contradicting constraints | 100% |
 | Supervision rules exercised by the corpus | **10 of 10** |
 | Baseline/solver disagreements on feasibility | 0 |
-| Test suite | **488 passed, 0 skipped in CI** — the source PDFs are fetched and checksum-verified on the runner |
-| Operational parameters awaiting SME verification | **60 of 75** |
+| Test suite | **515 passed, 0 skipped in CI** — the source PDFs are fetched and checksum-verified on the runner |
+| Operational parameters awaiting SME verification | **79 of 110** |
 | NL parsing: hallucinated references / assignment leaks / over-extractions | **0 / 0 / 0** |
 | NL parsing: exact match *(offline provider only -- see below)* | 50/51 |
 | Supervision rules verified against the primary source PDF | **12 of 12 anchors** |
@@ -368,10 +368,20 @@ To add a case, look at a scenario without looking at the answer first:
 python -m tankerline.replay.describe 13
 ```
 
-`describe` prints incidents, aircraft, sites and the clock, and never the plan. Showing
-someone the system's answer before asking what they expect anchors them to it, and an
-anchored judgment is worth nothing as an evaluation. Write the case, set `author` to
-`SME`, then run the eval.
+`describe` prints the situation and never the plan. Showing someone the system's answer
+before asking what they expect anchors them to it, and an anchored judgment is worth
+nothing as an evaluation. Write the case, set `author` to `SME`, then run the eval.
+
+It prints incidents with their requested missions, wind and how much each can absorb;
+every aircraft and supervisor with its resolved position, payload, cruise speed and
+remaining duty; a distance matrix from each of them to each incident; and the official
+light times. An earlier version printed a status per aircraft and no position at all,
+which asked a reader to judge initial attack — where distance is the governing standard
+— with the distances withheld.
+
+**There is no fire size**, and the size line shows what the model holds instead: how much
+the incident can absorb, stated per scenario. `Incident` carries no acreage because
+nothing in the model may derive a demand cap from one.
 
 ---
 
@@ -381,9 +391,9 @@ Stated at Phase 0 rather than deferred to a release that might never arrive.
 
 ### The numbers are not real yet
 
-**59 of 74 operational parameters are placeholders.** Speeds, turnaround times, mobilization
-times, response radii, wind limits and every value-at-risk weight are invented figures that
-exist so the model runs. They are wrong until the subject-matter expert replaces them. Run
+**79 of 110 operational parameters are placeholders.** Speeds, turnaround times,
+mobilization times, response radii, wind limits and every value-at-risk weight are invented
+figures that exist so the model runs. They are wrong until the subject-matter expert replaces them. Run
 `python scripts/todo_sme.py` for the current inventory.
 
 The value-at-risk weights matter most: they encode what the tool considers worth
@@ -613,12 +623,15 @@ Known, unfixed, and not going to be fixed by more code:
 - **Wind is modelled, but only as a single sustained speed over the incident.** There is
   no gust, no direction, no terrain and no altitude effect, and one figure governs the
   whole incident. It is a hard limit per aircraft category and nothing more.
-- **The most influential value in the model is `route_factor`, and it is 1.0.** Every
-  distance is a straight line. It moves more plans than any operational limit (66% of
-  seeds) and 1.0 is the one value it certainly should not be.
-- **Every operational figure is a placeholder.** 60 of 75 parameters are marked
-  `TODO(SME)`. A plan that respects them is arithmetically consistent and operationally
-  unfounded.
+- **The most influential value in the model is a wind limit nobody has confirmed.** The
+  multi-engine airtanker sustained-wind limit moves 58% of seeded plans, and no published
+  category-wide limit was found for it in either primary source. `route_factor` used to
+  hold this place at 1.0 and 66%; it now holds an SME's 1.15 for fixed wing, and the rotor
+  figure is still extrapolated from that answer rather than given.
+- **Every operational figure is a placeholder.** 79 of 110 parameters are marked
+  `TODO(SME)`, and `tests/test_provenance_and_config.py` fails if that count drifts from
+  what this README claims. A plan that respects them is arithmetically consistent and
+  operationally unfounded.
 - **The parser does not do anaphora.** *"Cap Cedar at 2 aircraft; do not send TANKER 910
   there"* loses the second clause — the one failure in 51, and honest rather than papered
   over.
