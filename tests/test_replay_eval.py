@@ -450,3 +450,53 @@ def test_the_scenario_count_drives_the_threshold_not_the_judgment_count():
     report = run_replay((case,))
     assert _scenarios_for(report.bucket(Authorship.SME)) == 1
     assert "%" not in format_report(report)
+
+
+def test_describe_gives_the_judge_what_a_decision_actually_needs():
+    """The first version printed a status for every aircraft and no position.
+
+    Distance is the governing standard for initial attack (CISRM p.77 dispatches the
+    resource with the shortest distance that reaches the incident), so a situation report
+    without positions asks an expert to decide the one thing it has withheld. Wind was
+    missing too, and the model now enforces it -- a judge who cannot see 38 kt over the
+    fire will disagree with a plan for a reason that is not a judgment.
+    """
+    from tankerline.replay.describe import describe
+
+    text = describe(SEED)
+    for needed in (
+        "DISTANCE FROM EACH AIRCRAFT",
+        "DISTANCE FROM EACH SUPERVISION RESOURCE",
+        "wind:",
+        "can absorb:",
+        "missions requested:",
+        "start-up",
+    ):
+        assert needed in text, f"describe no longer shows {needed!r}"
+
+    # Every aircraft and every supervision resource says where it is.
+    scenario = generate_scenario(SEED)
+    for identifier in [a.aircraft_id for a in scenario.aircraft] + [
+        r.supervision_resource_id for r in scenario.supervision_resources
+    ]:
+        assert identifier in text
+    assert "position not resolvable" not in text, (
+        "something in the corpus cannot be placed, which the distance table cannot paper over"
+    )
+
+
+def test_describe_reports_unreported_wind_as_unreported():
+    """`None` means NOT REPORTED, not calm, and a judge must not read it as calm.
+
+    A blank wind line would be read as "no wind worth mentioning". The model treats an
+    absent figure as one no limit can be applied to, which is a different thing and the
+    judge needs to know which one they are looking at.
+    """
+    from tankerline.replay.describe import describe
+
+    quiet = next(
+        seed
+        for seed in range(40)
+        if any(i.sustained_wind_knots is None for i in generate_scenario(seed).incidents)
+    )
+    assert "NOT REPORTED" in describe(quiet)

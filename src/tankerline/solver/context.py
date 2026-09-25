@@ -82,7 +82,7 @@ class SolveContext:
         raise KeyError(f"unknown aircraft_id {aircraft_id!r}")
 
 
-def _supervision_position(
+def supervision_position(
     resource: SupervisionResource, scenario: Scenario
 ) -> tuple[float, float] | None:
     if resource.current_latitude is not None and resource.current_longitude is not None:
@@ -123,7 +123,7 @@ def build_supervision_reach(
     reach: dict[tuple[str, str], SupervisionReach] = {}
 
     for resource in scenario.supervision_resources:
-        position = _supervision_position(resource, scenario)
+        position = supervision_position(resource, scenario)
         speed_category = ROLE_SPEED_CATEGORY[resource.supervision_role]
         knots = _supervision_knots(resource)
         available = resource.available_at or scenario.decision_time
