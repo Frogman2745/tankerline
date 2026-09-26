@@ -23,6 +23,7 @@ CISRM conflicts first, as requested.
 | **C2** | §5 Requirement states | **RESOLVED 2026-09-24** — `UNKNOWN` added, unsupported waiver removed |
 | **C3** | §5 `FEDERAL` profile | **CORRECTED** — my original claim was wrong; see below. Refusal message improved |
 | C4 | §5 Supervision resource `current_status` | **PARTIAL** — present as `resource_status` |
+| **ND** | No Divert: reserved vs cleared to fly | **DEFECT 2026-09-26** — one field for two states; an unmeetable requirement on the protected aircraft kills the whole board. 22 of 120 scenarios, 60 fire-coverages. Awaiting an SME decision on what "held" means |
 | **W** | Hard-constraint table: wind | **RESOLVED 2026-09-24** — was MISSING, now modelled in both engines |
 | **W2** | Wind: gusts, forecast trend, terrain exposure | **NO DATA HELD** — a value under the limit means "not refused", never "feasible"; marginal band proposed, not implemented |
 | 1 | §1 Scenario fields | MATCHES — 11/11 |
@@ -603,3 +604,83 @@ information a dispatcher needs, and would read as a sourced tightening when it i
 > **For the SME: is there a band below the limit where the answer is "ask the pilot" rather
 > than yes or no, and how wide is it? And is gusting or a building trend the thing that
 > actually decides a marginal launch, rather than the sustained figure the model has?**
+
+---
+
+## No Divert: one field where two are needed — **DEFECT, awaiting an SME decision**
+
+Found 2026-09-26 by a question from the SME. The prediction was that a protected aircraft
+would keep contributing capacity while its required supervision was missing. It does not. The
+real behaviour is worse, and in a different direction.
+
+**The mechanism.** `Divertibility.NO_DIVERT` plus `Incident.no_divert_aircraft_ids` is read in
+one place, `solver/model.py:88-102`, which pins:
+
+```python
+if i == incident.incident_id:
+    model.Add(var == 1)     # <- asserts the aircraft IS DELIVERING
+else:
+    model.Add(var == 0)
+```
+
+`var == 1` is not "this aircraft may not be taken away". It is "this aircraft is flying this
+mission". Those are two different states and the model has one field for both — exactly the
+distinction between **reserved for this fire** and **cleared to fly the mission**.
+
+**What it does.** When the pinned assignment raises a hard supervision requirement that cannot
+be met, the requirement is unsatisfiable and the pin is immovable, so the entire scenario
+returns INFEASIBLE. Not "the aircraft is held". Not "this fire is uncovered". *No lawful plan
+for any fire on the board.*
+
+Reproduced on the narrowest case — seed 118's `SYN-AC-004`, a foreign-government multi-engine
+tanker under IC No Divert on `SYN-INC-02`, reduced to that one incident and that one aircraft:
+
+```
+--- supervision available ---   OPTIMAL,  SYN-AC-004 -> SYN-INC-02: 3 sorties, 12,000 gal
+--- NO supervision        ---   INFEASIBLE, zero assignments
+    "SYN-INC-02: rule CA_FOREIGN_GOVERNMENT requires LEAD/ATCO/ASM/ATGS overhead,
+     and no reachable supervision resource can provide it"
+```
+
+### How often this matters
+
+Measured over the 120-scenario corpus, removing only the supervisors able to reach the
+protected aircraft's own incident:
+
+| | |
+|---|---:|
+| Scenarios with a No Divert aircraft | 120 of 120 |
+| …whose own incident raises a **hard** supervision rule | **43** |
+| …where losing that supervisor kills the **whole board** | **22** |
+| Fire-coverages lost to the interaction | **60** |
+| Worst single case | 5 fires covered, all 5 lost |
+
+**Read the first row as a generator artifact, not a finding.** `_commit_aircraft` always
+creates one protected and one divertible aircraft, so 120 of 120 says nothing about how often
+an IC declares No Divert in practice. The conditional number is the real one: **given a
+protected aircraft whose incident needs supervision, half the time losing that supervisor
+costs every other fire on the board.** The rules involved are `CA_VLAT`, `CA_MAFFS` and
+`CA_REQUESTED` — a VLAT or MAFFS being the protected aircraft is not a contrived combination,
+since both raise a hard requirement whenever they are assigned at all.
+
+### The decision this is blocked on
+
+A third state is needed: **held on the incident, contributing nothing, awaiting supervision.**
+What is not decided is what "held" means for the rest of the plan, and that is an operational
+question rather than an engineering one:
+
+1. **Does the held aircraft's fire count as uncovered?** It has an aircraft physically
+   committed to it that is not dropping. Reporting it as covered would be false assurance;
+   reporting it as uncovered may read oddly to a dispatcher looking at an aircraft sitting
+   on it.
+2. **Does the plan carry on for the other fires?** The machinery already exists — an
+   `ORDER_REQUIRED` rule produces an action item that never causes infeasibility, and
+   `unmet_demand` already reports fires that did not get what they needed. "Order supervision
+   for X" as an action item, with the other three fires planned normally, would reuse both.
+3. **Would a dispatcher accept a plan that shows the priority 1 fire as uncovered?** If the
+   honest answer is no, then infeasibility may be the right output after all and the defect is
+   only that it does not *say* which aircraft caused it.
+
+Not implemented pending that answer. Implementing a guess would put a third state into the
+domain model on the strength of an assumption about how a dispatcher reads a board, and this
+project has removed several values that got in exactly that way.

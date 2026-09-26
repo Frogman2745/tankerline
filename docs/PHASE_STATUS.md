@@ -43,7 +43,7 @@ runner, and the container is built and its contract checked without a daemon.
 | `route_factor` for rotor wing is my extrapolation from a fixed-wing answer | 28% of plans. Not an SME question yet because nobody was asked |
 | Sweep score is not monotone in band width | `wind · AIR_TACTICAL` rose on a narrower band. Untraced, and recorded as untraced, so small differences in that table should not yet be read as meaningful |
 | Real-base scenarios covered on 3 seeds, not the corpus | `tests/test_sites.py` |
-| **No Divert has one field where it needs two** | `solver/model.py:99` pins `var == 1`, asserting the aircraft IS delivering rather than may not be taken away. With its required supervision missing the whole scenario goes INFEASIBLE — four fires unanswerable because one protected aircraft lacks a supervisor. The model cannot express "held, contributing nothing, awaiting supervision". Needs a decision on what held means for capacity and scoring, so it is reported rather than fixed |
+| **No Divert has one field where it needs two** | `solver/model.py:99` pins `var == 1`, asserting the aircraft IS delivering rather than may not be taken away. **Measured: 43 of 120 scenarios have a protected aircraft raising a hard requirement, and in 22 of them losing that supervisor kills the whole board — 60 fire-coverages, worst case all 5.** Blocked on an SME decision about what "held" means, not on engineering. [GAP_ANALYSIS](GAP_ANALYSIS.md) |
 | Wind holds no gust, forecast-trend or terrain data | A value under the limit means "not refused", never "feasible". Marginal band proposed, not implemented |
 
 ---
