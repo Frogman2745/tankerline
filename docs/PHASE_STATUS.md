@@ -4,7 +4,7 @@ Where the project actually is. Every figure below is measured by something in CI
 plainly that it is not measured.
 
 **CI:** [run 36220075192](https://github.com/Frogman2745/tankerline/actions/runs/36220075192)
-— 543 passed, 0 skipped, exit 0. The source PDFs are fetched and checksum-verified on the
+— 555 passed, 0 skipped, exit 0. The source PDFs are fetched and checksum-verified on the
 runner, and the container is built and its contract checked without a daemon.
 
 ---
@@ -19,6 +19,8 @@ runner, and the container is built and its contract checked without a daemon.
 | 10 supervision rules as data, each citing its own page | `tests/test_sop_rule_provenance.py` — 12 of 12 anchors found in the source PDF |
 | Severity decides mechanism: hard constraint / action item / penalty | `tests/test_supervision.py` |
 | Supervision reach = the SME fuel-budget model, and only that | `tests/test_supervision_reach.py` — 26 tests, incl. a guard that a second reach model cannot return |
+| A No Divert aircraft can be **held** rather than killing the board | `tests/test_held_aircraft.py` — 10 tests; 22 of 120 scenarios recovered, 60 fire-coverages |
+| Assisted judgments cannot reach the expert headline | `tests/test_replay_eval.py` — unconstructable combination, plus a report that prints every bucket |
 | Every parameter has a live consumer | `tests/test_parameter_consumers.py` — found and removed 5 parameters nothing read, one of them *sourced* |
 | No interview-sourced value used as a specification | `tests/test_provenance_and_config.py`, with a planted violation proving the walk works |
 | Night fuel reserve floor for airplanes (14 CFR 91.151(a)(2)) | `tests/test_supervision_reach.py`; rotorcraft correctly excluded under 91.151(b) |
@@ -43,7 +45,7 @@ runner, and the container is built and its contract checked without a daemon.
 | `route_factor` for rotor wing is my extrapolation from a fixed-wing answer | 28% of plans. Not an SME question yet because nobody was asked |
 | Sweep score is not monotone in band width | `wind · AIR_TACTICAL` rose on a narrower band. Untraced, and recorded as untraced, so small differences in that table should not yet be read as meaningful |
 | Real-base scenarios covered on 3 seeds, not the corpus | `tests/test_sites.py` |
-| **No Divert has one field where it needs two** | `solver/model.py:99` pins `var == 1`, asserting the aircraft IS delivering rather than may not be taken away. **Measured: 43 of 120 scenarios have a protected aircraft raising a hard requirement, and in 22 of them losing that supervisor kills the whole board — 60 fire-coverages, worst case all 5.** Blocked on an SME decision about what "held" means, not on engineering. [GAP_ANALYSIS](GAP_ANALYSIS.md) |
+| Engineer-authored replay cases are stale | They pin plans from before the decision window, the fuel budget and the held state landed, so 5 of 6 now disagree. They are harness cases and touch no expert figure, but they no longer pin much. Rewriting them to match current output would make them tautological, so they need re-deriving from the rules instead |
 | Wind holds no gust, forecast-trend or terrain data | A value under the limit means "not refused", never "feasible". Marginal band proposed, not implemented |
 
 ---

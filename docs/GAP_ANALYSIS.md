@@ -23,7 +23,7 @@ CISRM conflicts first, as requested.
 | **C2** | §5 Requirement states | **RESOLVED 2026-09-24** — `UNKNOWN` added, unsupported waiver removed |
 | **C3** | §5 `FEDERAL` profile | **CORRECTED** — my original claim was wrong; see below. Refusal message improved |
 | C4 | §5 Supervision resource `current_status` | **PARTIAL** — present as `resource_status` |
-| **ND** | No Divert: reserved vs cleared to fly | **DEFECT 2026-09-26** — one field for two states; an unmeetable requirement on the protected aircraft kills the whole board. 22 of 120 scenarios, 60 fire-coverages. Awaiting an SME decision on what "held" means |
+| **ND** | No Divert: reserved vs cleared to fly | **FIXED 2026-09-26** — `HeldAircraft` is the third state; shortfall via `UnmetDemand`, reason via `ActionItem`, no second coverage concept. 22 of 120 scenarios recovered, 60 fire-coverages |
 | **W** | Hard-constraint table: wind | **RESOLVED 2026-09-24** — was MISSING, now modelled in both engines |
 | **W2** | Wind: gusts, forecast trend, terrain exposure | **NO DATA HELD** — a value under the limit means "not refused", never "feasible"; marginal band proposed, not implemented |
 | 1 | §1 Scenario fields | MATCHES — 11/11 |
@@ -607,7 +607,7 @@ information a dispatcher needs, and would read as a sourced tightening when it i
 
 ---
 
-## No Divert: one field where two are needed — **DEFECT, awaiting an SME decision**
+## No Divert: one field where two are needed — **FIXED 2026-09-26**
 
 Found 2026-09-26 by a question from the SME. The prediction was that a protected aircraft
 would keep contributing capacity while its required supervision was missing. It does not. The
@@ -663,24 +663,45 @@ costs every other fire on the board.** The rules involved are `CA_VLAT`, `CA_MAF
 `CA_REQUESTED` — a VLAT or MAFFS being the protected aircraft is not a contrived combination,
 since both raise a hard requirement whenever they are assigned at all.
 
-### The decision this is blocked on
+### The fix
 
-A third state is needed: **held on the incident, contributing nothing, awaiting supervision.**
-What is not decided is what "held" means for the rest of the plan, and that is an operational
-question rather than an engineering one:
+`HeldAircraft` is the third state: **committed to the incident, contributing nothing, awaiting
+supervision.** The commitment became `flying + held == 1` — the aircraft is on this incident
+either way and available to nothing else.
 
-1. **Does the held aircraft's fire count as uncovered?** It has an aircraft physically
-   committed to it that is not dropping. Reporting it as covered would be false assurance;
-   reporting it as uncovered may read oddly to a dispatcher looking at an aircraft sitting
-   on it.
-2. **Does the plan carry on for the other fires?** The machinery already exists — an
-   `ORDER_REQUIRED` rule produces an action item that never causes infeasibility, and
-   `unmet_demand` already reports fires that did not get what they needed. "Order supervision
-   for X" as an action item, with the other three fires planned normally, would reuse both.
-3. **Would a dispatcher accept a plan that shows the priority 1 fire as uncovered?** If the
-   honest answer is no, then infeasibility may be the right output after all and the defect is
-   only that it does not *say* which aircraft caused it.
+**NO SECOND COVERAGE CONCEPT**, which was the constraint the SME set. The model already
+expresses coverage as a quantity against the demand cap, so a held aircraft simply delivers
+nothing and the fire's shortfall appears in `UnmetDemand` by itself. A parallel
+covered/uncovered flag would have to be kept in agreement with that quantity forever, and the
+first time they disagreed neither would be trustworthy. What `UnmetDemand` cannot say is that
+the gap is one order away from closing, so an `ActionItem` carries the reason — reusing the
+mechanism `ORDER_REQUIRED` rules already use, which never blocks a plan.
 
-Not implemented pending that answer. Implementing a guess would put a third state into the
-domain model on the strength of an assumption about how a dispatcher reads a board, and this
-project has removed several values that got in exactly that way.
+A held aircraft is also excluded from supervision **trigger** counts. An aircraft that is not
+flying does not need supervising, and without that exclusion the requirement would stay
+unsatisfiable and the scenario would go straight back to INFEASIBLE.
+
+| | before | after |
+|---|---:|---:|
+| Scenarios where losing one supervisor kills the whole board | 22 of 120 | **0** |
+| Fire-coverages lost to the interaction | 60 | **0** |
+
+### Two things fixing it exposed
+
+**Holding was free, and the whole suite passed with the consequence.** `flying + held == 1`
+makes the states exclusive but says nothing about preferring one. With no penalty they cost
+the same, and on seed 118 the solver held a 4,000-gallon protected tanker so that its
+supervisor could clear two other aircraft onto the same fire. 543 tests passed. It was found
+by reading the plan. The SME's rule has a condition — hold "if required aerial supervision is
+unavailable" — so `objective.weights.held_aircraft_penalty` now makes flying win whenever it
+is possible at all, and `test_a_protected_aircraft_flies_when_it_can_be_supervised` guards it.
+
+**No generated scenario is INFEASIBLE any more.** Every hard supervision rule is gated on
+aircraft actually being assigned — CA_CISRM_2026 p.88 defines Required as "shall be over the
+incident when air tactical operations are conducted" — so with nothing left to force an
+assignment, the empty plan is always lawful. Both seeds ever pinned as "the infeasible seed"
+were pinned instances of this defect rather than properties of the generator. The
+infeasibility machinery is now reachable only through the greedy baseline, which commits
+first and checks afterwards. That is worth knowing before anyone reads "0 infeasible
+scenarios" as a quality result: it is a statement about what can force an assignment, not
+about the solver getting better.

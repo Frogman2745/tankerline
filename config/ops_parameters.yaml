@@ -593,6 +593,20 @@ parameters:
                                    {value: 250000, source: MODEL_ASSUMPTION, todo_sme: true} # TODO(SME): verify
       relaxed_overhead_supervision_penalty:
                                    {value: 5000000, source: MODEL_ASSUMPTION, todo_sme: true} # TODO(SME): verify
+
+      # HOLDING A PROTECTED AIRCRAFT IS A LAST RESORT, and this is what makes it one.
+      #
+      # SME 2026-09-26: "If required aerial supervision is unavailable, hold the tanker
+      # rather than dropping unsupervised." The condition is UNAVAILABLE -- holding is the
+      # fallback, never a choice the optimizer makes for gain.
+      #
+      # Without this the two states cost the same, and the solver held a 4,000-gallon
+      # protected tanker on seed 118 so that its supervisor could clear two other aircraft
+      # onto the same fire. The whole test suite passed with that in place; it was found by
+      # reading the plan. The magnitude is chosen to DOMINATE any delivery gain rather than
+      # to express a trade-off, because the SME's rule is not a trade-off.
+      held_aircraft_penalty:
+                                   {value: 5000000, source: MODEL_ASSUMPTION, todo_sme: true} # TODO(SME): verify
       # Weight given to a SOFT dispatcher preference parsed from natural language
       # ("prefer TANKER 101 on Hobo if you can"). How much a stated preference is worth
       # against delivered capacity is a policy judgement, not an engineering constant,

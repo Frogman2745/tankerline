@@ -66,7 +66,13 @@ def format_report(report: ReplayReport, show_disagreements: int = 20) -> str:
     lines.append(f"cases replayed: {report.case_count}")
     lines.append("")
 
-    for author in (Authorship.SME, Authorship.ENGINEER):
+    # EVERY authorship value, not a hardcoded pair.
+    #
+    # This was `(Authorship.SME, Authorship.ENGINEER)`, and when SME_VIA_ASSISTANT was added
+    # the first assisted case loaded correctly, scored correctly, and then did not appear in
+    # the report at all. A bucket the report cannot print is a measurement nobody sees, and
+    # the omission looked exactly like "no such judgments exist".
+    for author in Authorship:
         bucket = report.buckets.get(author)
         judged = len(bucket.scored) if bucket else 0
         lines.append(f"{author.value:<9} {judged:>3} judgments    {MEANING[author]}")
@@ -82,6 +88,16 @@ def format_report(report: ReplayReport, show_disagreements: int = 20) -> str:
         lines.append("")
 
     lines.append("-" * 66)
+    assisted = report.buckets.get(Authorship.SME_VIA_ASSISTANT)
+    if assisted and assisted.scored:
+        lines.append(
+            f"SME_REVIEWED_ASSISTED_JUDGMENTS: {_tally(assisted, _scenarios_for(assisted))}."
+        )
+        lines.append("These are SME-approved wording an assistant drafted. Reported here and")
+        lines.append("deliberately excluded from the headline below: approving a fluent")
+        lines.append("sentence is weaker evidence than writing one unprompted.")
+        lines.append("")
+
     rate = report.expert_agreement_rate
     if rate is None:
         lines.append("HEADLINE: expert agreement is NOT YET MEASURED.")

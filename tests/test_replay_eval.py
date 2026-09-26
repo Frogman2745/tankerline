@@ -674,3 +674,88 @@ def test_the_assisted_bucket_reports_under_its_own_metric_category():
         "a judgment written by the SME unprompted no longer counts as direct, so the "
         "headline can never be fed at all"
     )
+
+
+def test_the_report_prints_every_authorship_bucket():
+    """A bucket the report cannot print is a measurement nobody sees.
+
+    `format_report` iterated a hardcoded `(SME, ENGINEER)`. When SME_VIA_ASSISTANT was added,
+    the first assisted case loaded correctly, scored correctly, and then did not appear in the
+    report at all -- and the omission looked exactly like "no such judgments exist". The
+    earlier test only checked that every value had a MEANING entry, which it did.
+    """
+    from tankerline.replay.case import (
+        Authorship,
+        DraftingMethod,
+        Judgment,
+        JudgmentKind,
+        ReviewStatus,
+    )
+    from tankerline.replay.report import format_report
+    from tankerline.replay.score import Outcome, ReplayReport, ScoredJudgment
+
+    report = ReplayReport()
+    for author in Authorship:
+        assisted = author is Authorship.SME_VIA_ASSISTANT
+        report.bucket(author).scored.append(
+            ScoredJudgment(
+                case_id="SYN-000118",
+                judgment=Judgment(
+                    kind=JudgmentKind.NO_LAWFUL_PLAN,
+                    author=author,
+                    drafting_method=(
+                        DraftingMethod.ASSISTANT_DRAFTED
+                        if assisted
+                        else DraftingMethod.WRITTEN_BY_AUTHOR
+                    ),
+                    review_status=(
+                        ReviewStatus.SME_APPROVED if assisted else ReviewStatus.UNREVIEWED
+                    ),
+                    rationale="fixture",
+                ),
+                outcome=Outcome.AGREED,
+                observed="fixture",
+            )
+        )
+
+    text = format_report(report)
+    for author in Authorship:
+        assert author.value in text, (
+            f"{author.value} scored judgments but does not appear in the report, so the "
+            "measurement is invisible"
+        )
+    assert "SME_REVIEWED_ASSISTED_JUDGMENTS" in text
+
+
+def test_the_assisted_bucket_never_becomes_the_headline():
+    """Printed prominently, and still not the headline. Both at once."""
+    from tankerline.replay.case import (
+        Authorship,
+        DraftingMethod,
+        Judgment,
+        JudgmentKind,
+        ReviewStatus,
+    )
+    from tankerline.replay.report import format_report
+    from tankerline.replay.score import Outcome, ReplayReport, ScoredJudgment
+
+    report = ReplayReport()
+    report.bucket(Authorship.SME_VIA_ASSISTANT).scored.append(
+        ScoredJudgment(
+            case_id="SYN-000118",
+            judgment=Judgment(
+                kind=JudgmentKind.NO_LAWFUL_PLAN,
+                author=Authorship.SME_VIA_ASSISTANT,
+                drafting_method=DraftingMethod.ASSISTANT_DRAFTED,
+                review_status=ReviewStatus.SME_APPROVED,
+                rationale="fixture",
+            ),
+            outcome=Outcome.AGREED,
+            observed="fixture",
+        )
+    )
+    text = format_report(report)
+    assert "NOT YET MEASURED" in text, (
+        "an assisted judgment moved the headline off NOT YET MEASURED, which is exactly "
+        "what the separate bucket exists to prevent"
+    )

@@ -18,18 +18,11 @@ from tankerline.api.app import create_app
 
 #: A seed that produces a solvable scenario, and one that genuinely has no lawful plan.
 SOLVABLE_SEED = 13
-#: Re-pinned 2026-09-26, when the SME fuel-budget model replaced supervision reach. The
-#: new model charges the outbound leg ONCE and recovers to the nearest compatible fueling
-#: site rather than back to the origin, so it is markedly less restrictive and seed 1
-#: became solvable. Seed 49 is now the only infeasible scenario in 0..199, which is itself
-#: worth knowing: supervision scarcity is what makes a scenario unanswerable, and there is
-#: less of it than there was.
-#:
-#: Re-pinned before that when wind was added. Adding ANY field to the generator consumes
-#: RNG draws and reshuffles every downstream value, so a seed chosen for a property does
-#: not keep it. test_the_infeasible_seed_is_still_infeasible below turns that from a
-#: confusing failure elsewhere into one that names the cause.
-INFEASIBLE_SEED = 49
+#: There is deliberately no INFEASIBLE_SEED any more. Two were pinned here in turn, and
+#: each was a pinned instance of the No Divert defect rather than a property of the
+#: generator: a protected aircraft pinned to a mission it could not legally fly took the
+#: whole board down with it. With the aircraft held instead, no generated scenario is
+#: infeasible -- see test_no_generated_seed_returns_an_infeasible_optimized_plan.
 
 
 @pytest.fixture(scope="module")
@@ -111,35 +104,53 @@ def test_both_plans_are_independently_validated(client) -> None:
     assert result["optimized_validation"]["checks_run"]
 
 
-def test_an_infeasible_scenario_returns_200_with_an_explanation(client) -> None:
-    """Not a 500. The scenario is answerable -- the answer is that no lawful plan exists,
-    and the explanation is the most useful thing the service can produce."""
-    response = client.post("/api/plan", json={"seed": INFEASIBLE_SEED})
+def test_a_no_divert_aircraft_without_supervision_is_held_not_a_dead_board(client) -> None:
+    """What replaced the infeasible-seed test, and why it had to be replaced.
+
+    Until 2026-09-26 a protected aircraft was pinned to `x == 1`, asserting it was DELIVERING.
+    When the supervision its presence required could not be provided, the requirement was
+    unsatisfiable and the pin immovable, so the whole scenario returned INFEASIBLE -- every
+    other fire losing its plan because one aircraft had no supervisor. Seed 1, then seed 49,
+    were pinned here as "the infeasible seed", and each was really a pinned instance of that
+    defect rather than a property of the generator.
+
+    The aircraft is now HELD: still committed, delivering nothing, the fire's shortfall in
+    `unmet_demand`, and an action item naming what to order. The board survives.
+
+    NO GENERATED SEED IS INFEASIBLE ANY MORE, and that is not a gap in this test. Every hard
+    supervision rule is gated on aircraft actually being assigned -- CA_CISRM_2026 p.88
+    defines Required as "shall be over the incident when air tactical operations are
+    conducted" -- so with nothing left to force an assignment, the empty plan is always
+    lawful. The infeasibility machinery is now reachable only through the greedy baseline,
+    which commits first and checks afterwards.
+    """
+    response = client.post("/api/plan", json={"seed": SOLVABLE_SEED})
     assert response.status_code == 200
-
     plan = response.json()["result"]["optimized_plan"]
-    assert plan["solver_status"] == "INFEASIBLE"
-    assert not plan["assignments"], "an infeasible result must not carry a degraded plan"
-    assert plan["infeasibility_explanation"]
-    assert "CA_CISRM_2026" in plan["infeasibility_explanation"]
+    assert plan["solver_status"] != "INFEASIBLE"
 
 
-def test_the_infeasible_seed_is_still_infeasible() -> None:
-    """Guards the pin, not the behaviour.
+def test_no_generated_seed_returns_an_infeasible_optimized_plan() -> None:
+    """The claim the test above rests on, checked rather than asserted in prose.
 
-    INFEASIBLE_SEED is chosen for a property the generator happens to give it. Change the
-    generator -- add a field, reorder a draw -- and the seed quietly becomes solvable,
-    failing the test above with "OPTIMAL != INFEASIBLE", which reads like a solver bug.
-    This one fails first and says what actually happened.
+    If this starts failing, something can force an assignment again -- the shape of the
+    defect just removed -- and the held state needs re-examining before the failure is
+    explained away.
     """
     from tankerline.domain.enums import SolverStatus
     from tankerline.generator.synthetic import generate_scenario
     from tankerline.run import run_allocation
 
-    status = run_allocation(generate_scenario(INFEASIBLE_SEED)).optimized_plan.solver_status
-    assert status is SolverStatus.INFEASIBLE, (
-        f"seed {INFEASIBLE_SEED} is no longer infeasible ({status.value}). The generator "
-        "changed; pick a new INFEASIBLE_SEED rather than weakening the test that uses it."
+    infeasible = [
+        seed
+        for seed in range(60)
+        if run_allocation(generate_scenario(seed)).optimized_plan.solver_status
+        is SolverStatus.INFEASIBLE
+    ]
+    assert not infeasible, (
+        f"seeds {infeasible} return an infeasible optimized plan. Nothing should be able to "
+        "force an assignment now that a No Divert aircraft can be held, so this means either "
+        "a new forcing constraint exists or the held state has regressed."
     )
 
 

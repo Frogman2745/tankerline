@@ -18,12 +18,14 @@ from ortools.sat.python import cp_model
 from tankerline.domain.constraint import ConstraintKind, ConstraintStrength, DispatcherConstraint
 from tankerline.domain.enums import (
     DemandCapUnit,
+    Severity,
     SolverStatus,
 )
 from tankerline.domain.plan import (
     ActionItem,
     Assignment,
     AssignmentPlan,
+    HeldAircraft,
     SupervisionAssignment,
     UnmetDemand,
 )
@@ -48,6 +50,11 @@ class BuiltModel:
     model: cp_model.CpModel
     x: dict[tuple[str, str], cp_model.IntVar] = field(default_factory=dict)
     sup: dict[tuple[str, str], cp_model.IntVar] = field(default_factory=dict)
+
+    #: One per No Divert pair: the aircraft is committed here but NOT flying the mission.
+    #: Nothing else in the model reads it -- not the objective, not the capacity terms, and
+    #: not the supervision triggers -- which is the whole point. See `HeldAircraft`.
+    held: dict[tuple[str, str], cp_model.IntVar] = field(default_factory=dict)
     assumption_literals: dict[str, cp_model.IntVar] = field(default_factory=dict)
     supervision_vars: object | None = None
 
@@ -85,6 +92,19 @@ def build_model(ctx: SolveContext) -> BuiltModel:
 
     # --- No Divert ---------------------------------------------------------------------
     # An aircraft the IC has protected stays where it is (CA_CISRM_2026 p.79).
+    #
+    # STAYS WHERE IT IS, NOT NECESSARILY FLIES. `model.Add(var == 1)` used to be the whole
+    # of this, and it asserted the aircraft was DELIVERING. When the supervision its
+    # presence required could not be provided, the requirement was unsatisfiable and the
+    # pin was immovable, so the entire scenario returned INFEASIBLE -- 22 of 120 corpus
+    # scenarios, 60 fire-coverages lost, every other fire on the board dying because one
+    # protected aircraft had no supervisor. Safe, and useless exactly when it matters.
+    #
+    # The commitment is now `flying + held == 1`: the aircraft is on this incident either
+    # way and is available to nothing else, but held contributes no gallons and is excluded
+    # from supervision trigger counts, because an aircraft that is not flying does not need
+    # supervising. The objective rewards delivered gallons, so the solver prefers flying
+    # whenever supervision can be found, and falls back to held only when it cannot.
     for incident in ctx.scenario.incidents:
         for aircraft_id in incident.no_divert_aircraft_ids:
             try:
@@ -93,12 +113,23 @@ def build_model(ctx: SolveContext) -> BuiltModel:
                 continue
             if state.current_assignment != incident.incident_id:
                 continue
+
+            here = built.x.get((aircraft_id, incident.incident_id))
+            if here is None:
+                # No productive pair exists -- the aircraft cannot deliver here at all --
+                # so there is nothing to hold it back FROM. It is simply unavailable
+                # elsewhere, which the loop below still enforces.
+                for (a, i), var in built.x.items():
+                    if a == aircraft_id and i != incident.incident_id:
+                        model.Add(var == 0)
+                continue
+
+            held = model.NewBoolVar(f"held_{aircraft_id}_{incident.incident_id}")
+            built.held[(aircraft_id, incident.incident_id)] = held
+            model.Add(here + held == 1)
+
             for (a, i), var in built.x.items():
-                if a != aircraft_id:
-                    continue
-                if i == incident.incident_id:
-                    model.Add(var == 1)
-                else:
+                if a == aircraft_id and i != incident.incident_id:
                     model.Add(var == 0)
 
     # --- demand caps -------------------------------------------------------------------
@@ -255,6 +286,19 @@ def _add_objective(model: cp_model.CpModel, ctx: SolveContext, built: BuiltModel
             model.AddMinEquality(matched, [sum(matching), model.NewConstant(requested)])
             terms.append(w_order * matched)
 
+    # Held is a LAST RESORT, not a free alternative to flying.
+    #
+    # `x + held == 1` makes the two states mutually exclusive but says nothing about
+    # preferring one. With no penalty they cost the same, and on seed 118 the solver held a
+    # protected 4,000-gallon tanker so its supervisor could clear two other aircraft onto
+    # the same fire -- the entire suite passed with that behaviour, which is why it was
+    # found by reading a plan rather than by a red test. The SME's rule has a condition:
+    # hold "if required aerial supervision is unavailable", so flying must win whenever it
+    # is possible at all.
+    w_held = params.objective_weight("held_aircraft_penalty")
+    for var in built.held.values():
+        terms.append(-w_held * var)
+
     # Divert penalty: moving an aircraft already committed elsewhere has a cost.
     for (aircraft_id, incident_id), var in built.x.items():
         state = ctx.state(aircraft_id)
@@ -358,6 +402,9 @@ def _extract_plan(
     )
     unmet = _unmet_demand(ctx, assignments)
 
+    held_aircraft, held_items = _held(ctx, built, solver)
+    action_items = list(action_items) + held_items
+
     relaxed = built.supervision_vars.relaxed_violations if built.supervision_vars else {}  # type: ignore[attr-defined]
     was_relaxed = any(solver.Value(v) for v in relaxed.values())
 
@@ -371,6 +418,7 @@ def _extract_plan(
         supervision_assignments=tuple(supervision_assignments),
         unmet_demand=tuple(unmet),
         action_items=tuple(action_items),
+        held_aircraft=tuple(held_aircraft),
         rule_evaluations=tuple(evaluations),
         objective_value=int(solver.ObjectiveValue()) if built.model.HasObjective() else None,
     )
@@ -392,6 +440,63 @@ def _evaluate_rules(
     from tankerline.solver.rule_report import evaluate_rules_against_plan
 
     return evaluate_rules_against_plan(ctx, assignments, supervision_assignments)
+
+
+def _held(
+    ctx: SolveContext, built: BuiltModel, solver: cp_model.CpSolver
+) -> tuple[list[HeldAircraft], list[ActionItem]]:
+    """Which protected aircraft are committed but not flying, and why.
+
+    The REASON is carried by an ActionItem rather than by a new coverage field. The fire's
+    shortfall already appears in `unmet_demand` because a held aircraft delivers nothing;
+    what `unmet_demand` cannot say is that the gap is a supervision order away from closing,
+    and that is exactly what an action item is for -- something the dispatcher must order,
+    which never blocks the plan.
+    """
+    held: list[HeldAircraft] = []
+    items: list[ActionItem] = []
+
+    for (aircraft_id, incident_id), var in sorted(built.held.items()):
+        if not solver.Value(var):
+            continue
+        incident = next(i for i in ctx.scenario.incidents if i.incident_id == incident_id)
+        blocking = [
+            rule
+            for rule in ctx.ruleset.applicable_to(
+                night_ops_authorized=incident.night_ops_authorized
+            )
+            if rule.is_hard
+        ]
+        rule_ids = tuple(rule.rule_id for rule in blocking)
+        reason = (
+            f"{aircraft_id} is under an IC No Divert on {incident_id} and stays there, but "
+            f"the supervision its presence would require cannot be provided, so it is held "
+            f"rather than flying an unsupervised mission"
+        )
+        held.append(
+            HeldAircraft(
+                aircraft_id=aircraft_id,
+                incident_id=incident_id,
+                reason=reason,
+                unmet_rule_ids=rule_ids,
+            )
+        )
+        citation = blocking[0].citation if blocking else None
+        if citation is not None:
+            items.append(
+                ActionItem(
+                    incident_id=incident_id,
+                    rule_id="HELD_AWAITING_SUPERVISION",
+                    text=(
+                        f"Order aerial supervision for {incident_id} so {aircraft_id} can "
+                        f"engage. It is committed there under an IC No Divert and is "
+                        f"currently held, delivering nothing."
+                    ),
+                    severity=Severity.ORDER_REQUIRED,
+                    citation=citation,
+                )
+            )
+    return held, items
 
 
 def _unmet_demand(ctx: SolveContext, assignments: list[Assignment]) -> list[UnmetDemand]:

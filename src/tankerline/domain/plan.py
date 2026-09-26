@@ -76,6 +76,40 @@ class UnmetDemand(Provenanced):
     filled_by_category: dict[AircraftCategory, int] = Field(default_factory=dict)
 
 
+class HeldAircraft(Provenanced):
+    """An aircraft committed to an incident that is NOT flying the mission.
+
+    THE THIRD STATE. `Divertibility.NO_DIVERT` used to mean two things at once: this
+    aircraft may not be taken away, AND this aircraft is delivering. The solver pinned its
+    assignment variable to 1, so when the supervision its presence required could not be
+    provided, the requirement was unsatisfiable, the pin was immovable, and the whole
+    scenario returned INFEASIBLE -- every other fire on the board lost its plan because one
+    protected aircraft had no supervisor. Measured at 22 of 120 scenarios and 60
+    fire-coverages; see docs/GAP_ANALYSIS.md.
+
+    Held separates them. The aircraft stays visibly committed here and available to nothing
+    else, and it contributes no gallons, so the fire's shortfall appears in `unmet_demand`
+    exactly as any other unfilled demand does. There is deliberately NO covered/uncovered
+    flag: the model already expresses coverage as a quantity against the demand cap, and a
+    second parallel concept would have to be kept in agreement with the first forever.
+
+    A held aircraft is also excluded from supervision TRIGGER counts, because it is not
+    flying and an aircraft that is not flying does not need supervising. It remains eligible
+    to satisfy nothing -- it is a delivery aircraft, not a supervisor.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    aircraft_id: str
+    incident_id: str
+
+    #: Why it is held rather than flying, in a phrase a dispatcher can act on.
+    reason: str
+
+    #: The hard supervision rules that could not be satisfied for this incident.
+    unmet_rule_ids: tuple[str, ...] = ()
+
+
 class ActionItem(Provenanced):
     """Something the dispatcher must order, which never blocks the plan.
 
@@ -154,6 +188,9 @@ class AssignmentPlan(Provenanced):
     supervision_assignments: tuple[SupervisionAssignment, ...] = ()
     unmet_demand: tuple[UnmetDemand, ...] = ()
     action_items: tuple[ActionItem, ...] = ()
+
+    #: Aircraft committed to an incident but not flying it. See `HeldAircraft`.
+    held_aircraft: tuple[HeldAircraft, ...] = ()
     rule_evaluations: tuple[RuleEvaluation, ...] = ()
 
     objective_value: int | None = None

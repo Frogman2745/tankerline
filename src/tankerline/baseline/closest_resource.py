@@ -27,7 +27,13 @@ from tankerline.domain.enums import (
     Severity,
     SolverStatus,
 )
-from tankerline.domain.plan import Assignment, AssignmentPlan, SupervisionAssignment, UnmetDemand
+from tankerline.domain.plan import (
+    Assignment,
+    AssignmentPlan,
+    HeldAircraft,
+    SupervisionAssignment,
+    UnmetDemand,
+)
 from tankerline.solver.context import SolveContext, plan_compliance
 from tankerline.solver.rule_report import evaluate_rules_against_plan
 from tankerline.solver.trigger_eval import rule_fires_for
@@ -245,6 +251,7 @@ def build_baseline_plan(
 ) -> AssignmentPlan:
     """Greedily fill each incident with the earliest-arriving legal resource."""
     chosen: list[Assignment] = []
+    held: list[HeldAircraft] = []
     supervisors: list[SupervisionAssignment] = []
     used_aircraft: set[str] = set()
     used_supervisors: dict[str, int] = {}
@@ -267,21 +274,61 @@ def build_baseline_plan(
             chosen.append(_assignment_from(ctx, aircraft_id, incident.incident_id))
             used_aircraft.add(aircraft_id)
 
-    # A protected aircraft triggers supervision like any other. It cannot be dropped to
-    # dodge the requirement, so the supervisor is found for it before anything else
-    # competes for one.
+    # A protected aircraft triggers supervision like any other while it is FLYING, so the
+    # supervisor is found for it before anything else competes for one.
     #
-    # If none can be found, the scenario has no lawful plan at all: an aircraft the IC has
-    # protected is on a fire whose required supervision cannot reach it, and no allocation
-    # decision can change either fact. The solver reaches the same conclusion by way of an
-    # unsatisfiable hard constraint. Returning a plan here instead would mean the two
-    # engines disagreed about whether the scenario is even answerable.
+    # WHEN NONE CAN BE FOUND THE AIRCRAFT IS HELD, not the board abandoned. This used to
+    # return "no lawful plan" for every fire in the scenario, which the solver matched by
+    # way of an unsatisfiable hard constraint -- both engines agreeing on an answer that
+    # was safe and useless. A protected aircraft sitting on a fire it cannot legally work
+    # does not make the other three fires unplannable. It is held: still committed there,
+    # still unavailable to anything else, delivering nothing.
     for incident in ctx.scenario.incidents:
         if not any(a.incident_id == incident.incident_id for a in chosen):
             continue
         placements = _supervision_needed_for(ctx, incident, chosen, supervisors, used_supervisors)
         if placements is None:
-            return _no_lawful_plan(ctx, incident, chosen, plan_label)
+            protected_here = [
+                a.aircraft_id
+                for a in chosen
+                if a.incident_id == incident.incident_id
+                and a.aircraft_id in incident.no_divert_aircraft_ids
+            ]
+            if not protected_here:
+                return _no_lawful_plan(ctx, incident, chosen, plan_label)
+
+            # Hold every protected aircraft on this incident and retry without them. If the
+            # incident then needs no supervision at all, the rest of the board survives.
+            chosen = [
+                a
+                for a in chosen
+                if not (a.incident_id == incident.incident_id and a.aircraft_id in protected_here)
+            ]
+            held.extend(
+                HeldAircraft(
+                    aircraft_id=aircraft_id,
+                    incident_id=incident.incident_id,
+                    reason=(
+                        f"{aircraft_id} is under an IC No Divert on {incident.incident_id} "
+                        f"and stays there, but the supervision its presence would require "
+                        f"cannot be provided, so it is held rather than flying an "
+                        f"unsupervised mission"
+                    ),
+                    unmet_rule_ids=tuple(
+                        rule.rule_id
+                        for rule in ctx.ruleset.applicable_to(
+                            night_ops_authorized=incident.night_ops_authorized
+                        )
+                        if rule.is_hard
+                    ),
+                )
+                for aircraft_id in protected_here
+            )
+            retry = _supervision_needed_for(ctx, incident, chosen, supervisors, used_supervisors)
+            if retry is None:
+                return _no_lawful_plan(ctx, incident, chosen, plan_label)
+            _record(supervisors, used_supervisors, retry)
+            continue
         _record(supervisors, used_supervisors, placements)
 
     for incident in _incident_order(ctx):
@@ -352,6 +399,7 @@ def build_baseline_plan(
         assignments=tuple(chosen),
         supervision_assignments=tuple(supervisors),
         unmet_demand=tuple(unmet),
+        held_aircraft=tuple(held),
         action_items=tuple(action_items),
         rule_evaluations=tuple(evaluations),
         assumption_flags=tuple(

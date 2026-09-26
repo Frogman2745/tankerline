@@ -58,8 +58,8 @@ just becomes harder to talk to.
 | Infeasible scenarios returning named contradicting constraints | 100% |
 | Supervision rules exercised by the corpus | **9 of 10** &mdash; the tenth is blocked by a placeholder, see Known rough edges |
 | Baseline/solver disagreements on feasibility | 0 |
-| Test suite | **543 passed, 0 skipped in CI** — the source PDFs are fetched and checksum-verified on the runner |
-| Operational parameters awaiting SME verification | **71 of 103** |
+| Test suite | **555 passed, 0 skipped in CI** — the source PDFs are fetched and checksum-verified on the runner |
+| Operational parameters awaiting SME verification | **72 of 104** |
 | NL parsing: hallucinated references / assignment leaks / over-extractions | **0 / 0 / 0** |
 | NL parsing: exact match *(offline provider only -- see below)* | 50/51 |
 | Supervision rules verified against the primary source PDF | **12 of 12 anchors** |
@@ -391,7 +391,7 @@ Stated at Phase 0 rather than deferred to a release that might never arrive.
 
 ### The numbers are not real yet
 
-**71 of 103 operational parameters are placeholders.** Speeds, turnaround times,
+**72 of 104 operational parameters are placeholders.** Speeds, turnaround times,
 mobilization times, response radii, wind limits and every value-at-risk weight are invented
 figures that exist so the model runs. They are wrong until the subject-matter expert replaces them. Run
 `python scripts/todo_sme.py` for the current inventory.
@@ -659,7 +659,7 @@ Known, unfixed, and not going to be fixed by more code:
   coordinator is deliberately excluded. Part 91 is a **sanity floor, not the governing
   authority** — CAL FIRE flies public aircraft operations under agency policy, which
   typically exceeds it. See [docs/GAP_ANALYSIS.md](docs/GAP_ANALYSIS.md).
-- **Every operational figure is a placeholder.** 71 of 103 parameters are marked
+- **Every operational figure is a placeholder.** 72 of 104 parameters are marked
   `TODO(SME)`, and `tests/test_provenance_and_config.py` fails if that count drifts from
   what this README claims. A plan that respects them is arithmetically consistent and
   operationally unfounded.
