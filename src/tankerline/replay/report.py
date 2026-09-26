@@ -10,6 +10,7 @@ not been.
 
 from __future__ import annotations
 
+from tankerline.replay.case import PENDING_SME_ADOPTION_JUDGMENTS
 from tankerline.replay.score import Authorship, Bucket, Outcome, ReplayReport
 
 NOT_MEASURED = "not yet measured"
@@ -90,12 +91,23 @@ def format_report(report: ReplayReport, show_disagreements: int = 20) -> str:
     lines.append("-" * 66)
     assisted = report.buckets.get(Authorship.SME_VIA_ASSISTANT)
     if assisted and assisted.scored:
-        lines.append(
-            f"SME_REVIEWED_ASSISTED_JUDGMENTS: {_tally(assisted, _scenarios_for(assisted))}."
-        )
-        lines.append("These are SME-approved wording an assistant drafted. Reported here and")
-        lines.append("deliberately excluded from the headline below: approving a fluent")
-        lines.append("sentence is weaker evidence than writing one unprompted.")
+        categories = sorted({s.judgment.metric_category for s in assisted.scored})
+        lines.append(f"{' + '.join(categories)}: {_tally(assisted, _scenarios_for(assisted))}.")
+        lines.append("Wording an assistant drafted. Reported here and deliberately excluded")
+        lines.append("from the headline below: approving a fluent sentence is weaker evidence")
+        lines.append("than writing one unprompted, and a draft nobody has adopted yet is")
+        lines.append("weaker still.")
+        pending = [
+            s
+            for s in assisted.scored
+            if s.judgment.metric_category == PENDING_SME_ADOPTION_JUDGMENTS
+        ]
+        if pending:
+            lines.append(
+                f"  {len(pending)} of these are PENDING SME ADOPTION -- drafted in the "
+                "expert's voice"
+            )
+            lines.append("  and not yet confirmed by them. Read them as proposals.")
         lines.append("")
 
     rate = report.expert_agreement_rate

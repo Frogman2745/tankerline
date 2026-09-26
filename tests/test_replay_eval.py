@@ -900,3 +900,84 @@ def test_the_assisted_bucket_never_becomes_the_headline():
         "an assisted judgment moved the headline off NOT YET MEASURED, which is exactly "
         "what the separate bucket exists to prevent"
     )
+
+
+def test_a_draft_in_the_expert_voice_is_kept_apart_from_one_they_adopted():
+    """PENDING_SME_ADOPTION is weaker than SME_APPROVED, and must not be merged with it.
+
+    An approved draft has at least been read by someone qualified to reject it. A pending one
+    has the expert's VOICE and none of their assent -- first person, operational register,
+    reading exactly as though they wrote it. That is the combination with the widest gap
+    between how it reads and what it is worth, and the one most likely to be mistaken for a
+    direct judgment weeks later by someone skimming a file.
+    """
+    from tankerline.replay.case import (
+        PENDING_SME_ADOPTION_JUDGMENTS,
+        SME_REVIEWED_ASSISTED_JUDGMENTS,
+        Authorship,
+        DraftingMethod,
+        Judgment,
+        JudgmentKind,
+        ReviewStatus,
+    )
+
+    def judgment(drafting, review):
+        return Judgment(
+            kind=JudgmentKind.NO_LAWFUL_PLAN,
+            author=Authorship.SME_VIA_ASSISTANT,
+            drafting_method=drafting,
+            review_status=review,
+            rationale="fixture",
+        )
+
+    pending = judgment(
+        DraftingMethod.ASSISTANT_DRAFTED_IN_SME_VOICE, ReviewStatus.PENDING_SME_ADOPTION
+    )
+    approved = judgment(DraftingMethod.ASSISTANT_DRAFTED, ReviewStatus.SME_APPROVED)
+
+    assert pending.metric_category == PENDING_SME_ADOPTION_JUDGMENTS
+    assert approved.metric_category == SME_REVIEWED_ASSISTED_JUDGMENTS
+    assert pending.metric_category != approved.metric_category, (
+        "a draft nobody has adopted reports in the same bucket as one an expert approved, "
+        "which loses the only difference that matters between them"
+    )
+    assert not pending.counts_as_direct_unassisted_sme_judgment
+    assert not approved.counts_as_direct_unassisted_sme_judgment
+
+
+def test_the_expert_voice_cannot_be_attributed_directly_to_the_expert():
+    """The three incoherent pairings, each unconstructable.
+
+    Text written in the expert's voice is designed to read as theirs. If it can also be
+    LABELLED as theirs, the label stops carrying information at exactly the moment it matters
+    most.
+    """
+    import pytest as _pytest
+
+    from tankerline.replay.case import (
+        Authorship,
+        DraftingMethod,
+        Judgment,
+        JudgmentKind,
+        ReviewStatus,
+    )
+
+    def attempt(**kwargs):
+        return Judgment(kind=JudgmentKind.NO_LAWFUL_PLAN, rationale="fixture", **kwargs)
+
+    with _pytest.raises(ValueError, match="ASSISTANT_DRAFTED_IN_SME_VOICE at once"):
+        attempt(
+            author=Authorship.SME,
+            drafting_method=DraftingMethod.ASSISTANT_DRAFTED_IN_SME_VOICE,
+        )
+
+    with _pytest.raises(ValueError, match="both"):
+        attempt(author=Authorship.SME, review_status=ReviewStatus.PENDING_SME_ADOPTION)
+
+    # And an assisted judgment must say which of the two it is.
+    with _pytest.raises(ValueError, match="pending adoption"):
+        attempt(
+            author=Authorship.SME_VIA_ASSISTANT,
+            drafting_method=DraftingMethod.ASSISTANT_DRAFTED,
+            review_status=ReviewStatus.UNREVIEWED,
+        )

@@ -66,6 +66,16 @@ class DraftingMethod(StrEnum):
     #: An assistant drafted the wording and the author worked from that draft.
     ASSISTANT_DRAFTED = "ASSISTANT_DRAFTED"
 
+    #: An assistant drafted the wording IN THE EXPERT'S VOICE -- first person, operational
+    #: register, reading as though the expert wrote it.
+    #:
+    #: A SEPARATE VALUE BECAUSE THE RISK IS DIFFERENT, not because the process is. Plain
+    #: ASSISTANT_DRAFTED text still reads as a draft; text written in the expert's voice is
+    #: designed to read as theirs, so it is the case most likely to be mistaken for a direct
+    #: judgment weeks later by someone skimming a file. Recording the voice is what keeps
+    #: that from being a matter of memory.
+    ASSISTANT_DRAFTED_IN_SME_VOICE = "ASSISTANT_DRAFTED_IN_SME_VOICE"
+
 
 class ReviewStatus(StrEnum):
     """What the subject-matter expert did with the words once they existed."""
@@ -75,9 +85,22 @@ class ReviewStatus(StrEnum):
     #: The SME read the drafted judgment and approved it as matching what they would say.
     SME_APPROVED = "SME_APPROVED"
 
+    #: Drafted for the SME and NOT YET adopted by them. Nobody has confirmed it.
+    #:
+    #: Weaker than SME_APPROVED and kept apart from it. An approved draft has at least been
+    #: read by someone qualified to reject it; a pending one has the expert's voice and none
+    #: of their assent, which is the combination with the widest gap between how it reads and
+    #: what it is worth.
+    PENDING_SME_ADOPTION = "PENDING_SME_ADOPTION"
 
-#: The bucket an assisted judgment is reported under. Never a direct-SME headline.
+
+#: The bucket an assisted judgment the SME has APPROVED is reported under.
 SME_REVIEWED_ASSISTED_JUDGMENTS = "SME_REVIEWED_ASSISTED_JUDGMENTS"
+
+#: The bucket for drafts awaiting adoption. Kept apart from the approved ones on purpose:
+#: merging "an expert read this and agreed" with "nobody has read this yet" would lose the
+#: only difference that matters between them.
+PENDING_SME_ADOPTION_JUDGMENTS = "PENDING_SME_ADOPTION_JUDGMENTS"
 
 
 class ConditionKind(StrEnum):
@@ -196,6 +219,8 @@ class Judgment(BaseModel):
     @property
     def metric_category(self) -> str:
         """Which bucket this judgment is reported under."""
+        if self.review_status is ReviewStatus.PENDING_SME_ADOPTION:
+            return PENDING_SME_ADOPTION_JUDGMENTS
         if self.author is Authorship.SME_VIA_ASSISTANT:
             return SME_REVIEWED_ASSISTED_JUDGMENTS
         return self.author.value
@@ -222,25 +247,38 @@ class Judgment(BaseModel):
         the one figure in this project nothing else substitutes for, so the incoherent
         combination has to be unconstructable rather than merely discouraged.
         """
-        if (
-            self.author is Authorship.SME
-            and self.drafting_method is DraftingMethod.ASSISTANT_DRAFTED
-        ):
+        assisted_drafting = {
+            DraftingMethod.ASSISTANT_DRAFTED,
+            DraftingMethod.ASSISTANT_DRAFTED_IN_SME_VOICE,
+        }
+        if self.author is Authorship.SME and self.drafting_method in assisted_drafting:
             raise ValueError(
-                "a judgment cannot be author=SME and ASSISTANT_DRAFTED at once: that is "
-                "the combination that would put assistant wording into the headline "
+                f"a judgment cannot be author=SME and {self.drafting_method.value} at once: "
+                "that is the combination that would put assistant wording into the headline "
                 "expert-agreement figure. Use author=SME_VIA_ASSISTANT."
             )
+        if self.author is Authorship.SME and self.review_status is (
+            ReviewStatus.PENDING_SME_ADOPTION
+        ):
+            raise ValueError(
+                "author=SME with review_status=PENDING_SME_ADOPTION says the expert both "
+                "wrote it and has not adopted it. One of those is wrong, and the pairing "
+                "would feed the headline with something nobody has confirmed."
+            )
         if self.author is Authorship.SME_VIA_ASSISTANT:
-            if self.drafting_method is not DraftingMethod.ASSISTANT_DRAFTED:
+            if self.drafting_method not in assisted_drafting:
                 raise ValueError(
                     "SME_VIA_ASSISTANT means the wording was assistant-drafted; say so in "
                     "drafting_method rather than leaving the default"
                 )
-            if self.review_status is not ReviewStatus.SME_APPROVED:
+            if self.review_status not in {
+                ReviewStatus.SME_APPROVED,
+                ReviewStatus.PENDING_SME_ADOPTION,
+            }:
                 raise ValueError(
-                    "SME_VIA_ASSISTANT means an SME approved the draft. An assistant "
-                    "draft nobody approved is not an expert judgment at all."
+                    "SME_VIA_ASSISTANT must say whether the SME has approved the draft or "
+                    "whether it is still pending adoption. UNREVIEWED does not distinguish "
+                    "them, and the difference is the only thing that makes one worth more."
                 )
         return self
 
