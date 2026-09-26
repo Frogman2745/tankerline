@@ -121,11 +121,32 @@ FAMILY_BANDS: list[tuple[str, float, float, str]] = [
     # have been top-ranked and nobody would have known. "Not measured" printed next to a
     # top ten reads as "not important"; that is the same mistake as reporting a 0% for a
     # parameter with no consumer.
+    # ENDURANCE AND RESERVE ARE SPLIT OUT, and both bands were narrowed on 2026-09-26,
+    # because a flat +/-50% over the whole family was indefensible in two distinct ways.
+    (
+        "supervision.endurance.default_endurance_minutes",
+        0.75,
+        1.25,
+        "+/-25%. At 0.5x a supervisor's whole budget after reserve is smaller than its own "
+        "required time on station, so it reaches 23-26 nm while most bases sit 50-250 nm "
+        "out: the low end grounded supervision everywhere instead of testing a shorter leg",
+    ),
+    (
+        "supervision.endurance.default_fuel_reserve_minutes",
+        0.667,
+        1.5,
+        "floored at 30 min, the 14 CFR 91.151(a)(1) airplane day-VFR reserve. 22 min was "
+        "below a federal floor, so it was not a plausible value to test. NOTE: the airplane "
+        "NIGHT floor is 45 min (91.151(a)(2)) and rotorcraft is 20 min with no night "
+        "increase (91.151(b)); this floor is the day airplane figure and would be too low "
+        "for a night branch, which the model does not yet have. See docs/GAP_ANALYSIS.md",
+    ),
     (
         "supervision.endurance",
         0.5,
         1.5,
-        "airframe endurance, reserve and time on station differ by platform, not by 3x",
+        "required time on station only, now that the two above are split out: how long a "
+        "supervisor must be usefully overhead is a judgment, and 30 to 90 min are arguable",
     ),
     (
         "recovery.max_home_base_detour_nm",

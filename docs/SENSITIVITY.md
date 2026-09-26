@@ -21,21 +21,20 @@ Ranges are the SCRIPT AUTHOR'S stated assumption, not an SME's. See --help.
 
 parameter                                                  placeholder           range  % seeds  what changed
 ------------------------------------------------------------------------------------------------------------
-supervision.endurance.default_endurance_minutes.by_role.LEAD         210         105-315      94%  supervision (61), assignments (42), unmet demand (22), feasibility (5)
-supervision.endurance.default_endurance_minutes.by_role.ATGS         240         120-360      82%  supervision (53), assignments (28), unmet demand (2), feasibility (1)
-supervision.endurance.default_endurance_minutes.by_role.ASM         240         120-360      74%  supervision (47), assignments (34), unmet demand (15), feasibility (5)
+supervision.endurance.default_endurance_minutes.by_role.LEAD         210         158-262      76%  supervision (39), assignments (28), unmet demand (15), feasibility (4)
+supervision.endurance.default_endurance_minutes.by_role.ASM         240         180-300      66%  supervision (38), assignments (23), unmet demand (9), feasibility (4)
+supervision.endurance.default_endurance_minutes.by_role.ATGS         240         180-300      64%  supervision (39), assignments (19), feasibility (1), unmet demand (1)
 supervision.endurance.default_required_time_on_station_minutes.by_role.ATGS          60           30-90      54%  supervision (32), assignments (13)
 synthetic_aircraft.cruise_speed_knots.by_category.MULTI_ENGINE_AIRTANKER         300         240-360      52%  assignments (33), supervision (17), unmet demand (6)
 wind.max_sustained_wind_knots.by_category.MULTI_ENGINE_AIRTANKER          35           21-49      52%  assignments (30), unmet demand (19), supervision (17)
-supervision.endurance.default_fuel_reserve_minutes.by_role.LEAD          45           22-68      48%  assignments (19), supervision (19), unmet demand (6), feasibility (2)
 supervision.endurance.default_required_time_on_station_minutes.by_role.LEAD          45           22-68      48%  assignments (19), supervision (19), unmet demand (6), feasibility (2)
 synthetic_aircraft.cruise_speed_knots.by_category.LEAD_PLANE         200         160-240      48%  supervision (20), assignments (18), unmet demand (6), feasibility (2)
 synthetic_aircraft.cruise_speed_knots.by_category.AIR_TACTICAL         180         144-216      46%  supervision (28), assignments (13)
+supervision.endurance.default_fuel_reserve_minutes.by_role.LEAD          45           30-68      42%  supervision (16), assignments (15), unmet demand (5), feasibility (2)
 wind.max_sustained_wind_knots.by_category.SINGLE_ENGINE_AIRTANKER          25           15-35      40%  assignments (21), supervision (10), unmet demand (1)
 cycle.max_response_radius_nm.by_category.HELICOPTER                150          90-210      38%  assignments (19), supervision (15)
 supervision.endurance.default_required_time_on_station_minutes.by_role.ASM          60           30-90      38%  supervision (24), assignments (16), unmet demand (7), feasibility (2)
 cycle.service_time_minutes.by_category.MULTI_ENGINE_AIRTANKER          12            6-24      36%  assignments (22), supervision (14), unmet demand (5)
-supervision.endurance.default_fuel_reserve_minutes.by_role.ATGS          45           22-68      36%  supervision (20), assignments (11)
 synthetic_aircraft.cruise_speed_knots.by_category.ASM              200         160-240      36%  supervision (20), assignments (15), unmet demand (7), feasibility (2)
 wind.max_sustained_wind_knots.by_category.AIR_TACTICAL              40           24-56      36%  supervision (17), assignments (9), feasibility (1), unmet demand (1)
 wind.max_sustained_wind_knots.by_category.LEAD_PLANE                40           24-56      36%  supervision (17), assignments (11), unmet demand (6), feasibility (1)
@@ -43,8 +42,9 @@ cycle.turnaround_time_minutes.by_category.MULTI_ENGINE_AIRTANKER          10    
 planning.mobilization_time_minutes.by_category.MULTI_ENGINE_AIRTANKER          15            8-30      34%  assignments (18), supervision (9), unmet demand (1)
 wind.max_sustained_wind_knots.by_category.ASM                       40           24-56      34%  supervision (16), assignments (6), unmet demand (2)
 cycle.max_response_radius_nm.by_category.SINGLE_ENGINE_AIRTANKER         250         150-350      32%  assignments (19), supervision (9), unmet demand (1)
-supervision.endurance.default_fuel_reserve_minutes.by_role.ASM          45           22-68      32%  supervision (18), assignments (14), unmet demand (6), feasibility (2)
 objective.weights.divert_penalty                                100000    25000-400000      30%  assignments (18), supervision (5), unmet demand (3)
+supervision.endurance.default_fuel_reserve_minutes.by_role.ASM          45           30-68      30%  supervision (17), assignments (13), unmet demand (6), feasibility (2)
+supervision.endurance.default_fuel_reserve_minutes.by_role.ATGS          45           30-68      30%  supervision (16), assignments (11)
 wind.max_sustained_wind_knots.by_category.HELICOPTER                30           18-42      28%  assignments (14), supervision (8), unmet demand (2), feasibility (1)
 geometry.route_factor.by_wing.ROTOR_WING                          1.15      1.15-1.495      24%  assignments (10), supervision (6)
 recovery.max_home_base_detour_nm                                   200          50-400      24%  assignments (13), supervision (8)
@@ -91,10 +91,10 @@ planning.mobilization_time_minutes.by_category.AIR_TACTICAL          10         
 planning.mobilization_time_minutes.by_category.ASM                  10            5-20       0%  nothing
 planning.mobilization_time_minutes.by_category.LEAD_PLANE           10            5-20       0%  nothing
 planning.mobilization_time_minutes.by_category.WATER_SCOOPER          15            8-30       0%  nothing
-supervision.endurance.default_endurance_minutes.by_role.ATCO         240         120-360       0%  nothing
-supervision.endurance.default_endurance_minutes.by_role.HLCO         150          75-225       0%  nothing
-supervision.endurance.default_fuel_reserve_minutes.by_role.ATCO          45           22-68       0%  nothing
-supervision.endurance.default_fuel_reserve_minutes.by_role.HLCO          30           15-45       0%  nothing
+supervision.endurance.default_endurance_minutes.by_role.ATCO         240         180-300       0%  nothing
+supervision.endurance.default_endurance_minutes.by_role.HLCO         150         112-188       0%  nothing
+supervision.endurance.default_fuel_reserve_minutes.by_role.ATCO          45           30-68       0%  nothing
+supervision.endurance.default_fuel_reserve_minutes.by_role.HLCO          30           20-45       0%  nothing
 supervision.endurance.default_required_time_on_station_minutes.by_role.ATCO          60           30-90       0%  nothing
 supervision.endurance.default_required_time_on_station_minutes.by_role.HLCO          45           22-68       0%  nothing
 synthetic_aircraft.cruise_speed_knots.by_category.WATER_SCOOPER         200         160-240       0%  nothing
@@ -109,63 +109,61 @@ wind.max_sustained_wind_knots.by_category.WATER_SCOOPER             30          
 
 ## What to verify first
 
-Re-measured 2026-09-25, after three separate measurement defects were fixed. Read the
-section below this table before acting on the ranking.
+Re-measured 2026-09-26 with the **defensible bands** — endurance narrowed to ±25% and the
+fuel reserve floored at 30 minutes, for the reasons set out in the next section. Three
+measurement defects had to be fixed before this table meant anything; those are below too.
 
 | # | Parameter | Placeholder | Band tested | % seeds changed |
-|---|---|---:|---|---:|
-| 1 | `supervision.endurance.default_endurance_minutes` · LEAD | 210 min | 105–315 | **94%** |
-| 2 | `supervision.endurance.default_endurance_minutes` · ATGS | 240 min | 120–360 | 82% |
-| 3 | `supervision.endurance.default_endurance_minutes` · ASM | 240 min | 120–360 | 74% |
+|---|---|---|---:|---:|
+| 1 | `supervision.endurance.default_endurance_minutes` · LEAD | 210 min | 158–262 | **76%** |
+| 2 | `supervision.endurance.default_endurance_minutes` · ASM | 240 min | 180–300 | 66% |
+| 3 | `supervision.endurance.default_endurance_minutes` · ATGS | 240 min | 180–300 | 64% |
 | 4 | `supervision.endurance.default_required_time_on_station_minutes` · ATGS | 60 min | 30–90 | 54% |
 | 5 | `synthetic_aircraft.cruise_speed_knots` · MULTI_ENGINE_AIRTANKER | 300 kt | 240–360 | 52% |
 | 6 | `wind.max_sustained_wind_knots` · MULTI_ENGINE_AIRTANKER | 35 kt | 21–49 | 52% |
-| 7= | `supervision.endurance.default_fuel_reserve_minutes` · LEAD | 45 min | 22–68 | 48% |
-| 7= | `supervision.endurance.default_required_time_on_station_minutes` · LEAD | 45 min | 22–68 | 48% |
-| 9 | `synthetic_aircraft.cruise_speed_knots` · LEAD_PLANE | 200 kt | 160–240 | 48% |
-| 10 | `synthetic_aircraft.cruise_speed_knots` · AIR_TACTICAL | 180 kt | 144–216 | 46% |
+| 7 | `supervision.endurance.default_required_time_on_station_minutes` · LEAD | 45 min | 22–68 | 48% |
+| 8 | `synthetic_aircraft.cruise_speed_knots` · LEAD_PLANE | 200 kt | 160–240 | 48% |
+| 9 | `synthetic_aircraft.cruise_speed_knots` · AIR_TACTICAL | 180 kt | 144–216 | 46% |
+| 10 | `supervision.endurance.default_fuel_reserve_minutes` · LEAD | 45 min | 30–68 | 42% |
 
-**Seven of the top ten are supervision endurance or supervision cruise speed, and until
-this run fifteen of them were not measured at all.** They had no band defined, so the sweep
-skipped them and printed their names in a footnote. A skipped parameter is as invisible to
-a ranking as an unread one, and "not measured" printed under a top ten reads as "not
-important". That is the same mistake as reporting 0% for a parameter with no consumer, in a
-different costume.
+**Seven of the top ten are supervision figures, and the narrower bands did not change that.**
+The previous run had endurance at 94/82/74 across a band I could not defend; at ±25% it is
+76/66/64 and 2nd and 3rd swap. So the wide band exaggerated the effect rather than inventing
+it — supervision endurance is the most influential thing in the model either way. Until this
+month fifteen of these terms had no band at all and were skipped into a footnote.
 
-**Read number 1 with suspicion.** 94% is measured across 105–315 minutes, and halving a
-Lead Plane's endurance to 105 minutes is probably not a plausible figure — the band is a
-flat ±50% applied to a family of three different quantities. The honest reading is *the
-model is extremely sensitive to supervision endurance across a range I cannot justify*, and
-the fix is the real numbers rather than a narrower guess. Endurance, reserve and required
-time on station for an ATGS platform, a Lead Plane and an ASM are now the six most valuable
-figures an SME could supply.
-
-The reason is structural, and it is the same reason supervision keeps appearing here:
-supervision is a **hard** constraint, and reach is an endurance budget. A supervisor that
-cannot fly out, hold, and land with its reserve intact does not make a plan worse — it
-makes the plan *illegal*, and the solver rearranges every delivery aircraft around that.
+The reason is structural. Supervision is a **hard** constraint and reach is a fuel-and-time
+budget: a supervisor that cannot fly out, hold, and land with its reserve intact does not make
+a plan worse, it makes the plan *illegal*, and the solver rearranges every delivery aircraft
+around that. **That is a claim about the model worth as much scepticism as the numbers** — if
+supervision reach should not be doing this much work, that is a bigger finding than any single
+value, and an SME fuel-budget specification is expected to replace this formulation outright.
 
 ## Why each band is what it is
 
 Every band is a multiplier applied to the shipped value, declared in `FAMILY_BANDS` in the
 sweep script. **A rank is only as good as the band behind it**, so each of the top ten is
-justified here or flagged as unjustifiable, with a narrower proposal where I cannot defend
-the one I used.
+justified here. Two were indefensible and have been **narrowed in the shipped script**; one
+remains flagged and unchanged.
 
-| # | Parameter | Band used | Why | Verdict |
+| # | Parameter | Band now shipped | Why | Status |
 |---|---|---|---|---|
-| 1 | endurance · LEAD | ±50% → 105–315 min | one flat multiplier applied to a whole family | **cannot justify** |
-| 2 | endurance · ATGS | ±50% → 120–360 min | same | **cannot justify** |
-| 3 | endurance · ASM | ±50% → 120–360 min | same | **cannot justify** |
-| 4 | time on station · ATGS | ±50% → 30–90 min | how long a supervisor must be usefully overhead is a judgment, not a measurement, and 30 to 90 minutes are both arguable | justified |
-| 5 | cruise · MULTI_ENGINE | ±20% → 240–360 kt | published cruise for one airframe varies with load, altitude and wind by well under 20% | justified |
-| 6 | wind · MULTI_ENGINE | ±40% → 21–49 kt | agency and airframe limits differ | **high end implausible** |
-| 7= | fuel reserve · LEAD | ±50% → 22–68 min | reserve is closer to a rule than a preference | **low end below a legal floor** |
-| 7= | time on station · LEAD | ±50% → 22–68 min | same as row 4 | justified |
-| 9 | cruise · LEAD_PLANE | ±20% → 160–240 kt | same as row 5 | justified |
-| 10 | cruise · AIR_TACTICAL | ±20% → 144–216 kt | same as row 5 | justified |
+| 1–3 | endurance · LEAD / ASM / ATGS | **±25%** → 158–262, 180–300 | at ±50% a supervisor's whole budget after reserve was smaller than its own required time on station | **narrowed 2026-09-26**, was ±50% |
+| 4, 7 | time on station · ATGS / LEAD | ±50% → 30–90, 22–68 min | how long a supervisor must be usefully overhead is a judgment, not a measurement, and both ends are arguable | justified as-is |
+| 5, 8, 9 | cruise · MULTI_ENGINE / LEAD_PLANE / AIR_TACTICAL | ±20% | published cruise for one airframe varies with load, altitude and wind by well under 20% | justified as-is |
+| 6 | wind · MULTI_ENGINE | ±40% → 21–49 kt | agency and airframe limits differ, but 49 kt sustained is beyond any plausible retardant delivery limit | **high end still implausible** |
+| 10 | fuel reserve · LEAD | **0.667–1.5×** → 30–68 min | floored at the 14 CFR 91.151(a)(1) airplane day-VFR reserve | **narrowed 2026-09-26**, was 22–68 |
 
-### The endurance band is not merely wide, it is self-contradictory
+The wind ceiling is left alone on purpose: narrowing it to 20–40 was measured and changed the
+multi-engine score by **nothing at all**, so that 52% was always the low end and the
+implausible ceiling was doing no work. Changing it would move no number and cost a re-run.
+
+**The reserve floor is the DAY figure and would be wrong for a night branch.** 91.151(a)(2)
+puts an airplane at 45 minutes at night, and 91.151(b) puts a rotorcraft at 20 with no night
+increase. The model has no night reserve at all — see the night-reserve entry in
+[GAP_ANALYSIS.md](GAP_ANALYSIS.md), recorded as UNHANDLED rather than guessed at.
+
+### The endurance band is not merely wide, it is self-contradictory### The endurance band is not merely wide, it is self-contradictory
 
 This is the one that matters, and the objection is arithmetic rather than taste. Reach is a
 budget: `endurance − reserve ≥ out + on-station + back`. At the low end of a ±50% band, a
@@ -188,29 +186,27 @@ the low end of that band does not test a shorter-legged aeroplane — it grounds
 supervision everywhere, and a hard constraint that fails everywhere rearranges every plan.
 A large part of the 94% was measuring *what happens when Lead Planes cannot fly*.
 
-### The proposals, and what they do to the rank
+### What narrowing them did to the rank
 
-Re-measured with the narrower bands, same 50 seeds. **This is not the shipped ranking** — the
-shipped bands stay until an SME corrects them, because replacing one guess of mine with
-another is not progress. It is here to answer "does the rank survive the objection".
+Measured, not asserted, over the same 50 seeds.
 
-| Parameter | Proposed band | Why | % seeds: used → proposed |
-|---|---|---|---|
-| endurance (all roles) | **±25%** | at ±25% a Lead still reaches 118 nm rather than 26, so the low end tests a shorter-legged aeroplane instead of a grounded one | LEAD 94% → **76%**, ATGS 82% → **64%**, ASM 74% → **66%** |
-| fuel reserve | **floor at 30 min**, 0.667–1.5× | 14 CFR 91.151(a)(1) requires fuel to fly 30 minutes beyond the first point of intended landing, day VFR, in an aeroplane. 22 minutes is below that floor, so it is not a plausible value to test — though public-use firefighting operations may work to a different or higher agency standard, which is itself an SME question | LEAD 48% → **42%** |
-| wind | **20–40 kt** for a 35 kt limit | 49 kt sustained is beyond any plausible retardant delivery limit; the low end was already fine | MULTI_ENGINE 52% → **52%**, unchanged |
+| Parameter | Band before → after | % seeds before → after |
+|---|---|---|
+| endurance · LEAD | ±50% → ±25% | 94% → **76%** |
+| endurance · ATGS | ±50% → ±25% | 82% → **64%** |
+| endurance · ASM | ±50% → ±25% | 74% → **66%** |
+| fuel reserve · LEAD | 22–68 → 30–68 min | 48% → **42%** |
+| wind · MULTI_ENGINE | 21–49 → 20–40 kt *(measured, not shipped)* | 52% → **52%** |
 
 **The conclusion survives the objection.** Supervision endurance still holds the top three
-under the defensible band — 76%, 66%, 64% — so the wide band exaggerated the effect rather
-than inventing it. The order of 2nd and 3rd swaps, which is the honest scale of the change.
+under the defensible band, so the wide band exaggerated the effect rather than inventing it.
+Second and third swap, which is the honest scale of the change.
 
-Two smaller things fell out of it. **Narrowing the wind band changed the multi-engine score
-not at all**, so that 52% was driven by the low end and the implausible 49 kt ceiling was
-doing nothing. And `wind · AIR_TACTICAL` went *up*, 38% → 42%, on a band that is narrower at
-the top and one knot lower at the bottom. Corpus winds are drawn to one decimal place, so a
-limit of 23 rather than 24 knots plausibly grounds an extra incident or two — but I have not
-traced it, and a score that is not monotone in band width is worth knowing about before
-anyone reads small differences in this table as meaningful.
+One thing to know before reading small differences in this table as meaningful: the score is
+**not monotone in band width**. In the measurement run, `wind · AIR_TACTICAL` went *up*, 38% to
+42%, on a band narrower at the top and one knot lower at the bottom. Corpus winds are drawn to
+one decimal place, so a limit of 23 rather than 24 knots plausibly grounds an extra incident or
+two — but I have not traced it, and it is recorded as untraced.
 
 ## Three measurement defects, and what each one cost
 

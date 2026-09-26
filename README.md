@@ -67,7 +67,7 @@ just becomes harder to talk to.
 | SOP citation: answered from the wrong document | **0%** *(was 23.8%)* |
 | Plan latency, p50 / p95 *(4 incidents, 10 aircraft)* | **6.7 ms / 14.5 ms** |
 | Model calls per plan | **at most 1**, never during solving |
-| Placeholder parameters that change a plan | **52 of 78 swept**; top mover is Lead Plane endurance at 94% &mdash; and three measurement defects had to be fixed before that table meant anything |
+| Placeholder parameters that change a plan | **52 of 78 swept**; top mover is Lead Plane endurance at 76% &mdash; and three measurement defects plus two indefensible bands had to be fixed before that table meant anything |
 | **Expert replay: agreement with SME judgment** | **not measured &mdash; no SME has authored a case** *(and counts, not percentages, below 10 scenarios)* |
 
 **The parsing accuracy figure above was produced by a deterministic keyword stub, not by a
@@ -623,11 +623,16 @@ Known, unfixed, and not going to be fixed by more code:
 - **Wind is modelled, but only as a single sustained speed over the incident.** There is
   no gust, no direction, no terrain and no altitude effect, and one figure governs the
   whole incident. It is a hard limit per aircraft category and nothing more.
-- **The most influential value in the model is a wind limit nobody has confirmed.** The
-  multi-engine airtanker sustained-wind limit moves 58% of seeded plans, and no published
-  category-wide limit was found for it in either primary source. `route_factor` used to
-  hold this place at 1.0 and 66%; it now holds an SME's 1.15 for fixed wing, and the rotor
-  figure is still extrapolated from that answer rather than given.
+- **The most influential value in the model is a supervision endurance figure nobody has
+  confirmed.** Lead Plane endurance moves 76% of seeded plans, and six such figures hold
+  seven of the top ten. Supervision is a hard constraint, so a wrong endurance does not
+  degrade a plan, it forbids one. An SME fuel-budget specification is expected to replace
+  this whole formulation.
+- **The night fuel reserve is unhandled.** The reserve is day/night blind: 14 CFR 91.151
+  puts an airplane at 30 minutes by day and 45 at night, and a rotorcraft at 20 with no
+  night increase. The airplane roles meet the night figure by coincidence, not by rule.
+  Recorded as UNHANDLED in [docs/GAP_ANALYSIS.md](docs/GAP_ANALYSIS.md) rather than guessed
+  at, because the reserve term is what the incoming specification replaces.
 - **Every operational figure is a placeholder.** 80 of 107 parameters are marked
   `TODO(SME)`, and `tests/test_provenance_and_config.py` fails if that count drifts from
   what this README claims. A plan that respects them is arithmetically consistent and

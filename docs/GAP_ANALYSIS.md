@@ -41,6 +41,7 @@ CISRM conflicts first, as requested.
 | 9 | §9 Source precedence | **RESOLVED 2026-09-24** — provenance corrected (M5 applied) |
 | 10 | §10 Phase 0 minimum | MATCHES |
 | 11 | §11 Deferred | MATCHES — all deferred items absent, as intended |
+| **N** | Night fuel reserve (14 CFR 91.151) | **UNHANDLED** — reserve is day/night blind; stated plainly below rather than implemented ahead of the SME fuel-budget spec |
 
 No MISSING verdicts. Every field and enum value the spec declares exists in the code.
 
@@ -392,44 +393,92 @@ false assurance as an empty one, just harder to notice.
 
 ---
 
-## Open regression: `CA_LOW_LIGHT_MULTI_ENGINE` no longer fires
+## `CA_LOW_LIGHT_MULTI_ENGINE` fires 0 times, and the reason is now fully traced
 
-The return-leg correction (C1) closed a real safety gap and opened a coverage one. This is
-recorded here rather than smoothed over, because a rule that never fires contributes no
-violations and is indistinguishable from one that is never violated — the exact defect
-this project has found three times elsewhere.
+**Closed as an open question 2026-09-26.** This section previously said the cause of a
+45-minute floor on first drops "is not understood" and pointed at a
+`KNOWN_UNREACHABLE` list and a `test_the_unreachable_list_does_not_grow` guard. Both the
+mystery and those names are gone: the cause was found by tracing, the SME answered the
+operational question behind it, and the list is now `RARE_IN_PRACTICE` with a guard that
+requires a written SME-sourced reason per entry. The old text is replaced rather than
+appended to, because a solved problem described as open is worse than no entry.
 
-**The rule** needs a multi-engine airtanker retardant drop within 30 minutes of official
-sunrise or sunset.
+**What the 45-minute floor was.** The synthetic generator set start-up to sunrise + 30
+through a hardcoded constant in `generator/synthetic.py`, invisible to
+`scripts/todo_sme.py`. `capacity.py` departs at `max(available_at, start_up)`, so the
+earliest possible drop was start-up + mobilization — after the band had already closed. It
+was unreachable by construction, by about 15 minutes, and the step-by-step trace is what
+found it. Nothing about `first_arrival` was wrong.
 
-**The sunset half closed by construction.** Wheels-down is now the binding limit, so a last
-drop must fall a full leg home before the official cutoff — and the cutoff is at or before
-sunset. There is no longer any way for a drop to land in the sunset band and still recover
-legally. That is the correction working, not a bug.
+**Why it is still 0, and why that is now a finding rather than a defect.** The SME answered
+both halves:
 
-**The sunrise half was never reachable**, and four attempts to make it so all failed:
+```
+sunrise 06:45   start-up 08:00   cutoff 19:00   sunset 19:20
+low-light band  +/- 30 min  (CA_CISRM_2026 p.89-90, SOURCED)
+  sunrise half  06:45 .. 07:15   start-up is "usually around 8am" (SME 2026-09-25), so
+                                 nothing is airborne inside it. Asked whether start-up can
+                                 precede sunrise: "no it usually doesnt". Asked whether
+                                 multi-engine tankers fly dawn IA in that half hour:
+                                 "usually dont but depends".
+  sunset  half  18:50 .. 19:50   the cutoff is 19:00, so the legal-and-in-band slice is
+                                 18:50 .. 19:00 -- TEN MINUTES -- and a last drop must
+                                 precede wheels-down by a full return leg, 15 to 30 min for
+                                 a multi-engine at corpus distances. No legal drop can land
+                                 in it at ANY distance.
+```
 
-| Attempt | Result |
-|---|---|
-| Add early decision hours (06:00, 07:00) | 1 firing in 120 |
-| Reweight toward 05:00–06:00 | 0 |
-| Move an airtanker base to ~12 nm from the fire | 1 |
-| Set `available_at` to the decision time, duty to 480 min | 0 |
-| Hard-pin the aircraft to the incident | 0 |
+**The one thing still open is a placeholder blocking a sourced rule.**
+`synthetic_light_times.cutoff_minutes_from_sunset` is -20, a `MODEL_ASSUMPTION` with
+`todo_sme` set, while the 30-minute band is cited to the CISRM. A cutoff nearer sunset makes
+the rule reachable immediately. Asked in [SME_QUEUE.md](SME_QUEUE.md); the corpus is
+deliberately **not** widened to force the rule to fire.
 
-First drops land **45–75 minutes after sunrise** even from a base 12 nm away, against a
-30-minute band. A 06:00 decision with 15 minutes of mobilization and a 2-minute transit
-should put the first drop near 06:17; the observed figure is 07:32. **The cause of that
-45-minute floor is not understood**, and finding it is the first step.
+---
 
-Two questions, one engineering and one for the SME:
+## Night fuel reserve: **UNHANDLED**, and stated plainly rather than implemented
 
-1. What actually sets `first_arrival` in that case? The arithmetic in `capacity.py` does
-   not obviously account for it, and every other explanation was ruled out above.
-2. **Do multi-engine airtankers fly dawn initial attack** in a way this model should
-   represent? If they are rarely airborne inside the sunrise band in practice, the honest
-   answer may be that this rule is genuinely hard to trigger and the corpus is right.
+Asked 2026-09-26: does the night branch of supervision reach need the 45-minute night
+reserve? **It is not implemented, and implementing it now would be premature** — the reserve
+term is one of the things the incoming SME fuel-budget specification replaces, and writing a
+day/night split that the new model then inherits or contradicts is how a term nobody
+specified ends up in a plan. What follows is exactly what is and is not handled, so the
+replacement can be written against a known starting point.
 
-Until then `tests/test_rule_coverage.py::KNOWN_UNREACHABLE` carries one entry, and
-`test_the_unreachable_list_does_not_grow` asserts it stays at one and that nothing on it
-has quietly started working again.
+**What the regulation says**, from eCFR, Title 14 current as of 2026-09-24:
+
+| 14 CFR 91.151 | Aircraft | Condition | Reserve |
+|---|---|---|---|
+| (a)(1) | airplane | day VFR | **30 min** |
+| (a)(2) | airplane | night VFR | **45 min** |
+| (b) | rotorcraft | VFR, **no day/night distinction** | **20 min** |
+
+**What the model does.** The reserve is read in exactly one place,
+`solver/context.py`, as `resource.fuel_reserve_minutes` or
+`params.supervision_fuel_reserve_minutes(role)`. It is keyed by **role only**. Nothing
+anywhere varies it by `incident.night_ops_authorized`. The night branch applies only the
+CISRM p.97 one-hour-flight-time rule, which is about distance from the host base, not fuel.
+
+**Three specific consequences, which are the point of writing this down:**
+
+1. **The airplane roles are night-safe by coincidence, not by rule.** ATGS, LEAD, ASM and
+   ATCO all ship a 45-minute reserve, which happens to equal the night airplane minimum. If
+   an SME sets the day reserve to 30 — the correct day figure — every night scenario
+   silently drops below the night floor, and no test would fail.
+2. **A naive "add 45 at night" would be wrong for HLCO.** The helicopter coordinator is a
+   rotorcraft, and 91.151(b) is 20 minutes with **no night increase**. Its shipped 30
+   minutes is already conservative against that. The rule is not "night means 45"; it is
+   "night means 45 *for airplanes*".
+3. **Part 91 is a sanity floor here, not the governing authority.** Most CAL FIRE flying is
+   public aircraft operations, where agency policy governs and typically exceeds the federal
+   minima. So these figures belong in this document as a check that a configured value is
+   not absurd — never as a `source` on a parameter.
+
+**Delivery aircraft have no fuel reserve at all.** `capacity.py` and
+`validation/recompute.py` contain no reserve term; a delivery aircraft is bounded by the
+wheels-down cutoff and by duty. That is a modelling decision rather than an oversight, but
+it is an asymmetry worth stating: fuel limits supervision reach and nothing else.
+
+> **For the SME:** is 45 minutes right for your platforms, does agency policy set a floor
+> above the federal one, and does your reserve change between day and night operations?
+
