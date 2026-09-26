@@ -24,6 +24,7 @@ CISRM conflicts first, as requested.
 | **C3** | §5 `FEDERAL` profile | **CORRECTED** — my original claim was wrong; see below. Refusal message improved |
 | C4 | §5 Supervision resource `current_status` | **PARTIAL** — present as `resource_status` |
 | **W** | Hard-constraint table: wind | **RESOLVED 2026-09-24** — was MISSING, now modelled in both engines |
+| **W2** | Wind: gusts, forecast trend, terrain exposure | **NO DATA HELD** — a value under the limit means "not refused", never "feasible"; marginal band proposed, not implemented |
 | 1 | §1 Scenario fields | MATCHES — 11/11 |
 | 2 | §2 Aircraft fields | MATCHES — 33/33 |
 | 2b | §2 Enums (category, status, delivery, mission) | MATCHES — 38/38 values |
@@ -549,3 +550,56 @@ question is how far above the federal floor agency policy sits, and it is in
 `validation/recompute.py` contain no reserve term; a delivery aircraft is bounded by the
 wheels-down cutoff and by crew duty. A modelling decision rather than an oversight, and an
 asymmetry worth stating: fuel limits supervision reach and nothing else.
+
+---
+
+## Wind: a value under the limit means "not refused", not "feasible"
+
+**No parameter changed here.** The 35 kt multi-engine limit stands. What follows is a
+statement of what the check cannot see, because the check reads as more than it is.
+
+`Incident` holds exactly one wind field: `sustained_wind_knots`, a single scalar, and
+`domain/incident.py` notes that `None` means NOT REPORTED rather than calm. The test is
+`sustained > limit -> refuse`. That is the whole of it.
+
+**What the model holds no data for at all:**
+
+| Absent | Why it matters |
+|---|---|
+| **Gusts** | 28 kt sustained gusting 45 is a different mission from steady 28, and the model cannot tell them apart. There is no gust field anywhere in the schema |
+| **Forecast trend** | Wind building through the afternoon versus easing is the difference between launching and holding. Every scenario is a single instant with no direction of travel |
+| **Terrain exposure** | The same 30 kt is routine over flat ground and unflyable in a narrow drainage with rotor and shear. The model has no terrain at all — `geo.py` states that Phase 0 models no terrain, no airspace and no TFRs |
+| **A pilot's judgment** | The reason a marginal mission does not launch is often that the pilot in command declines it, and nothing in this model represents refusal |
+
+So a plan that passes the wind check has established **one** thing: no reported sustained
+figure exceeded a category limit that is itself unsourced — no published category-wide
+sustained-wind limit was found in either primary source. It has not established that the
+mission is flyable.
+
+### Proposed, NOT implemented: a marginal band
+
+A band below the limit where an assignment is **flagged for pilot confirmation** rather than
+silently approved. Sketch, for a decision rather than for merging:
+
+```
+sustained < limit - band        -> approved as now
+limit - band <= sustained < limit -> ASSIGNED, and carries a
+                                     WIND_MARGINAL_REQUIRES_PILOT_CONFIRMATION action item
+sustained >= limit              -> refused as now
+```
+
+It would reuse the mechanism already built for `ORDER_REQUIRED` supervision rules: an action
+item attached to the plan that never causes infeasibility, because "operations may be
+continued while the resource is on the way" and the same logic applies to a mission a pilot
+has not yet accepted. Nothing about the solver's feasibility model would change.
+
+**Three reasons it is not implemented.** The band width would be a new invented parameter, and
+this model has just finished removing several. It would be the first thing in the model that
+asks a human to confirm rather than telling them what is legal, which is a product decision
+rather than an engineering one. And **lowering the limit instead would be the wrong fix** — it
+would hide the problem by refusing marginal missions outright, which loses exactly the
+information a dispatcher needs, and would read as a sourced tightening when it is neither.
+
+> **For the SME: is there a band below the limit where the answer is "ask the pilot" rather
+> than yes or no, and how wide is it? And is gusting or a building trend the thing that
+> actually decides a marginal launch, rather than the sustained figure the model has?**

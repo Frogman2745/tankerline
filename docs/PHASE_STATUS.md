@@ -4,7 +4,7 @@ Where the project actually is. Every figure below is measured by something in CI
 plainly that it is not measured.
 
 **CI:** [run 36220075192](https://github.com/Frogman2745/tankerline/actions/runs/36220075192)
-— 537 passed, 0 skipped, exit 0. The source PDFs are fetched and checksum-verified on the
+— 541 passed, 0 skipped, exit 0. The source PDFs are fetched and checksum-verified on the
 runner, and the container is built and its contract checked without a daemon.
 
 ---
@@ -43,6 +43,8 @@ runner, and the container is built and its contract checked without a daemon.
 | `route_factor` for rotor wing is my extrapolation from a fixed-wing answer | 28% of plans. Not an SME question yet because nobody was asked |
 | Sweep score is not monotone in band width | `wind · AIR_TACTICAL` rose on a narrower band. Untraced, and recorded as untraced, so small differences in that table should not yet be read as meaningful |
 | Real-base scenarios covered on 3 seeds, not the corpus | `tests/test_sites.py` |
+| **No Divert has one field where it needs two** | `solver/model.py:99` pins `var == 1`, asserting the aircraft IS delivering rather than may not be taken away. With its required supervision missing the whole scenario goes INFEASIBLE — four fires unanswerable because one protected aircraft lacks a supervisor. The model cannot express "held, contributing nothing, awaiting supervision". Needs a decision on what held means for capacity and scoring, so it is reported rather than fixed |
+| Wind holds no gust, forecast-trend or terrain data | A value under the limit means "not refused", never "feasible". Marginal band proposed, not implemented |
 
 ---
 

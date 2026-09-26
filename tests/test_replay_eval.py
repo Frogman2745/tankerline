@@ -524,3 +524,62 @@ def test_the_committed_situation_files_match_what_describe_prints(seed):
         f"{path.name} no longer matches what describe prints for seed {seed}; regenerate it "
         "rather than editing it by hand"
     )
+
+
+def test_an_assistant_drafted_judgment_is_not_counted_as_expert_agreement():
+    """The headline must exclude judgments an expert approved rather than wrote.
+
+    Expert agreement is the one figure here that nothing else substitutes for, and it is only
+    worth something if the judgment was formed independently of the system being judged. An
+    assistant drafting a fluent sentence and an expert saying "yes, that's right" is weaker
+    evidence than the expert saying it unprompted: the phrasing carries the assistant's model
+    of the domain, and approving a sentence is easier than forming a judgment.
+
+    Recorded rather than refused, because rejection of a drafted judgment IS strong evidence.
+    But it may never reach the headline, and before this test nothing stopped it -- the
+    exclusion held only because `expert_agreement_rate` happens to read one bucket.
+    """
+    from tankerline.replay.case import Judgment, JudgmentKind
+    from tankerline.replay.score import Authorship, Outcome, ReplayReport, ScoredJudgment
+
+    def scored(author: Authorship, outcome: Outcome) -> ScoredJudgment:
+        return ScoredJudgment(
+            case_id="SYN-000118",
+            judgment=Judgment(
+                kind=JudgmentKind.NO_LAWFUL_PLAN,
+                author=author,
+                rationale="fixture",
+            ),
+            outcome=outcome,
+            observed="fixture",
+        )
+
+    report = ReplayReport()
+    assert report.expert_agreement_rate is None, "an empty report claims a rate"
+
+    assisted = report.bucket(Authorship.SME_VIA_ASSISTANT)
+    assisted.scored.extend(scored(Authorship.SME_VIA_ASSISTANT, Outcome.AGREED) for _ in range(4))
+    assert assisted.agreed == 4, "the fixture did not register"
+    assert report.expert_agreement_rate is None, (
+        "four assistant-drafted judgments produced an expert agreement rate; the headline "
+        "cannot be fed by wording the expert only approved"
+    )
+
+    real = report.bucket(Authorship.SME)
+    real.scored.append(scored(Authorship.SME, Outcome.AGREED))
+    real.scored.append(scored(Authorship.SME, Outcome.DISAGREED))
+    assert report.expert_agreement_rate == 0.5, (
+        "the headline stopped responding to genuine SME judgments, so the exclusion above "
+        "proves nothing"
+    )
+
+
+def test_every_authorship_value_says_what_it_means_in_the_report():
+    """A bucket with no caveat is a number someone will quote without one."""
+    from tankerline.replay.report import MEANING
+    from tankerline.replay.score import Authorship
+
+    missing = [a.value for a in Authorship if a not in MEANING]
+    assert not missing, f"{missing} would print with no explanation of what they mean"
+    for author, meaning in MEANING.items():
+        assert len(meaning) > 20, f"{author.value} has no meaning worth printing"

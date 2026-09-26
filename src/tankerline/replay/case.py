@@ -39,6 +39,23 @@ class Authorship(StrEnum):
     #: the system agrees with an expert, because the author is not one.
     ENGINEER = "ENGINEER"
 
+    #: The judgment is the expert's, but the WORDS were drafted by an assistant and
+    #: approved rather than written.
+    #:
+    #: WHY THIS EXISTS AS A SEPARATE VALUE. Expert agreement is the one figure in this
+    #: project that nothing else can substitute for, and it is only worth anything if the
+    #: judgment was formed independently of the system being judged. An assistant drafting
+    #: "the model needs to distinguish reserved from cleared" and an expert saying "yes,
+    #: that's right" is a materially weaker observation than the expert saying it unprompted
+    #: -- the phrasing carries the assistant's model of the domain, and approval of a
+    #: fluent sentence is easier to give than a judgment is to form.
+    #:
+    #: It is not worthless, which is why it is recorded rather than refused: an expert
+    #: rejecting a drafted judgment is strong evidence, and approving one is weak evidence.
+    #: But it must not be counted in the headline, so `ReplayReport` buckets it separately
+    #: and tests/test_replay_eval.py asserts the SME count excludes it.
+    SME_VIA_ASSISTANT = "SME_VIA_ASSISTANT"
+
 
 class JudgmentKind(StrEnum):
     """The closed vocabulary of things a case may assert.

@@ -58,7 +58,7 @@ just becomes harder to talk to.
 | Infeasible scenarios returning named contradicting constraints | 100% |
 | Supervision rules exercised by the corpus | **9 of 10** &mdash; the tenth is blocked by a placeholder, see Known rough edges |
 | Baseline/solver disagreements on feasibility | 0 |
-| Test suite | **539 passed, 0 skipped in CI** — the source PDFs are fetched and checksum-verified on the runner |
+| Test suite | **541 passed, 0 skipped in CI** — the source PDFs are fetched and checksum-verified on the runner |
 | Operational parameters awaiting SME verification | **71 of 103** |
 | NL parsing: hallucinated references / assignment leaks / over-extractions | **0 / 0 / 0** |
 | NL parsing: exact match *(offline provider only -- see below)* | 50/51 |
@@ -623,6 +623,16 @@ Known, unfixed, and not going to be fixed by more code:
 - **Wind is modelled, but only as a single sustained speed over the incident.** There is
   no gust, no direction, no terrain and no altitude effect, and one figure governs the
   whole incident. It is a hard limit per aircraft category and nothing more.
+- **A wind value under the limit means "not refused", not "feasible".** The model holds one
+  wind field — a single sustained figure — and no data at all for **gusts, forecast trend or
+  terrain exposure**. 28 kt sustained gusting 45 is a different mission from steady 28, and
+  the model cannot tell them apart; wind building through the afternoon looks identical to
+  wind easing. Nothing represents a pilot in command declining a marginal mission either. The
+  category limits are also unsourced — no published category-wide sustained-wind limit was
+  found in either primary source. A marginal band that flags an assignment for pilot
+  confirmation instead of silently approving it is **proposed and not implemented** in
+  [docs/GAP_ANALYSIS.md](docs/GAP_ANALYSIS.md); lowering the limit instead would hide the
+  problem rather than express it.
 - **Lead and ASM endurance are not independently verified.** Quoting the specification
   verbatim, because paraphrasing a caveat is how a caveat dies:
 

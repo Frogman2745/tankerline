@@ -19,6 +19,10 @@ NOT_MEASURED = "not yet measured"
 MEANING = {
     Authorship.SME: "agreement with operational judgment",
     Authorship.ENGINEER: "harness only -- written by the codebase author, who is not an SME",
+    Authorship.SME_VIA_ASSISTANT: (
+        "expert APPROVED an assistant's wording rather than writing it; weaker evidence "
+        "than SME and deliberately not counted in the headline"
+    ),
 }
 
 
