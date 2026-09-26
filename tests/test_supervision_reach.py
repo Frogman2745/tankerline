@@ -244,7 +244,15 @@ def test_the_fuel_budget_is_the_only_reach_model() -> None:
 
 
 def test_no_supervision_category_has_a_maximum_radius() -> None:
-    """The radius remnant must stay deleted, and asking for one must fail loudly."""
+    """The radius remnant must stay deleted, and asking for one must fail loudly.
+
+    THE SCOPE OF THE BAN, stated because it is narrower than it sounds. The SME
+    specification forbids a second *supervision* distance and endurance model. Delivery
+    aircraft keep `cycle.max_response_radius_nm`: it governs a different population under a
+    different rule, and deleting it would remove a live constraint the specification never
+    mentioned. See test_the_delivery_radius_is_a_different_rule below for why that is not a
+    loophole.
+    """
     params = OpsParameters.load()
     for category in (
         AircraftCategory.AIR_TACTICAL,
@@ -253,6 +261,67 @@ def test_no_supervision_category_has_a_maximum_radius() -> None:
     ):
         with pytest.raises(MissingParameterError):
             params.max_response_radius_nm(category)
+
+
+def test_a_helicopter_coordinator_cannot_inherit_the_helicopter_radius() -> None:
+    """THE HOLE THE PREVIOUS TEST LEFT, and it is a real one.
+
+    The test above checks AIR_TACTICAL, LEAD_PLANE and ASM, whose radii were deleted, so
+    asking for one raises. HLCO is different: `ROLE_SPEED_CATEGORY` maps a helicopter
+    coordinator onto `HELICOPTER`, and HELICOPTER legitimately HAS a radius because delivery
+    helicopters use it. So a supervision path that reached for
+    `max_response_radius_nm(ROLE_SPEED_CATEGORY[role])` would get 150 nm for an HLCO, quietly,
+    and every assertion in the file above would still pass.
+
+    That is exactly the second reach model the specification forbids, arriving through the one
+    role where the type system cannot object. So this asserts the property structurally: the
+    supervision reach module does not mention the radius at all.
+    """
+    params = OpsParameters.load()
+    assert params.max_response_radius_nm(AircraftCategory.HELICOPTER) > 0, (
+        "delivery helicopters still have a radius; if that changed, this test is testing "
+        "nothing and the hole it guards has moved"
+    )
+    assert ROLE_SPEED_CATEGORY[SupervisionRole.HLCO] is AircraftCategory.HELICOPTER, (
+        "HLCO no longer maps onto HELICOPTER, so re-derive which supervision role could "
+        "inherit a delivery radius before trusting this test"
+    )
+
+    reach_module = (
+        Path(__file__).resolve().parents[1] / "src" / "tankerline" / "solver" / "context.py"
+    )
+    source = reach_module.read_text(encoding="utf-8")
+    for banned in ("max_response_radius", "OUT_OF_RANGE"):
+        assert banned not in source, (
+            f"solver/context.py mentions {banned!r}. Supervision reach is the fuel budget and "
+            "nothing else; a radius reaching it through HLCO -> HELICOPTER is the one way a "
+            "second model can arrive without any parameter lookup failing."
+        )
+
+
+def test_the_delivery_radius_is_a_different_rule_on_a_different_population() -> None:
+    """Why the delivery radius is legitimate, asserted rather than asserted in prose.
+
+    It is read in exactly two places -- `capacity.py` and `validation/recompute.py` -- and both
+    key it on a DELIVERY aircraft's own `aircraft_category`, never on a supervision role's
+    mapped category. Those two are the solver-side and validator-side derivations of the same
+    rule, which is the independence the validator exists for, not a duplicate model.
+
+    Pinning the call sites means a third reader has to justify itself. `max_response_radius_nm`
+    is still an unsourced invented limit, and the config comment claiming it "bites rarely"
+    is contradicted by the sweep -- see docs/SME_QUEUE.md.
+    """
+    source = Path(__file__).resolve().parents[1] / "src" / "tankerline"
+    readers = sorted(
+        path.relative_to(source).as_posix()
+        for path in source.rglob("*.py")
+        if "max_response_radius_nm(" in path.read_text(encoding="utf-8")
+        and path.name != "parameters.py"
+    )
+    assert readers == ["capacity.py", "validation/recompute.py"], (
+        f"the delivery radius is read by {readers}. Two readers are the solver and its "
+        "independent validator; a third is a new rule that needs its own justification."
+    )
 
 
 # --------------------------------------------------- the night reserve tripwire

@@ -148,6 +148,24 @@ most missions in this corpus; it would bite on longer legs. And **wind for super
 rose to 48%** without anything about wind changing: your fuel budget is less restrictive than
 the model it replaced, so wind now binds on pairs endurance used to refuse first.
 
+### One more, and it is a contradiction rather than a question
+
+`cycle.max_response_radius_nm` for HELICOPTER sits at **46%** in the sweep, sixth overall. Its
+own comment in the configuration says it is "deliberately generous so it bites rarely and
+visibly". At 46% it does not bite rarely.
+
+It is the **delivery** helicopter response radius — how far a water-dropping helicopter is sent
+— and it is a different rule from supervision reach, applied to a different population. It is
+also an invented limit with no source, which is precisely why the equivalent parameter for
+AIR_TACTICAL, LEAD_PLANE and ASM was deleted: a full-text search of PMS 505 and the CISRM found
+no dispatch range limit for supervision aircraft.
+
+> **Is there a real limit on how far a helicopter is sent to a fire, and if so is it a distance,
+> a flight time, or a fuel calculation like the one you just gave for the OV-10?**
+
+If the honest answer is that it is a fuel-and-time question like supervision, then 150 nm is the
+wrong shape of rule and the parameter should go the way its supervision counterpart did.
+
 ### On the reserve
 
 Your specification sets it to 30 minutes, sourced to 14 CFR 91.151(a)(1), and that is now the

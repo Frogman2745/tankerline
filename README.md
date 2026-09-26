@@ -58,7 +58,7 @@ just becomes harder to talk to.
 | Infeasible scenarios returning named contradicting constraints | 100% |
 | Supervision rules exercised by the corpus | **9 of 10** &mdash; the tenth is blocked by a placeholder, see Known rough edges |
 | Baseline/solver disagreements on feasibility | 0 |
-| Test suite | **537 passed, 0 skipped in CI** — the source PDFs are fetched and checksum-verified on the runner |
+| Test suite | **539 passed, 0 skipped in CI** — the source PDFs are fetched and checksum-verified on the runner |
 | Operational parameters awaiting SME verification | **71 of 103** |
 | NL parsing: hallucinated references / assignment leaks / over-extractions | **0 / 0 / 0** |
 | NL parsing: exact match *(offline provider only -- see below)* | 50/51 |
@@ -673,6 +673,41 @@ Known, unfixed, and not going to be fixed by more code:
   [docs/GAP_ANALYSIS.md](docs/GAP_ANALYSIS.md) item 3.
 - **No language model has been run.** Every parsing figure comes from a keyword stub.
 - **Nothing is deployed.** The image builds and runs green in CI, but it is not hosted anywhere and there is no live URL.
+
+**Where the project actually is:** [docs/PHASE_STATUS.md](docs/PHASE_STATUS.md) — what is
+done and CI-proven, what is open engineering, what is blocked on SME input with each item's
+measured influence, and what is needed before a public release or a live deployment.
+
+### What the sensitivity sweep says about which numbers matter
+
+Two findings from the 2026-09-26 run, both about how to read a ranking rather than about any
+one value. Full method and table: [docs/SENSITIVITY.md](docs/SENSITIVITY.md).
+
+**The most influential figure in the model is the one nobody published.** Supervision endurance
+comes from an SME-supplied CAL FIRE OV-10 specification, plus a conservative default for an
+unknown subtype. The default outranks both published figures by a wide margin:
+
+| Endurance figure | Evidence | % of 50 seeded plans changed |
+|---|---|---:|
+| Unknown OV-10 subtype, 240 min | conservative default, **not published** | **70%** |
+| OV-10D, 240 min | SME-supplied, spot-check pending | 28% |
+| OV-10A, 330 min | SME-supplied, spot-check pending | 6% |
+
+Every Lead Plane inherits the default, as does any ATGS or ASM whose record names no airframe.
+So **the priority is platform-specific endurance for Lead and non-OV-10 ASM aircraft, not
+confirming the OV-10 page** — the page moves 6% and 28% of plans, the borrowed figure 70%. The
+OV-10A's 6% is not evidence it does not matter: at 330 minutes it is the longest endurance in
+the model, so even its low band clears most missions in *this* corpus.
+
+**Constraints mask one another, and a ranking cannot see it.** In the same run, the
+sustained-wind limits for AIR_TACTICAL and LEAD_PLANE rose from the high thirties to **48%**
+— and nothing about wind changed. The SME fuel-budget model is less restrictive than the
+formulation it replaced, so wind now binds on pairs that endurance used to refuse first. Relax
+one hard constraint and another appears to grow more influential, having done nothing.
+
+The general form is worth stating because it applies to every number in that table: a
+sensitivity score measures *how often this parameter is the one that decides*, which depends on
+every other constraint in the model. It is not a property of the parameter.
 
 ### A measurement defect that made part of this ranking invalid
 
