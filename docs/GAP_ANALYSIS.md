@@ -618,7 +618,7 @@ one place, `solver/model.py:88-102`, which pins:
 
 ```python
 if i == incident.incident_id:
-    model.Add(var == 1)     # <- asserts the aircraft IS DELIVERING
+    model.Add(var == 1)  # <- asserts the aircraft IS DELIVERING
 else:
     model.Add(var == 0)
 ```
