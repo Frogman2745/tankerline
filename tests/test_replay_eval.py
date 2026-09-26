@@ -539,15 +539,27 @@ def test_an_assistant_drafted_judgment_is_not_counted_as_expert_agreement():
     But it may never reach the headline, and before this test nothing stopped it -- the
     exclusion held only because `expert_agreement_rate` happens to read one bucket.
     """
-    from tankerline.replay.case import Judgment, JudgmentKind
+    from tankerline.replay.case import (
+        DraftingMethod,
+        Judgment,
+        JudgmentKind,
+        ReviewStatus,
+    )
     from tankerline.replay.score import Authorship, Outcome, ReplayReport, ScoredJudgment
 
     def scored(author: Authorship, outcome: Outcome) -> ScoredJudgment:
+        assisted = author is Authorship.SME_VIA_ASSISTANT
         return ScoredJudgment(
             case_id="SYN-000118",
             judgment=Judgment(
                 kind=JudgmentKind.NO_LAWFUL_PLAN,
                 author=author,
+                drafting_method=(
+                    DraftingMethod.ASSISTANT_DRAFTED
+                    if assisted
+                    else DraftingMethod.WRITTEN_BY_AUTHOR
+                ),
+                review_status=(ReviewStatus.SME_APPROVED if assisted else ReviewStatus.UNREVIEWED),
                 rationale="fixture",
             ),
             outcome=outcome,
@@ -583,3 +595,82 @@ def test_every_authorship_value_says_what_it_means_in_the_report():
     assert not missing, f"{missing} would print with no explanation of what they mean"
     for author, meaning in MEANING.items():
         assert len(meaning) > 20, f"{author.value} has no meaning worth printing"
+
+
+def test_an_assisted_judgment_cannot_be_recorded_as_a_direct_sme_one():
+    """The guard the provenance block exists for.
+
+    Without it the fields are decoration: record author=SME with
+    drafting_method=ASSISTANT_DRAFTED, the provenance is faithfully stored, and the judgment
+    feeds the headline anyway. The headline is the one figure here nothing else substitutes
+    for, so the incoherent combination has to be unconstructable rather than discouraged.
+    """
+    import pytest as _pytest
+
+    from tankerline.replay.case import (
+        Authorship,
+        DraftingMethod,
+        Judgment,
+        JudgmentKind,
+        ReviewStatus,
+    )
+
+    with _pytest.raises(ValueError, match="cannot be author=SME and ASSISTANT_DRAFTED"):
+        Judgment(
+            kind=JudgmentKind.NO_LAWFUL_PLAN,
+            author=Authorship.SME,
+            drafting_method=DraftingMethod.ASSISTANT_DRAFTED,
+            rationale="smuggled",
+        )
+
+    # An assistant draft nobody approved is not an expert judgment at all.
+    with _pytest.raises(ValueError, match="approved the draft"):
+        Judgment(
+            kind=JudgmentKind.NO_LAWFUL_PLAN,
+            author=Authorship.SME_VIA_ASSISTANT,
+            drafting_method=DraftingMethod.ASSISTANT_DRAFTED,
+            review_status=ReviewStatus.UNREVIEWED,
+            rationale="unapproved",
+        )
+
+    # And SME_VIA_ASSISTANT must say how it was drafted rather than keeping the default.
+    with _pytest.raises(ValueError, match="assistant-drafted"):
+        Judgment(
+            kind=JudgmentKind.NO_LAWFUL_PLAN,
+            author=Authorship.SME_VIA_ASSISTANT,
+            review_status=ReviewStatus.SME_APPROVED,
+            rationale="mislabelled",
+        )
+
+
+def test_the_assisted_bucket_reports_under_its_own_metric_category():
+    """Reported only as SME_REVIEWED_ASSISTED_JUDGMENTS, never in a direct-SME headline."""
+    from tankerline.replay.case import (
+        SME_REVIEWED_ASSISTED_JUDGMENTS,
+        Authorship,
+        DraftingMethod,
+        Judgment,
+        JudgmentKind,
+        ReviewStatus,
+    )
+
+    assisted = Judgment(
+        kind=JudgmentKind.NO_LAWFUL_PLAN,
+        author=Authorship.SME_VIA_ASSISTANT,
+        drafting_method=DraftingMethod.ASSISTANT_DRAFTED,
+        review_status=ReviewStatus.SME_APPROVED,
+        rationale="approved draft",
+    )
+    assert assisted.metric_category == SME_REVIEWED_ASSISTED_JUDGMENTS
+    assert not assisted.counts_as_direct_unassisted_sme_judgment
+
+    direct = Judgment(
+        kind=JudgmentKind.NO_LAWFUL_PLAN,
+        author=Authorship.SME,
+        rationale="written unprompted",
+    )
+    assert direct.metric_category == "SME"
+    assert direct.counts_as_direct_unassisted_sme_judgment, (
+        "a judgment written by the SME unprompted no longer counts as direct, so the "
+        "headline can never be fed at all"
+    )

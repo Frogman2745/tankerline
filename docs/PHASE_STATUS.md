@@ -4,7 +4,7 @@ Where the project actually is. Every figure below is measured by something in CI
 plainly that it is not measured.
 
 **CI:** [run 36220075192](https://github.com/Frogman2745/tankerline/actions/runs/36220075192)
-— 541 passed, 0 skipped, exit 0. The source PDFs are fetched and checksum-verified on the
+— 543 passed, 0 skipped, exit 0. The source PDFs are fetched and checksum-verified on the
 runner, and the container is built and its contract checked without a daemon.
 
 ---

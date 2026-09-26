@@ -57,6 +57,29 @@ class Authorship(StrEnum):
     SME_VIA_ASSISTANT = "SME_VIA_ASSISTANT"
 
 
+class DraftingMethod(StrEnum):
+    """Who put the words on the page, which is not always who formed the judgment."""
+
+    #: The named author wrote it themselves, unprompted by a draft.
+    WRITTEN_BY_AUTHOR = "WRITTEN_BY_AUTHOR"
+
+    #: An assistant drafted the wording and the author worked from that draft.
+    ASSISTANT_DRAFTED = "ASSISTANT_DRAFTED"
+
+
+class ReviewStatus(StrEnum):
+    """What the subject-matter expert did with the words once they existed."""
+
+    UNREVIEWED = "UNREVIEWED"
+
+    #: The SME read the drafted judgment and approved it as matching what they would say.
+    SME_APPROVED = "SME_APPROVED"
+
+
+#: The bucket an assisted judgment is reported under. Never a direct-SME headline.
+SME_REVIEWED_ASSISTED_JUDGMENTS = "SME_REVIEWED_ASSISTED_JUDGMENTS"
+
+
 class JudgmentKind(StrEnum):
     """The closed vocabulary of things a case may assert.
 
@@ -100,6 +123,17 @@ class Judgment(BaseModel):
     kind: JudgmentKind
     author: Authorship
 
+    #: HOW THE WORDS CAME TO EXIST, recorded separately from who the judgment belongs to.
+    #:
+    #: These two are not the same question, and conflating them is what this block exists
+    #: to prevent. A judgment can be genuinely the expert's while the sentence was written
+    #: by an assistant -- and that is a materially weaker observation, because the phrasing
+    #: carries the drafter's model of the domain and approving a fluent sentence is easier
+    #: than forming a judgment. Weaker is not worthless: an expert REJECTING a drafted
+    #: judgment is strong evidence. It simply must never reach the headline.
+    drafting_method: DraftingMethod = DraftingMethod.WRITTEN_BY_AUTHOR
+    review_status: ReviewStatus = ReviewStatus.UNREVIEWED
+
     #: Why the expert says so, in their words. Never scored, always reported: a
     #: disagreement is only useful if you can read the reasoning behind it.
     rationale: str = Field(min_length=1)
@@ -110,6 +144,53 @@ class Judgment(BaseModel):
     aircraft_category: AircraftCategory | None = None
     rule_id: str | None = None
     minimum_aircraft: int | None = Field(default=None, ge=1)
+
+    @property
+    def counts_as_direct_unassisted_sme_judgment(self) -> bool:
+        """The only judgments that may feed the headline expert-agreement figure."""
+        return (
+            self.author is Authorship.SME
+            and self.drafting_method is DraftingMethod.WRITTEN_BY_AUTHOR
+        )
+
+    @property
+    def metric_category(self) -> str:
+        """Which bucket this judgment is reported under."""
+        if self.author is Authorship.SME_VIA_ASSISTANT:
+            return SME_REVIEWED_ASSISTED_JUDGMENTS
+        return self.author.value
+
+    @model_validator(mode="after")
+    def _authorship_and_drafting_agree(self) -> Judgment:
+        """A direct SME judgment may not have been drafted by an assistant.
+
+        THIS IS THE GUARD THE WHOLE BLOCK EXISTS FOR. Without it the fields are decoration:
+        somebody records author=SME with drafting_method=ASSISTANT_DRAFTED, the provenance
+        is faithfully stored, and the judgment feeds the headline anyway. The headline is
+        the one figure in this project nothing else substitutes for, so the incoherent
+        combination has to be unconstructable rather than merely discouraged.
+        """
+        if (
+            self.author is Authorship.SME
+            and self.drafting_method is DraftingMethod.ASSISTANT_DRAFTED
+        ):
+            raise ValueError(
+                "a judgment cannot be author=SME and ASSISTANT_DRAFTED at once: that is "
+                "the combination that would put assistant wording into the headline "
+                "expert-agreement figure. Use author=SME_VIA_ASSISTANT."
+            )
+        if self.author is Authorship.SME_VIA_ASSISTANT:
+            if self.drafting_method is not DraftingMethod.ASSISTANT_DRAFTED:
+                raise ValueError(
+                    "SME_VIA_ASSISTANT means the wording was assistant-drafted; say so in "
+                    "drafting_method rather than leaving the default"
+                )
+            if self.review_status is not ReviewStatus.SME_APPROVED:
+                raise ValueError(
+                    "SME_VIA_ASSISTANT means an SME approved the draft. An assistant "
+                    "draft nobody approved is not an expert judgment at all."
+                )
+        return self
 
     @model_validator(mode="after")
     def _required_fields_present(self) -> Judgment:
