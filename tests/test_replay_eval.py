@@ -500,3 +500,31 @@ def test_describe_reports_unreported_wind_as_unreported():
         if any(i.sustained_wind_knots is None for i in generate_scenario(seed).incidents)
     )
     assert "NOT REPORTED" in describe(quiet)
+
+
+@pytest.mark.parametrize("seed", [13, 118])
+def test_the_committed_situation_files_match_what_describe_prints(seed):
+    """Two boards are checked into docs/ for an SME to judge from.
+
+    A text file generated once and committed is a claim about current behaviour that
+    nothing keeps true. These two exist so the judgments can be written away from a
+    terminal, which means a drift between file and code would have an expert reasoning
+    about a scenario the model no longer produces -- and their judgment would be recorded
+    as a disagreement about operations.
+
+    Regenerate with:
+
+        python -c "from pathlib import Path; from tankerline.replay.describe import describe; \
+            [Path(f'docs/seed{s}_situation.txt').write_text(describe(s) + chr(10), encoding='utf-8') \
+             for s in (13, 118)]"
+    """
+    from pathlib import Path
+
+    from tankerline.replay.describe import describe
+
+    path = Path(__file__).resolve().parents[1] / "docs" / f"seed{seed}_situation.txt"
+    assert path.exists(), f"{path.name} is missing"
+    assert path.read_text(encoding="utf-8").strip() == describe(seed).strip(), (
+        f"{path.name} no longer matches what describe prints for seed {seed}; regenerate it "
+        "rather than editing it by hand"
+    )
