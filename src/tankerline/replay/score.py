@@ -126,6 +126,42 @@ def score_judgment(
     incident_id = judgment.incident_id or ""
 
     match judgment.kind:
+        case JudgmentKind.AIRCRAFT_NOT_ASSIGNED_TO if judgment.unless is not None:
+            # A PROHIBITION WITH AN EXCEPTION. Read as "not assigned here UNLESS ...".
+            #
+            #   not assigned              -> the prohibition holds        -> AGREED
+            #   assigned, exception met   -> the exception applies        -> AGREED
+            #   assigned, exception unmet -> the prohibition is breached  -> DISAGREED
+            #
+            # The middle row is the whole point. Without it an expert who says "never
+            # unsupervised" can only be recorded as saying "never", which is a different and
+            # much stronger claim than the one they made.
+            assigned = any(
+                a.aircraft_id == judgment.aircraft_id and a.incident_id == incident_id
+                for a in plan.assignments
+            )
+            if not assigned:
+                return Outcome.AGREED, "not assigned here"
+
+            condition = judgment.unless
+            evaluations = [
+                e
+                for e in plan.rule_evaluations
+                if e.rule_id == condition.rule_id and e.incident_id == incident_id
+            ]
+            if not evaluations:
+                return (
+                    Outcome.UNSCOREABLE,
+                    f"assigned here, and rule {condition.rule_id!r} was never evaluated here, "
+                    "so whether the exception applies cannot be determined",
+                )
+            status = evaluations[0].status
+            met = status is RequirementStatus.SATISFIED
+            return (
+                (Outcome.AGREED if met else Outcome.DISAGREED),
+                f"assigned here; {condition.describe()} is {status.value}",
+            )
+
         case JudgmentKind.AIRCRAFT_ASSIGNED_TO | JudgmentKind.AIRCRAFT_NOT_ASSIGNED_TO:
             present = any(
                 a.aircraft_id == judgment.aircraft_id and a.incident_id == incident_id

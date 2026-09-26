@@ -1,0 +1,99 @@
+scenario SYN-000109  (seed 109)
+decision time: 2026-09-23 16:00
+light:         sunrise 06:45   start-up 08:00   cutoff 19:00   sunset 19:20
+
+INCIDENTS
+  SYN-INC-00  Synthetic Incident 00
+    priority 2  phase INITIAL_ATTACK  visibility GOOD
+    missions requested: RETARDANT_DROP
+    can absorb: 20,000 gallons (SYNTHETIC_SCENARIO, a stated assumption)
+    wind: NOT REPORTED -- not the same as calm, and means no wind limit applies
+    IC No Divert: SYN-AC-010
+    supervision group SYN-GROUP-A
+    at 37.890, -122.190
+  SYN-INC-01  Synthetic Incident 01
+    priority 4  phase INITIAL_ATTACK  visibility GOOD
+    missions requested: RETARDANT_DROP
+    can absorb: 8,000 gallons (SYNTHETIC_SCENARIO, a stated assumption)
+    wind: 5 kt sustained
+    supervision group SYN-GROUP-A
+    at 36.529, -120.822
+  SYN-INC-02  Synthetic Incident 02
+    priority 1  phase INITIAL_ATTACK  visibility GOOD
+    missions requested: RETARDANT_DROP
+    can absorb: 20,000 gallons (SYNTHETIC_SCENARIO, a stated assumption)
+    wind: 17 kt sustained
+    at 37.810, -119.977
+
+AIRCRAFT
+  SYN-AC-000   SYN000   VLAT                     11,000 gal  446 kt  442 min duty
+      AVAILABLE_AT_BASE  --  at SYN-ATB-03 Synthetic Airtanker Base 03
+  SYN-AC-001   SYN001   MULTI_ENGINE_AIRTANKER    1,900 gal  289 kt  476 min duty
+      ON_INCIDENT, committed to SYN-INC-00, foreign government  --  at over SYN-INC-00
+  SYN-AC-002   SYN002   HELICOPTER                  360 gal  128 kt  258 min duty
+      AVAILABLE_AT_BASE, night qualified  --  at SYN-HEL-00 Synthetic Helibase 00
+  SYN-AC-003   SYN003   VLAT                     11,000 gal  471 kt  435 min duty
+      AVAILABLE_AT_BASE  --  at SYN-ATB-03 Synthetic Airtanker Base 03
+  SYN-AC-004   SYN004   HELICOPTER                1,000 gal  113 kt  201 min duty
+      AVAILABLE_AT_BASE, night qualified  --  at SYN-HEL-00 Synthetic Helibase 00
+  SYN-AC-005   SYN005   SINGLE_ENGINE_AIRTANKER     600 gal  142 kt  185 min duty
+      AVAILABLE_AT_BASE, LEVEL_1  --  at SYN-ATB-00 Synthetic Airtanker Base 00
+  SYN-AC-006   SYN006   MULTI_ENGINE_AIRTANKER    2,400 gal  295 kt  260 min duty
+      AVAILABLE_AT_BASE, not IA rated  --  at SYN-ATB-00 Synthetic Airtanker Base 00
+  SYN-AC-007   SYN007   MAFFS                     3,200 gal  279 kt  309 min duty
+      AVAILABLE_AT_BASE  --  at SYN-ATB-00 Synthetic Airtanker Base 00
+  SYN-AC-008   SYN008   SINGLE_ENGINE_AIRTANKER     600 gal  157 kt  286 min duty
+      AVAILABLE_AT_BASE, LEVEL_2  --  at SYN-ATB-01 Synthetic Airtanker Base 01
+  SYN-AC-009   SYN009   VLAT                     11,000 gal  472 kt  321 min duty
+      AVAILABLE_AT_BASE  --  at SYN-ATB-00 Synthetic Airtanker Base 00
+  SYN-AC-010   SYN010   MULTI_ENGINE_AIRTANKER    1,900 gal  324 kt  292 min duty
+      ON_INCIDENT, committed to SYN-INC-00, NO_DIVERT  --  at over SYN-INC-00
+  SYN-AC-011   SYN011   MAFFS                     3,000 gal  315 kt  365 min duty
+      AVAILABLE_AT_BASE  --  at SYN-ATB-00 Synthetic Airtanker Base 00
+
+DISTANCE FROM EACH AIRCRAFT, direct line nm (no route factor, no terrain)
+                                                 INC-00   INC-01   INC-02
+  SYN-AC-000     SYN-ATB-03 Synthetic Airtanke      190       89      127
+  SYN-AC-001     over SYN-INC-00                      0      105      105
+  SYN-AC-002     SYN-HEL-00 Synthetic Helibase      233      152      237
+  SYN-AC-003     SYN-ATB-03 Synthetic Airtanke      190       89      127
+  SYN-AC-004     SYN-HEL-00 Synthetic Helibase      233      152      237
+  SYN-AC-005     SYN-ATB-00 Synthetic Airtanke      211      141      228
+  SYN-AC-006     SYN-ATB-00 Synthetic Airtanke      211      141      228
+  SYN-AC-007     SYN-ATB-00 Synthetic Airtanke      211      141      228
+  SYN-AC-008     SYN-ATB-01 Synthetic Airtanke      161      222      146
+  SYN-AC-009     SYN-ATB-00 Synthetic Airtanke      211      141      228
+  SYN-AC-010     over SYN-INC-00                      0      105      105
+  SYN-AC-011     SYN-ATB-00 Synthetic Airtanke      211      141      228
+
+SITES
+  SYN-ATB-00     Synthetic Airtanker Base 00    AIRTANKER_BASE           OPEN  [RETARDANT, WATER, FUEL]
+  SYN-ATB-01     Synthetic Airtanker Base 01    AIRTANKER_BASE           OPEN  [RETARDANT, WATER, FUEL]
+  SYN-ATB-02     Synthetic Airtanker Base 02    AIRTANKER_BASE           OPEN  [RETARDANT, WATER, FUEL]
+  SYN-ATB-03     Synthetic Airtanker Base 03    AIRTANKER_BASE           OPEN  [RETARDANT, WATER, FUEL]
+  SYN-ATB-04     Synthetic Airtanker Base 04    AIRTANKER_BASE           OPEN  [RETARDANT, WATER, FUEL]
+  SYN-DIP-00     Synthetic Water Dip Site 00    WATER_DIP_SITE           OPEN  [WATER]
+  SYN-DIP-01     Synthetic Water Dip Site 01    WATER_DIP_SITE           OPEN  [WATER]
+  SYN-HEL-00     Synthetic Helibase 00          HELIBASE                 OPEN  [WATER, FUEL]
+
+SUPERVISION AVAILABLE  (endurance figure and how well established)
+  SYN-SUP-00     ATGS       AVAILABLE_AT_BASE    183 kt  CAL_FIRE_OV10D (SME-supplied, spot-check pending)
+      at SYN-ATB-00 Synthetic Airtanker Base 00  --  MULTIPLE_STARTS up to 2, group SYN-GROUP-A
+  SYN-SUP-01     LEAD       AVAILABLE_AT_BASE    209 kt  CAL_FIRE_OV10_UNKNOWN_SUBTYPE inherited for LEAD (UNVERIFIED_CATEGORY_ASSUMPTION)
+      at SYN-ATB-04 Synthetic Airtanker Base 04  --  VLAT_LEAD, MAFFS_LEAD
+  SYN-SUP-02     ASM        AVAILABLE_AT_BASE    190 kt  CAL_FIRE_OV10D (SME-supplied, spot-check pending)
+      at SYN-ATB-02 Synthetic Airtanker Base 02  --  VLAT_LEAD, MAFFS_LEAD
+  SYN-SUP-03     ATGS       AVAILABLE_AT_BASE    166 kt  CAL_FIRE_OV10A (SME-supplied, spot-check pending)
+      at SYN-ATB-04 Synthetic Airtanker Base 04
+  SYN-SUP-04     LEAD       AVAILABLE_AT_BASE    210 kt  CAL_FIRE_OV10_UNKNOWN_SUBTYPE inherited for LEAD (UNVERIFIED_CATEGORY_ASSUMPTION)
+      at SYN-ATB-04 Synthetic Airtanker Base 04  --  VLAT_LEAD, MAFFS_LEAD
+
+DISTANCE FROM EACH SUPERVISION RESOURCE, direct line nm
+                                                 INC-00   INC-01   INC-02
+  SYN-SUP-00     SYN-ATB-00 Synthetic Airtanke      211      141      228
+  SYN-SUP-01     SYN-ATB-04 Synthetic Airtanke      125      208      149
+  SYN-SUP-02     SYN-ATB-02 Synthetic Airtanke      203      133      220
+  SYN-SUP-03     SYN-ATB-04 Synthetic Airtanke      125      208      149
+  SYN-SUP-04     SYN-ATB-04 Synthetic Airtanke      125      208      149
+
+Write what you think should happen, and why, before running the plan.

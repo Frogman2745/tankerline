@@ -15,9 +15,19 @@ from __future__ import annotations
 from tankerline.paths import resource_root
 from tankerline.replay.describe import describe
 
-#: Seeds with a board checked in. Seed 13 is an 18:00 decision with an hour to the cutoff;
-#: seed 118 is the closest mid-day equivalent in the corpus.
-SEEDS = (13, 118)
+#: Seeds with a board checked in.
+#:
+#: 13   an 18:00 decision with an hour to the cutoff.
+#: 118  the closest mid-day equivalent, but wind grounds its Level 2 SEAT before the
+#:      supervision question is reached, so judgment 4's logic cannot be tested on it.
+#: 141  17:00, six fires, twelve aircraft, only three supervisors, and wind grounds NOTHING
+#:      except one 37.5 kt fire. Supervision scarcity is the binding constraint instead, and
+#:      SYN-INC-04 at 9.4 kt is low enough for a Level 2 SEAT, so the Level 2 trigger is
+#:      reachable. This is also the only case board with enough optimizer freedom for
+#:      tests/test_replay_cases_are_rule_derived.py to detect a transcribed case.
+#: 109  16:00, three fires, twelve aircraft, five supervisors, wind grounds nothing. The
+#:      resource-RICH contrast: what the model does when nothing is scarce.
+SEEDS = (13, 118, 141, 109)
 
 
 def main() -> int:

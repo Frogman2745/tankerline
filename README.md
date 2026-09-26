@@ -58,7 +58,7 @@ just becomes harder to talk to.
 | Infeasible scenarios returning named contradicting constraints | 100% |
 | Supervision rules exercised by the corpus | **9 of 10** &mdash; the tenth is blocked by a placeholder, see Known rough edges |
 | Baseline/solver disagreements on feasibility | 0 |
-| Test suite | **555 passed, 0 skipped in CI** — the source PDFs are fetched and checksum-verified on the runner |
+| Test suite | **565 passed, 0 skipped in CI** — the source PDFs are fetched and checksum-verified on the runner |
 | Operational parameters awaiting SME verification | **72 of 104** |
 | NL parsing: hallucinated references / assignment leaks / over-extractions | **0 / 0 / 0** |
 | NL parsing: exact match *(offline provider only -- see below)* | 50/51 |
@@ -361,6 +361,26 @@ prints no percentage at all. A rate over a handful of judgments on a few fires c
 precision the sample cannot support, and — worse — it would sit in this README beside
 retrieval and parsing figures drawn from twenty-odd independent items and read as
 comparable.
+
+**Every engineer case is derived from a rule and the scenario inputs, never from a plan.** The
+previous set asserted things like *"the VLAT ends up on SYN-INC-00"* — claims about what the
+optimizer happened to choose. When the decision window, fuel budget and held state landed, the
+plans moved and 5 of 6 broke, which looked like a model regression and was really a set of
+transcribed outputs. `tests/test_replay_cases_are_rule_derived.py` re-solves every case under
+perturbed objective weights and fails if any stops agreeing: a derived case cannot notice, a
+transcribed one falls over. It also refuses any engineer case asserting a positive assignment,
+because no rule implies one.
+
+That test needed a board with real choice. On the original case seeds the plans are nearly
+forced — 2 to 4 assignments — and five different weightings moved nothing at all, so the check
+was vacuous until a supervision-scarce six-fire board was added.
+
+**The vocabulary now carries conditionals.** `AIRCRAFT_NOT_ASSIGNED_TO(x, y) UNLESS
+SUPERVISION_SATISFIED(rule)` exists because most expert knowledge is refusal-shaped and
+conditional — *"never send that unsupervised"* — and an unconditional vocabulary could only
+record it by dropping the condition, which would have the expert saying "never use the VLAT"
+when they said the opposite. A single `unless A and B` is still not expressible; it takes two
+judgments.
 
 To add a case, look at a scenario without looking at the answer first:
 
@@ -687,6 +707,34 @@ Known, unfixed, and not going to be fixed by more code:
 **Where the project actually is:** [docs/PHASE_STATUS.md](docs/PHASE_STATUS.md) — what is
 done and CI-proven, what is open engineering, what is blocked on SME input with each item's
 measured influence, and what is needed before a public release or a live deployment.
+
+### Two results that read backwards unless you know how they were produced
+
+**A safety state the optimizer wanted to use for gain.** Fixing the No Divert defect added a
+third state — a protected aircraft *held* on its incident, committed but not delivering, for
+when the supervision its presence requires cannot be provided. `flying + held == 1` makes the
+two states mutually exclusive but says nothing about preferring one, so with no penalty they
+cost the same. The solver promptly held a 4,000-gallon protected tanker on seed 118 **so that
+its supervisor could clear two other aircraft onto the same fire** — using the safety fallback
+to dodge a requirement and gain delivery elsewhere.
+
+**543 tests passed with that in place.** It was found by reading a plan, not by a red test. The
+SME's rule has a condition — hold *"if required aerial supervision is unavailable"* — so
+holding now carries an objective penalty that makes flying win whenever flying is possible at
+all, and `tests/test_held_aircraft.py` guards it. The guard is caught only by the full-board
+test: on a board reduced to one fire there is nothing to trade against, so the defect is
+invisible. That is the general lesson — a mutation test is only as good as the scenario it runs
+on.
+
+**"0 infeasible scenarios" is not a quality result.** No generated scenario returns INFEASIBLE
+any more, and that reflects what can force an assignment rather than the solver improving.
+Every hard supervision rule is gated on aircraft actually being assigned — CA_CISRM_2026 p.88
+defines Required as *"shall be over the incident when air tactical operations are
+conducted"* — so once a protected aircraft can be held instead of pinned to a mission, nothing
+forces an assignment and the empty plan is always lawful. Both seeds ever pinned in the tests
+as "the infeasible seed" were pinned instances of the No Divert defect rather than properties
+of the generator. The infeasibility machinery is now reachable only through the greedy
+baseline, which commits first and checks afterwards.
 
 ### What the sensitivity sweep says about which numbers matter
 

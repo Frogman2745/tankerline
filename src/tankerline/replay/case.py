@@ -80,6 +80,38 @@ class ReviewStatus(StrEnum):
 SME_REVIEWED_ASSISTED_JUDGMENTS = "SME_REVIEWED_ASSISTED_JUDGMENTS"
 
 
+class ConditionKind(StrEnum):
+    """The closed vocabulary of exceptions a judgment may carry.
+
+    Closed for the same reason `JudgmentKind` is: an open-ended "unless it's sensible" cannot
+    be scored, and a conditional nobody can evaluate is worse than an unconditional one
+    because it looks more careful.
+    """
+
+    #: The named supervision rule is SATISFIED at the incident in question.
+    SUPERVISION_SATISFIED = "SUPERVISION_SATISFIED"
+
+
+class Condition(BaseModel):
+    """An exception to a prohibition: the thing that makes the otherwise-forbidden allowed.
+
+    WHY THIS EXISTS. Most expert knowledge is refusal-shaped and conditional -- "never send
+    that unsupervised", "not unless a Lead is overhead" -- and the vocabulary was entirely
+    unconditional. An SME judgment about the VLAT could only be encoded by dropping its
+    condition, which would have recorded the expert as saying "never use the VLAT" when they
+    said the opposite: "'Refuse' applies to the proposed mission configuration, not
+    permanently to the aircraft."
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    kind: ConditionKind
+    rule_id: str
+
+    def describe(self) -> str:
+        return f"{self.kind.value}({self.rule_id})"
+
+
 class JudgmentKind(StrEnum):
     """The closed vocabulary of things a case may assert.
 
@@ -138,6 +170,14 @@ class Judgment(BaseModel):
     #: disagreement is only useful if you can read the reasoning behind it.
     rationale: str = Field(min_length=1)
 
+    #: The exception, if this judgment is a prohibition with one.
+    #:
+    #: Read as "NOT assigned ... UNLESS <condition>". Only prohibition-shaped kinds may
+    #: carry it, which the validator enforces: an exception attached to a positive claim
+    #: would have no meaning, and a meaningless field that loads without complaint is how a
+    #: case comes to say something nobody intended.
+    unless: Condition | None = None
+
     aircraft_id: str | None = None
     incident_id: str | None = None
     over_incident_id: str | None = None
@@ -159,6 +199,18 @@ class Judgment(BaseModel):
         if self.author is Authorship.SME_VIA_ASSISTANT:
             return SME_REVIEWED_ASSISTED_JUDGMENTS
         return self.author.value
+
+    @model_validator(mode="after")
+    def _only_prohibitions_carry_an_exception(self) -> Judgment:
+        """An `unless` on a positive claim would be unscoreable and silently ignored."""
+        if self.unless is None:
+            return self
+        if self.kind is not JudgmentKind.AIRCRAFT_NOT_ASSIGNED_TO:
+            raise ValueError(
+                f"{self.kind.value} cannot carry an `unless`: an exception only means "
+                "something attached to a prohibition. Use AIRCRAFT_NOT_ASSIGNED_TO."
+            )
+        return self
 
     @model_validator(mode="after")
     def _authorship_and_drafting_agree(self) -> Judgment:

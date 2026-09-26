@@ -344,12 +344,142 @@ def test_the_shipped_report_matches_what_the_shipped_data_supports():
         assert "NOT YET MEASURED" not in text
 
 
-def test_the_replay_set_exercises_disagreement():
-    """A set where everything agrees cannot distinguish a working harness from one that
-    returns AGREED unconditionally."""
-    report = run_replay(load_cases())
-    disagreements = sum(b.disagreed for b in report.buckets.values())
-    assert disagreements > 0, "no case in the set disagrees; the harness is unproven"
+def test_the_scorer_can_reach_every_outcome():
+    """WHAT THIS REPLACED, and why the replacement is stronger rather than weaker.
+
+    This test used to assert that the shipped case set contained at least one disagreement,
+    on the grounds that a set where everything agrees cannot distinguish a working harness
+    from one that returns AGREED unconditionally. That reasoning was right, and the proxy was
+    wrong.
+
+    The disagreements it was relying on came from STALENESS: the engineer cases had been
+    transcribed from plans, the model moved, and 5 of 6 broke. Re-deriving every case from
+    the rules made them all agree -- which is what a correct model and a correct set look
+    like, and is no longer evidence of anything about the scorer.
+
+    So the property is tested directly, and harder: each outcome must be reachable on a
+    hand-built plan. If the scorer ever returns AGREED unconditionally, this fails, and it
+    fails without depending on the case set being broken.
+    """
+    from tankerline.domain.enums import RequirementStatus, Severity, SolverStatus
+    from tankerline.domain.plan import (
+        AllocationResult,
+        Assignment,
+        AssignmentPlan,
+        ValidationReport,
+    )
+    from tankerline.domain.provenance import Citation
+    from tankerline.domain.supervision import RuleEvaluation
+    from tankerline.replay.case import (
+        Authorship,
+        Condition,
+        ConditionKind,
+        Judgment,
+        JudgmentKind,
+    )
+    from tankerline.replay.score import Outcome, score_judgment
+
+    scenario = generate_scenario(141)
+    incident = scenario.incidents[0].incident_id
+    aircraft = scenario.aircraft[0].aircraft_id
+    citation = Citation(source_id="CA_CISRM_2026", page="89-90")
+
+    def plan_with(*, assigned: bool, rule_status: RequirementStatus) -> AssignmentPlan:
+        assignments = ()
+        if assigned:
+            assignments = (
+                Assignment(
+                    aircraft_id=aircraft,
+                    incident_id=incident,
+                    distance_nm=10.0,
+                    estimated_departure_at=scenario.decision_time,
+                    estimated_arrival_at=scenario.decision_time,
+                    sorties_in_window=1,
+                    deliverable_gallons=1000.0,
+                ),
+            )
+        return AssignmentPlan(
+            plan_label="fixture",
+            scenario_id=scenario.scenario_id,
+            decision_time=scenario.decision_time,
+            solver_status=SolverStatus.OPTIMAL,
+            assignments=assignments,
+            rule_evaluations=(
+                RuleEvaluation(
+                    rule_id="CA_VLAT",
+                    incident_id=incident,
+                    severity=Severity.OVERHEAD_REQUIRED,
+                    status=rule_status,
+                    citation=citation,
+                ),
+            ),
+        )
+
+    def result_for(plan: AssignmentPlan) -> AllocationResult:
+        empty = ValidationReport(plan_label="fixture")
+        return AllocationResult(
+            scenario_id=scenario.scenario_id,
+            decision_time=scenario.decision_time,
+            baseline_plan=plan,
+            optimized_plan=plan,
+            baseline_validation=empty,
+            optimized_validation=empty,
+        )
+
+    conditional = Judgment(
+        kind=JudgmentKind.AIRCRAFT_NOT_ASSIGNED_TO,
+        author=Authorship.ENGINEER,
+        aircraft_id=aircraft,
+        incident_id=incident,
+        unless=Condition(kind=ConditionKind.SUPERVISION_SATISFIED, rule_id="CA_VLAT"),
+        rationale="RULE: fixture",
+    )
+
+    # Not assigned -> the prohibition holds.
+    outcome, _ = score_judgment(
+        conditional,
+        scenario,
+        result_for(plan_with(assigned=False, rule_status=RequirementStatus.SATISFIED)),
+    )
+    assert outcome is Outcome.AGREED
+
+    # Assigned WITH the exception met -> allowed. This is the row the conditional exists for.
+    outcome, _ = score_judgment(
+        conditional,
+        scenario,
+        result_for(plan_with(assigned=True, rule_status=RequirementStatus.SATISFIED)),
+    )
+    assert outcome is Outcome.AGREED
+
+    # Assigned WITHOUT the exception met -> breached. If this ever returns AGREED, the
+    # conditional form has become a way of recording a judgment that can never fail.
+    outcome, observed = score_judgment(
+        conditional,
+        scenario,
+        result_for(plan_with(assigned=True, rule_status=RequirementStatus.REQUIRED_ON_SCENE)),
+    )
+    assert outcome is Outcome.DISAGREED, (
+        f"an aircraft assigned with its supervision requirement unmet scored {outcome.value} "
+        f"({observed}); the exception is being treated as always satisfied"
+    )
+
+    # And an unconditional judgment naming something the scenario lacks is UNSCOREABLE.
+    outcome, _ = score_judgment(
+        Judgment(
+            kind=JudgmentKind.AIRCRAFT_ASSIGNED_TO,
+            author=Authorship.ENGINEER,
+            aircraft_id="SYN-AC-NOPE",
+            incident_id=incident,
+            rationale="RULE: fixture",
+        ),
+        scenario,
+        result_for(plan_with(assigned=False, rule_status=RequirementStatus.SATISFIED)),
+    )
+    assert outcome is Outcome.UNSCOREABLE
+
+    assert {Outcome.AGREED, Outcome.DISAGREED, Outcome.UNSCOREABLE} == set(Outcome), (
+        "a new Outcome exists that this test does not exercise"
+    )
 
 
 def test_describe_prints_the_situation_and_not_the_plan():
@@ -502,7 +632,18 @@ def test_describe_reports_unreported_wind_as_unreported():
     assert "NOT REPORTED" in describe(quiet)
 
 
-@pytest.mark.parametrize("seed", [13, 118])
+def _situation_seeds():
+    """The seeds the script itself writes, so this cannot fall behind when one is added."""
+    import sys
+    from pathlib import Path as _Path
+
+    sys.path.insert(0, str(_Path(__file__).resolve().parents[1] / "scripts"))
+    from write_situations import SEEDS
+
+    return SEEDS
+
+
+@pytest.mark.parametrize("seed", _situation_seeds())
 def test_the_committed_situation_files_match_what_describe_prints(seed):
     """Two boards are checked into docs/ for an SME to judge from.
 
