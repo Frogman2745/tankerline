@@ -18,12 +18,15 @@ from tankerline.config.rules import RuleSet
 from tankerline.domain.aircraft import ResolvedAircraftState
 from tankerline.domain.enums import (
     Material,
+    Severity,
     SiteOperationalStatus,
     SiteType,
     WingType,
     wing_type_of,
 )
 from tankerline.domain.incident import DemandCap, Incident
+from tankerline.domain.plan import ActionItem
+from tankerline.domain.provenance import Citation
 from tankerline.domain.scenario import Scenario
 from tankerline.domain.site import Site
 from tankerline.domain.supervision import ROLE_SPEED_CATEGORY, SupervisionResource
@@ -414,6 +417,55 @@ def build_supervision_reach(
             )
 
     return reach
+
+
+#: The rule id carried by an unreported-wind action item. Not a supervision rule.
+WIND_NOT_REPORTED_RULE_ID = "WIND_NOT_REPORTED"
+
+
+def unreported_wind_action_items(
+    ctx: SolveContext, assigned_incident_ids: set[str]
+) -> list[ActionItem]:
+    """One item per worked incident whose sustained wind was never reported.
+
+    FIX (d). The wind gate is skipped when no figure was supplied, because a limit cannot be
+    evaluated against a figure nobody gave -- and that was the whole of it, so a plan for a
+    fire with no observation was indistinguishable from a plan for a fire measured at 5 kt.
+    Measured over 120 scenarios: fires with unreported wind received aircraft 68% of the
+    time against 57% for fires with a figure. Absence of data was the most permissive input
+    in the model.
+
+    REFUSAL WAS TRIED FIRST AND REVERTED. It removed the bias outright, 68% to 0%, and it
+    contradicted the SME's judgment 1: seed 118's priority 1 fire reports no wind, and
+    refusing grounded the protected tanker the SME said to keep committed to it. A model
+    that will not plan for a fire because nobody has filed a weather report is wrong in a
+    way that gets the tool ignored.
+
+    So the permissiveness stays and the SILENCE goes. `None` means NOT REPORTED, the plan
+    says so per incident, and the dispatcher decides -- the same shape as an ORDER_REQUIRED
+    action item, which never blocks a plan either.
+    """
+    items: list[ActionItem] = []
+    for incident in ctx.scenario.incidents:
+        if incident.incident_id not in assigned_incident_ids:
+            continue
+        if incident.sustained_wind_knots is not None:
+            continue
+        items.append(
+            ActionItem(
+                incident_id=incident.incident_id,
+                rule_id=WIND_NOT_REPORTED_RULE_ID,
+                text=(
+                    f"Confirm surface wind at {incident.incident_id} before launching. No "
+                    f"sustained figure was reported, so no category wind limit was evaluated "
+                    f"for any aircraft assigned here. This plan is NOT evidence that the "
+                    f"wind is within limits."
+                ),
+                severity=Severity.ORDER_REQUIRED,
+                citation=Citation(source_id="MODEL_ASSUMPTION", page=""),
+            )
+        )
+    return items
 
 
 def build_context(

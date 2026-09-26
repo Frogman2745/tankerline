@@ -58,7 +58,7 @@ just becomes harder to talk to.
 | Infeasible scenarios returning named contradicting constraints | 100% |
 | Supervision rules exercised by the corpus | **9 of 10** &mdash; the tenth is blocked by a placeholder, see Known rough edges |
 | Baseline/solver disagreements on feasibility | 0 |
-| Test suite | **567 passed, 0 skipped in CI** — the source PDFs are fetched and checksum-verified on the runner |
+| Test suite | **572 passed, 0 skipped in CI** — the source PDFs are fetched and checksum-verified on the runner |
 | Operational parameters awaiting SME verification | **72 of 104** |
 | NL parsing: hallucinated references / assignment leaks / over-extractions | **0 / 0 / 0** |
 | NL parsing: exact match *(offline provider only -- see below)* | 50/51 |
@@ -707,6 +707,66 @@ Known, unfixed, and not going to be fixed by more code:
 **Where the project actually is:** [docs/PHASE_STATUS.md](docs/PHASE_STATUS.md) — what is
 done and CI-proven, what is open engineering, what is blocked on SME input with each item's
 measured influence, and what is needed before a public release or a live deployment.
+
+### Four things the objective does not do, one fixed and three named
+
+Measured over the 120-scenario corpus. The first is fixed; the other three each need an
+operational value nobody has supplied, and inventing one would be worse than the gap.
+
+**FIXED — an unreported wind figure was the most permissive input in the model.**
+`Incident.sustained_wind_knots` is `None` when nobody reported one, and a limit cannot be
+evaluated against a figure nobody gave, so the gate was skipped. That was the whole of it: a
+plan for a fire with no observation was indistinguishable from a plan for a fire measured at
+5 kt. Fires with unreported wind received aircraft **68%** of the time against **57%** for
+fires with a figure — absence of data made a fire *more* likely to be worked.
+
+Refusal was implemented first, and reverted. It removed the bias outright, 68% to 0%, and was
+the choice consistent with how this codebase treats other missing data — a blank
+approved-aircraft cell yields `REFILL_COMPATIBILITY_UNKNOWN` and refuses. **It also grounded
+the protected tanker on seed 118 that an SME judgment keeps committed to its fire**, because
+that fire reports no wind. A model that will not plan for a fire until someone files a weather
+report is wrong in a way that gets the tool ignored, and an SME judgment outranks an internal
+consistency argument.
+
+So the permissiveness stays and the silence goes: every worked fire with unreported wind
+carries an action item saying no limit was evaluated and *this plan is not evidence the wind
+is within limits*. **51 of 51 flagged, 0 silent, in both engines.** The bias metric is
+deliberately unchanged — those fires still get worked, which is the point of flagging rather
+than refusing.
+
+**NOT FIXED — the objective does not penalise delivering far beyond a fire's capacity.**
+Gallons past the cap score zero, so the optimizer is *indifferent* to overshoot rather than
+discouraged from it.
+
+```
+159 fire-assignments deliver more than the cap.  Median 1.5x, worst 5.8x.
+  seed 111 SYN-INC-02: cap 4,000  delivered 23,000  (2 aircraft)  = 5.8x
+```
+
+Fixing it needs a price for overshoot, and there is no basis for one: is a second load on a
+4,000-gallon fire wasteful, harmless, or prudent redundancy? That is an operational judgment.
+
+**NOT FIXED — there is no concept of too many aircraft over one fire.** A count cap exists in
+the domain and becomes a hard constraint, but every generated cap is in gallons, so it never
+fires — and it is a dispatcher-supplied number rather than any notion of airspace saturation.
+
+```
+aircraft on one fire:  1 x163   2 x86   3 x24   4 x15   5 x4   6 x1   7 x2
+```
+
+Seven aircraft over one fire, and nothing objects. Fixing it needs a limit, and the limit is
+exactly the kind of figure this project has spent eight rounds refusing to invent.
+
+**NOT FIXED — delivery aircraft have no minimum useful contribution.** Supervision has one:
+60 minutes usefully on scene, or the trip is not worth making. Delivery's only bar is "at
+least one sortie".
+
+```
+95 of 507 assignments deliver under 10% of the fire's cap.
+```
+
+A fifth of all assignments are token contributions. Fixing it needs a threshold below which
+sending an aircraft is not worth the airspace, which nobody has given.
 
 ### Two results that read backwards unless you know how they were produced
 

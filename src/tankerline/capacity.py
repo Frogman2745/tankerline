@@ -197,6 +197,31 @@ def compute_capacity(
     # aircraft that may not fly in this wind has no capacity to calculate. None means the
     # wind was not reported, and an unreported wind cannot be exceeded -- see the field
     # comment on Incident.sustained_wind_knots.
+    # UNREPORTED WIND IS UNKNOWN, NOT PERMISSIVE -- and the answer is to SAY SO, not to
+    # refuse. This gate stays skipped when no figure was supplied, because a wind limit
+    # genuinely cannot be evaluated against a figure nobody gave. What changes is that the
+    # plan no longer stays silent about it: every incident with unreported wind that
+    # receives aircraft carries an explicit action item. See
+    # `unreported_wind_action_items` in solver/context.py.
+    #
+    # REFUSAL WAS IMPLEMENTED FIRST AND REVERTED, which is worth recording because the
+    # reason was evidence rather than preference. This codebase already refuses on missing
+    # data elsewhere -- a blank approved-aircraft cell yields REFILL_COMPATIBILITY_UNKNOWN
+    # -- so refusing here was the consistent choice, and it removed the measured bias
+    # completely: fires with unreported wind went from receiving aircraft 68% of the time to
+    # 0%.
+    #
+    # It also contradicted an SME judgment. Seed 118's SYN-INC-02 is the priority 1 fire and
+    # reports no wind, and the SME's judgment 1 is to keep the foreign-government tanker
+    # committed to it. Refusal grounded that aircraft for want of an observation its own
+    # crew is overhead to make. A model that refuses to plan for a fire because nobody has
+    # filed a weather report is wrong in a way that gets the tool ignored, and the SME
+    # judgment is the higher authority.
+    #
+    # So the bias metric does NOT go to zero under this fix, by design. The defect was never
+    # that those fires get worked; it was that the resulting plan read as wind-compliant. The
+    # measurement that goes to zero is the one that matters: assignments to an
+    # unreported-wind fire with nothing in the plan saying so.
     if incident.sustained_wind_knots is not None:
         wind_limit = params.max_wind_knots(category)
         if incident.sustained_wind_knots > wind_limit:

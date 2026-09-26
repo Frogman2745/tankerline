@@ -30,7 +30,11 @@ from tankerline.domain.plan import (
     UnmetDemand,
 )
 from tankerline.domain.supervision import RuleEvaluation
-from tankerline.solver.context import SolveContext, plan_compliance
+from tankerline.solver.context import (
+    SolveContext,
+    plan_compliance,
+    unreported_wind_action_items,
+)
 from tankerline.solver.explain import explain_infeasibility
 from tankerline.solver.supervision_model import add_supervision_constraints
 
@@ -403,7 +407,11 @@ def _extract_plan(
     unmet = _unmet_demand(ctx, assignments)
 
     held_aircraft, held_items = _held(ctx, built, solver)
-    action_items = list(action_items) + held_items
+    action_items = (
+        list(action_items)
+        + held_items
+        + unreported_wind_action_items(ctx, {a.incident_id for a in assignments})
+    )
 
     relaxed = built.supervision_vars.relaxed_violations if built.supervision_vars else {}  # type: ignore[attr-defined]
     was_relaxed = any(solver.Value(v) for v in relaxed.values())

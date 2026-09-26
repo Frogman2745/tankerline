@@ -34,7 +34,7 @@ from tankerline.domain.plan import (
     SupervisionAssignment,
     UnmetDemand,
 )
-from tankerline.solver.context import SolveContext, plan_compliance
+from tankerline.solver.context import SolveContext, plan_compliance, unreported_wind_action_items
 from tankerline.solver.rule_report import evaluate_rules_against_plan
 from tankerline.solver.trigger_eval import rule_fires_for
 
@@ -400,7 +400,9 @@ def build_baseline_plan(
         supervision_assignments=tuple(supervisors),
         unmet_demand=tuple(unmet),
         held_aircraft=tuple(held),
-        action_items=tuple(action_items),
+        action_items=tuple(
+            list(action_items) + unreported_wind_action_items(ctx, {a.incident_id for a in chosen})
+        ),
         rule_evaluations=tuple(evaluations),
         assumption_flags=tuple(
             f"{c.aircraft_id}->{c.incident_id}: {c.selection_reason}"
