@@ -146,18 +146,88 @@ class OpsParameters:
     def by_role(self, dotted: str, role: SupervisionRole) -> Any:
         return self.parameter(f"{dotted}.{role.value}").value
 
-    def supervision_endurance_minutes(self, role: SupervisionRole) -> int:
-        return int(self.by_role("supervision.endurance.default_endurance_minutes.by_role", role))
+    # ------------------------------------------------ supervision fuel budget (SME spec)
+    #
+    # THREE ROLE-KEYED ACCESSORS USED TO LIVE HERE and are deliberately gone, along with
+    # the vocabulary of the model they served -- which is why none of its identifiers appear
+    # anywhere in src/ any more, including in comments. A reader grepping for the old model
+    # should find nothing; the history is in docs/GAP_ANALYSIS.md and the commit that made
+    # the change. tests/test_supervision_reach.py enforces that.
+    #
+    # The short version: endurance belongs to the AIRFRAME, not to the role a crew fills,
+    # and the second leg of a sortie is to a compatible fueling location rather than back
+    # where it started. The SME specification replaced the old formulation outright.
 
-    def supervision_fuel_reserve_minutes(self, role: SupervisionRole) -> int:
-        return int(self.by_role("supervision.endurance.default_fuel_reserve_minutes.by_role", role))
+    def supervision_gross_endurance_minutes(self, platform: str) -> int:
+        """Gross endurance BEFORE reserve, for one named platform.
 
-    def supervision_time_on_station_minutes(self, role: SupervisionRole) -> int:
+        Gross is the whole point of the name: the fuel-budget calculation subtracts the
+        reserve exactly once, and a figure that had already had reserve taken out would be
+        double-counted with no symptom other than plans that are quietly too conservative.
+        """
         return int(
-            self.by_role(
-                "supervision.endurance.default_required_time_on_station_minutes.by_role", role
+            self.value(
+                f"supervision.fuel_budget.aircraft_endurance.{platform}"
+                ".gross_endurance_minutes_before_reserve"
             )
         )
+
+    def supervision_platform_for_role(self, role: SupervisionRole) -> str:
+        """Which platform's endurance a role inherits when its record names none.
+
+        Every one of these is a temporary category default and says so in its own
+        verification_status. A Lead Plane is not an OV-10; it borrows the conservative
+        OV-10 figure until somebody supplies its own.
+        """
+        return str(
+            self.value(
+                f"supervision.fuel_budget.temporary_category_defaults.{role.value}.inherit_from"
+            )
+        )
+
+    def supervision_endurance_verification_status(self, role: SupervisionRole) -> str:
+        """The verification status that travels with an inherited endurance figure.
+
+        Exposed rather than left in the YAML so a reach decision can say which of its
+        inputs is unverified. An ASM reads UNVERIFIED_UNLESS_PLATFORM_IS_OV10, which is
+        exactly true: name an OV-10 on the record and the figure becomes the verified one.
+        """
+        path = f"supervision.fuel_budget.temporary_category_defaults.{role.value}.inherit_from"
+        # Read the leaf through `value` first so the access is recorded and validated, then
+        # take the extra key off the node. tests/test_parameter_consumers.py audits reads,
+        # and a status fetched behind the recorder's back would look like dead config.
+        self.value(path)
+        return str(self.node(path).get("verification_status", "UNKNOWN"))
+
+    def supervision_fuel_reserve_minutes(self, *, night: bool, wing: WingType) -> int:
+        """Fuel that must remain on landing, and it is NOT one number.
+
+        14 CFR 91.151 splits three ways and the model has to as well:
+
+            (a)(1) airplane, day    30 min
+            (a)(2) airplane, night  45 min
+            (b)    rotorcraft       20 min, with NO night increase
+
+        The night floor applies to FIXED WING only. "Night means 45" would be wrong for a
+        helicopter coordinator, and the reserve this replaced was 45 for every airplane
+        role -- meeting the night figure by coincidence rather than by rule, so correcting
+        the day value to its true 30 would have silently breached the night floor with
+        nothing to catch it. Hence the explicit floor and the test that guards it.
+
+        Part 91 is a sanity floor here and not the governing authority: CAL FIRE flies
+        public aircraft operations under agency policy, which typically exceeds it.
+        """
+        reserve = int(self.value("supervision.fuel_budget.fuel_reserve_minutes"))
+        if night and wing is WingType.FIXED_WING:
+            return max(
+                reserve, int(self.value("supervision.fuel_budget.night_reserve_floor_minutes"))
+            )
+        return reserve
+
+    @property
+    def supervision_minimum_useful_on_scene_minutes(self) -> int:
+        """Below this the supervisor arrives without supervising."""
+        return int(self.value("supervision.fuel_budget.minimum_useful_on_scene_minutes"))
 
     @property
     def night_ops_max_flight_time_minutes(self) -> int:

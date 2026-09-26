@@ -42,6 +42,15 @@ class SourceRecord(BaseModel):
     supports_fields: tuple[str, ...] = ()
     notes: str = ""
 
+    #: Whether a numeric aircraft performance figure may be taken from this source.
+    #:
+    #: False for an operator interview. Someone describing a typical sortie as "four to
+    #: five hours" is corroborating context, and building a fuel budget on it would turn a
+    #: recollection into a limit. The restriction is a field rather than a note because a
+    #: note cannot be tested, and tests/test_provenance_and_config.py asserts that no
+    #: parameter draws its value from a record where this is False.
+    use_as_aircraft_specification: bool = True
+
     #: Who confirmed this source against the document text, and when. Present only for
     #: VERIFIED records. This codebase's author has not personally read the CISRM or
     #: PMS 505 documents; recording the verifier keeps a transcription from being mistaken

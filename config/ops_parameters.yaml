@@ -124,41 +124,151 @@ parameters:
 
   # ---------------------------------------------------------------------- supervision
   supervision:
-    # Supervision reach is a fuel-and-time problem, not a radius. A supervisor must fly
-    # out, hold over the incident for as long as the mission needs, and fly somewhere it
-    # can land, all inside its endurance less a reserve. That is what limits how far one
-    # can be sent -- and unlike a radius, every term of it has an operational meaning
-    # somebody can confirm or correct.
+    # SUPERVISION REACH IS ONE FUEL BUDGET AND NOTHING ELSE.
     #
-    # These are DEFAULTS. A SupervisionResource may carry its own values, and should: an
-    # ASM and a Lead Plane do not have the same endurance.
-    endurance:
-      default_endurance_minutes:
-        by_role:
-          ATGS: {value: 240, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
-          LEAD: {value: 210, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
-          ASM:  {value: 240, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
-          ATCO: {value: 240, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
-          HLCO: {value: 150, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+    # Replaced 2026-09-26 by an SME-supplied specification. What it replaced was
+    # `endurance - reserve >= outbound + on_station + return`, with endurance, reserve and
+    # required time on station all keyed by ROLE and all MODEL_ASSUMPTION. Three things
+    # were wrong with that, and the new model fixes each:
+    #
+    #   1. Endurance is a property of the AIRFRAME, not of the role a crew is filling. An
+    #      OV-10 flying as an ASM has OV-10 endurance.
+    #   2. The old formulation charged the outbound leg twice -- out and back -- when the
+    #      real second leg is incident to a compatible FUELING location, which is not
+    #      necessarily where it started.
+    #   3. Every term was invented. Two of these are now published figures.
+    #
+    # THE SPEC FORBIDS A SECOND MODEL, verbatim: "This is the only distance/endurance
+    # feasibility calculation. Do not implement a separate maximum-radius rule or a second
+    # `endurance - reserve >= outbound + on_scene + return` constraint; that equation is
+    # already represented by the calculation above."
+    # tests/test_supervision_reach.py enforces that a second one cannot reappear.
+    fuel_budget:
+      # SCOPE, in the SME's words: "the verified endurance values apply to CAL FIRE OV-10
+      # air-attack aircraft". Gross means BEFORE reserve; the calculation subtracts reserve
+      # exactly once.
+      #
+      # SME-SUPPLIED, SPOT-CHECK PENDING. These came from the SME citing CAL FIRE's
+      # published OV-10 page, and the SME's own spot-check of that page is still open. So
+      # the catalog record CAL_FIRE_OV10_SPEC is UNVERIFIED rather than VERIFIED: a figure
+      # is not verified because a knowledgeable person quoted it from a web page.
+      aircraft_endurance:
+        CAL_FIRE_OV10A:
+          gross_endurance_minutes_before_reserve:
+            value: 330
+            source: CAL_FIRE_PUBLISHED_SPECIFICATION
+            evidence: CAL_FIRE_PUBLISHED_SPECIFICATION
+            verification_status: SME_SUPPLIED_SPOT_CHECK_PENDING
+            citation_page: "cal-fire-ov10"
+        CAL_FIRE_OV10D:
+          gross_endurance_minutes_before_reserve:
+            value: 240
+            source: CAL_FIRE_PUBLISHED_SPECIFICATION
+            evidence: CAL_FIRE_PUBLISHED_SPECIFICATION
+            verification_status: SME_SUPPLIED_SPOT_CHECK_PENDING
+            citation_page: "cal-fire-ov10"
+        CAL_FIRE_OV10_UNKNOWN_SUBTYPE:
+          gross_endurance_minutes_before_reserve:
+            value: 240
+            source: CONSERVATIVE_OV10_SUBTYPE_DEFAULT
+            evidence: CONSERVATIVE_OV10_SUBTYPE_DEFAULT
+            verification_status: SME_SUPPLIED_SPOT_CHECK_PENDING
+            note: >-
+              The LOWER of the two published figures, used when the subtype is unknown.
+              Conservative in the safe direction: it under-states reach, so it refuses a
+              mission it might have flown rather than launching one it cannot finish.
 
-      # Fuel that must remain on landing. Never available for the mission.
-      default_fuel_reserve_minutes:
-        by_role:
-          ATGS: {value: 45, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
-          LEAD: {value: 45, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
-          ASM:  {value: 45, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
-          ATCO: {value: 45, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
-          HLCO: {value: 30, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+      # SOURCED: 14 CFR 91.151(a)(1) -- day VFR, airplane, 30 minutes beyond the first
+      # point of intended landing. Verified against eCFR 2026-09-26.
+      #
+      # THIS IS THE DAY FIGURE AND IT IS NOT THE WHOLE RULE. 91.151(a)(2) puts an airplane
+      # at 45 minutes at NIGHT, and 91.151(b) puts a rotorcraft at 20 with no night
+      # increase. See night_reserve_floor_minutes below, and the night-reserve entry in
+      # docs/GAP_ANALYSIS.md for why Part 91 is a sanity floor here rather than the
+      # governing authority: CAL FIRE flies public aircraft operations under agency policy.
+      fuel_reserve_minutes:
+        value: 30
+        source: FAA_14_CFR_91_151_DAY_VFR
+        citation_page: "91.151(a)(1)"
 
-      # Time the supervisor must be usefully over the incident for the trip to be worth
-      # making. A supervisor that arrives with ten minutes of fuel has not supervised.
-      default_required_time_on_station_minutes:
-        by_role:
-          ATGS: {value: 60, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
-          LEAD: {value: 45, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
-          ASM:  {value: 60, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
-          ATCO: {value: 60, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
-          HLCO: {value: 45, source: MODEL_ASSUMPTION, todo_sme: true}  # TODO(SME): verify
+      # SOURCED: 14 CFR 91.151(a)(2). Applied to AIRPLANE roles only, and only when an
+      # incident has night operations authorised.
+      #
+      # WHY THIS EXISTS AT ALL. The reserve this replaced was 45 for every airplane role,
+      # which met the night floor BY COINCIDENCE rather than by rule. Correcting the day
+      # figure to its true 30 -- which the SME specification does -- would have silently
+      # dropped every night scenario below the night floor. That is precisely the hazard
+      # the SME asked to be guarded against, so the floor is explicit and
+      # tests/test_supervision_reach.py fails if any airplane reserve can fall below it
+      # while a night scenario exists.
+      night_reserve_floor_minutes:
+        value: 45
+        source: FAA_14_CFR_91_151_NIGHT_VFR
+        citation_page: "91.151(a)(2)"
+
+      # How long a supervisor must be usefully over the incident for the trip to be worth
+      # making. The SME labelled this one MODEL_ASSUMPTION explicitly.
+      minimum_useful_on_scene_minutes:
+        value: 60
+        source: MODEL_ASSUMPTION
+        todo_sme: true
+        note: "TODO(SME): verify. Below this the supervisor arrives without supervising."
+
+      # LEAD AND ASM DO NOT HAVE PUBLISHED ENDURANCE, and the inheritance says so rather
+      # than hiding it. The SME's limitation, verbatim: "the published values above do not
+      # establish endurance for generic Lead or ASM aircraft. An OV-10 operating as an ASM
+      # retains its OV-10 platform endurance."
+      #
+      # A resource whose record names an OV-10 subtype uses that subtype's figure. This
+      # inheritance is the fallback for a platform nobody has specified, and its
+      # verification_status travels with it into every reach decision that uses it.
+      temporary_category_defaults:
+        LEAD:
+          inherit_from:
+            value: CAL_FIRE_OV10_UNKNOWN_SUBTYPE
+            source: MODEL_ASSUMPTION
+            todo_sme: true
+            verification_status: UNVERIFIED_CATEGORY_ASSUMPTION
+            note: >-
+              TODO(SME): platform-specific endurance for Lead aircraft. A Lead Plane is not
+              an OV-10, and this borrows the conservative OV-10 figure until it has one.
+        ASM:
+          inherit_from:
+            value: CAL_FIRE_OV10_UNKNOWN_SUBTYPE
+            source: MODEL_ASSUMPTION
+            todo_sme: true
+            verification_status: UNVERIFIED_UNLESS_PLATFORM_IS_OV10
+            note: >-
+              TODO(SME): platform-specific endurance for non-OV-10 ASM platforms. An ASM
+              that IS an OV-10 uses the verified subtype figure instead of this.
+        ATGS:
+          inherit_from:
+            value: CAL_FIRE_OV10_UNKNOWN_SUBTYPE
+            source: MODEL_ASSUMPTION
+            todo_sme: true
+            verification_status: UNVERIFIED_CATEGORY_ASSUMPTION
+            note: >-
+              TODO(SME): the OV-10 IS the CAL FIRE air-attack platform, so this is the
+              closest of the five to being right -- but the SME scope statement covers
+              OV-10 aircraft, not the ATGS role in general.
+        ATCO:
+          inherit_from:
+            value: CAL_FIRE_OV10_UNKNOWN_SUBTYPE
+            source: MODEL_ASSUMPTION
+            todo_sme: true
+            verification_status: UNVERIFIED_CATEGORY_ASSUMPTION
+            note: "TODO(SME): platform-specific endurance for ATCO aircraft."
+        HLCO:
+          inherit_from:
+            value: CAL_FIRE_OV10_UNKNOWN_SUBTYPE
+            source: MODEL_ASSUMPTION
+            todo_sme: true
+            verification_status: UNVERIFIED_CATEGORY_ASSUMPTION
+            note: >-
+              TODO(SME): a helicopter coordinator is a ROTORCRAFT, and an OV-10 figure is
+              the wrong shape for it entirely. Borrowed only so the model refuses rather
+              than crashes. The rotorcraft reserve is 20 min under 91.151(b) with no night
+              increase, which this model does not represent either.
 
     default_max_incidents_per_supervisor:
       value: 1

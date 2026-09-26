@@ -398,6 +398,55 @@ def _commit_aircraft(
     return aircraft, incidents
 
 
+#: OV-10 subtypes, for the roles the OV-10 actually flies.
+OV10_SUBTYPES = ("CAL_FIRE_OV10A", "CAL_FIRE_OV10D")
+
+
+def _supervision_platform(role: SupervisionRole, index: int, seed: int) -> str | None:
+    """Which airframe a fabricated supervisor is flying, or None for unspecified.
+
+    WHY THIS EXISTS. The SME specification supplies two VERIFIED figures -- OV-10A at 330
+    minutes and OV-10D at 240 -- and a conservative default for an unknown subtype. With no
+    generated resource naming a platform, both verified figures were read by nothing and
+    every reach decision ran on the default. That is the same defect cruise speed had: a
+    per-record field no record fills means the per-record path is never exercised, and a
+    real scenario supplying its own figure would have behaved identically to one that did
+    not.
+
+    ATGS gets an OV-10 because the OV-10 IS the CAL FIRE air-attack platform. Some ASMs do
+    too, which is the case the specification calls out: "An OV-10 operating as an ASM
+    retains its OV-10 platform endurance." LEAD deliberately gets NONE -- a Lead Plane is
+    not an OV-10, so it falls to the temporary category default and carries that default's
+    UNVERIFIED_CATEGORY_ASSUMPTION status, which is the honest representation.
+
+    Chosen from the index rather than drawn from ``rng``, for the same reason the cruise
+    spread is: adding draws would re-roll every seeded scenario, including the two boards
+    checked into docs/ for an SME to judge.
+    """
+    if role is SupervisionRole.LEAD:
+        # A Lead Plane is not an OV-10, so it always falls to the temporary category
+        # default and carries that default's UNVERIFIED_CATEGORY_ASSUMPTION status.
+        return None
+    if role not in {SupervisionRole.ATGS, SupervisionRole.ASM}:
+        return None
+
+    # Keyed on BOTH seed and index, and neither drawn from `rng`.
+    #
+    # The index alone was not enough. supervision_count is 2 to 5, so an ASM is almost
+    # always resource 02, and keying on the index made every ASM in the corpus the same
+    # subtype -- leaving the inheritance path for ASM never taken and its
+    # UNVERIFIED_UNLESS_PLATFORM_IS_OV10 status read by nothing. The consumer audit caught
+    # that, which is what it is for.
+    #
+    # Still no draws from the scenario RNG: adding any would re-roll every seeded scenario,
+    # including the two boards checked into docs/ for an SME to judge.
+    choice = random.Random(f"{seed}-SYN-SUP-{index:02d}-platform")
+    if choice.random() < 0.4:
+        # No airframe named. A real dispatch record does not always say which one is flying.
+        return None
+    return OV10_SUBTYPES[choice.randrange(len(OV10_SUBTYPES))]
+
+
 def _make_supervision(
     rng: random.Random,
     sites: list[Site],
@@ -405,6 +454,7 @@ def _make_supervision(
     decision_time: datetime,
     supervision_groups: list[str],
     params: OpsParameters,
+    seed: int,
 ) -> list[SupervisionResource]:
     """Supervisors, each carrying its own cruise speed.
 
@@ -448,6 +498,7 @@ def _make_supervision(
                     random.Random(f"SYN-SUP-{index:02d}").uniform(*CRUISE_SPREAD),
                     params,
                 ),
+                platform=_supervision_platform(role, index, seed),
                 endorsements=tuple(endorsements),
                 source_ids=(SYNTHETIC,),
                 **extra,
@@ -600,7 +651,9 @@ def generate_scenario(
     incidents, groups = _make_incidents(rng, incident_count, decision_time)
     aircraft = _make_aircraft(rng, sites, aircraft_count, decision_time, params)
     aircraft, incidents = _commit_aircraft(rng, aircraft, incidents)
-    supervision = _make_supervision(rng, sites, supervision_count, decision_time, groups, params)
+    supervision = _make_supervision(
+        rng, sites, supervision_count, decision_time, groups, params, seed
+    )
 
     light_times = tuple(
         _light_times(site.site_id, params)

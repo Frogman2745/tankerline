@@ -111,89 +111,87 @@ scores zero. This measures allocation decisions, not arithmetic.
 
 ### The table
 
-Re-measured 2026-09-26 with the bands narrowed to ones I can defend — endurance to ±25%, the
-fuel reserve floored at 30 minutes. See
-[SENSITIVITY.md](SENSITIVITY.md#why-each-band-is-what-it-is) for why each band is what it is.
+Re-measured 2026-09-26, after your fuel-budget specification replaced supervision reach.
 
 | # | Parameter | Placeholder | Units | Band tested | % seeds changed |
 |---|---|---:|---|---|---:|
-| 1 | `supervision.endurance.default_endurance_minutes` · LEAD | 210 | min total endurance | 158 – 262 | **76%** |
-| 2 | `supervision.endurance.default_endurance_minutes` · ASM | 240 | min total endurance | 180 – 300 | 66% |
-| 3 | `supervision.endurance.default_endurance_minutes` · ATGS | 240 | min total endurance | 180 – 300 | 64% |
-| 4 | `supervision.endurance.default_required_time_on_station_minutes` · ATGS | 60 | min usefully overhead | 30 – 90 | 54% |
-| 5 | `synthetic_aircraft.cruise_speed_knots` · MULTI_ENGINE_AIRTANKER | 300 | knots | 240 – 360 | 52% |
-| 6 | `wind.max_sustained_wind_knots` · MULTI_ENGINE_AIRTANKER | 35 | knots sustained | 21 – 49 | 52% |
-| 7 | `supervision.endurance.default_required_time_on_station_minutes` · LEAD | 45 | min usefully overhead | 22 – 68 | 48% |
-| 8 | `synthetic_aircraft.cruise_speed_knots` · LEAD_PLANE | 200 | knots | 160 – 240 | 48% |
-| 9 | `synthetic_aircraft.cruise_speed_knots` · AIR_TACTICAL | 180 | knots | 144 – 216 | 46% |
-| 10 | `supervision.endurance.default_fuel_reserve_minutes` · LEAD | 45 | min that must remain | 30 – 68 | 42% |
+| 1 | OV-10 endurance, **unknown subtype** | 240 | min gross | 180 – 300 | **70%** |
+| 2 | `wind.max_sustained_wind_knots` · MULTI_ENGINE_AIRTANKER | 35 | knots sustained | 21 – 49 | 58% |
+| 3 | `synthetic_aircraft.cruise_speed_knots` · MULTI_ENGINE_AIRTANKER | 300 | knots | 240 – 360 | 50% |
+| 4= | `wind.max_sustained_wind_knots` · AIR_TACTICAL | 40 | knots sustained | 24 – 56 | 48% |
+| 4= | `wind.max_sustained_wind_knots` · LEAD_PLANE | 40 | knots sustained | 24 – 56 | 48% |
+| 6 | `cycle.max_response_radius_nm` · HELICOPTER | 150 | nm | 90 – 210 | 46% |
+| 7 | `wind.max_sustained_wind_knots` · SINGLE_ENGINE_AIRTANKER | 25 | knots sustained | 15 – 35 | 42% |
+| 8= | `cycle.service_time_minutes` · MULTI_ENGINE_AIRTANKER | 12 | min to reload | 6 – 24 | 40% |
+| 8= | `cycle.turnaround_time_minutes` · MULTI_ENGINE_AIRTANKER | 10 | min on the ramp | 5 – 20 | 40% |
+| 10 | `minimum_useful_on_scene_minutes` | 60 | min usefully overhead | 30 – 90 | 38% |
 
-### The six numbers that would help most
+### Your endurance figures landed, and the ranking says what to ask for next
 
-Seven of the top ten are supervision figures, and six of them are the same three questions
-asked of three platforms:
+| Endurance figure | Evidence | % seeds changed |
+|---|---|---:|
+| Unknown OV-10 subtype, 240 min | conservative default, **not published** | **70%** |
+| OV-10D, 240 min | your figure, spot-check pending | 28% |
+| OV-10A, 330 min | your figure, spot-check pending | 6% |
 
-> **For an ATGS platform, a Lead Plane and an ASM: roughly how long can each stay up, how
-> much fuel has to be left on landing, and how long does it need to be usefully over the
-> fire for the trip to have been worth making?**
+**The borrowed number outranks both published ones**, and by a lot. Every Lead Plane inherits
+it, as does any ATGS or ASM whose record does not name an airframe. So the most valuable thing
+you could add is not confirming the OV-10 page:
 
-Rough is fine. "About four hours, 45 minutes reserve" is enormously better than the
-placeholder, and a range is better than a single number.
+> **What do your Lead Plane and non-OV-10 ASM platforms actually carry for endurance?** Rough
+> is fine. A range is fine. Anything platform-specific replaces a figure that is currently
+> shaping 70% of plans by borrowing from an aircraft it is not.
 
-**The band behind number 1 used to be indefensible, and it is fixed rather than caveated.**
-It was a flat ±50%, and reach is a budget — endurance less reserve must cover out, on station,
-and back — so at 105 minutes a Lead Plane had 60 usable, needed 45 of them overhead, and could
-reach **26 nm** while most bases in the corpus sit 50 to 250 nm from the fires. That end of the
-band was not testing a shorter-legged aeroplane; it was grounding aerial supervision
-everywhere, and that is what produced 94%.
+Two smaller notes on the same block. The **OV-10A figure scoring 6% is not evidence it does not
+matter** — at 330 minutes it is the longest endurance in the model, so even its low band clears
+most missions in this corpus; it would bite on longer legs. And **wind for supervision aircraft
+rose to 48%** without anything about wind changing: your fuel budget is less restrictive than
+the model it replaced, so wind now binds on pairs endurance used to refuse first.
 
-At **±25%**, where a Lead still reaches 118 nm, the scores are **76% (LEAD), 66% (ASM), 64%
-(ATGS)** and 2nd and 3rd swap. **The finding survives the correction** — supervision endurance
-is still the most influential thing in the model, so the wide band exaggerated it rather than
-inventing it.
+### On the reserve
 
-One of those two is worth your eye directly: I tested a Lead Plane's **fuel reserve** down to
-22 minutes, and 14 CFR 91.151(a)(1) requires 30 minutes day VFR in an aeroplane. So 22 is
-below a federal floor and should never have been in the band. Both bands are now narrowed in
-the shipped script — endurance to ±25%, reserve floored at 30 minutes.
+Your specification sets it to 30 minutes, sourced to 14 CFR 91.151(a)(1), and that is now the
+day figure in the model. It also **fired the tripwire you asked for on the very change that
+created it**: the old value was 45 for every airplane role, meeting the night floor by
+coincidence, so correcting it to 30 put every night scenario below 45. There is now an explicit
+night floor for fixed wing, and a helicopter coordinator is excluded because 91.151(b) is 20
+minutes with no night increase.
 
-### The reserve question has a second half: day versus night
+> **Does agency policy set a reserve above the federal floor, and does it change between day
+> and night?** Part 91 is a sanity check here, not the governing authority — CAL FIRE flies
+> public aircraft operations under agency policy.
 
-The model's fuel reserve is **day/night blind**. It is read in one place, keyed by role, and
-nothing varies it by whether night operations are authorised. That leaves three things worth
-your answer, and the regulation only partly settles them (eCFR, Title 14, current
-2026-09-24):
+### The numbers that would help most, now that endurance is answered
 
-| 14 CFR 91.151 | Aircraft | Condition | Reserve |
-|---|---|---|---|
-| (a)(1) | airplane | day VFR | 30 min |
-| (a)(2) | airplane | night VFR | **45 min** |
-| (b) | rotorcraft | VFR, no day/night distinction | 20 min |
+You answered the endurance question for the OV-10 and the reserve question from the
+regulation. Two of the three are closed, and what is left is narrower than it was:
 
-The airplane roles all ship 45 minutes, so they happen to meet the night figure — but by
-coincidence, not by rule. Set the day reserve to its correct 30 and every night scenario
-quietly drops below the night floor with no test failing. And "night means 45" would be wrong
-for a helicopter coordinator, which 91.151(b) puts at 20 with no night increase.
+> **1. Lead Plane and non-OV-10 ASM endurance.** Platform-specific, because the borrowed
+> OV-10 figure is shaping 70% of plans by standing in for aircraft it is not.
+>
+> **2. How long does a supervisor need to be usefully over a fire** for the trip to have been
+> worth making? Your specification put 60 minutes and labelled it MODEL_ASSUMPTION; it ranks
+> tenth at 38%.
+>
+> **3. Does agency policy set a fuel reserve above the federal floor**, and does it change
+> between day and night?
 
-None of this is implemented, deliberately: the reserve term is one of the things your
-fuel-budget specification replaces, and writing a day/night split now risks the new model
-inheriting a rule you did not ask for. It is recorded in
-[GAP_ANALYSIS.md](GAP_ANALYSIS.md) as **UNHANDLED** instead.
+Rough is fine. A range is better than a single number, and "I would not launch one for less
+than X" is a better answer to question 2 than a figure.
 
-> **Is 45 minutes right for your platforms? Does agency policy set a floor above the federal
-> one? And does your reserve change between day and night operations?**
+### A note on the band behind number 1
 
-Worth saying plainly: most CAL FIRE flying is public aircraft operations, where agency policy
-governs rather than Part 91. So I am treating those federal numbers as a check that a
-configured value is not absurd — never as a source on a parameter.
+It is ±25%, and it used to be ±50% across a family of role-keyed placeholders your
+specification has since deleted. That band was indefensible for a checkable reason: reach is a
+budget, so at half endurance a supervisor could reach about 25 nm while most bases sit 50 to
+250 nm from the fires — it grounded supervision everywhere rather than testing a shorter leg.
+Narrowing it moved the scores from 94/82/74 to 76/66/64, which is how I know the finding was
+real and the band was merely loud. The ±25% carries over to your gross-endurance figures for
+the same arithmetic: 240 minutes less a 30-minute reserve less two legs must still leave 60 on
+scene.
 
-**Why supervision keeps dominating this list.** Supervision is a **hard** constraint, and
-reach is a fuel-and-time budget rather than a radius: fly out, hold long enough to be
-useful, land with the reserve intact. A supervisor that cannot do all three does not make a
-plan worse, it makes the plan *illegal*, and the solver then rearranges every delivery
-aircraft around it. That is a claim about the model that deserves your scepticism as much as
-the numbers do — if supervision reach should not be doing this much work, that is a more
-important finding than any single value.
+**If ±25% is still wrong for an OV-10, say so** — the rank is then wrong rather than the
+sensitivity, and it should be re-measured rather than worked around.
 
 ### Two more things the ranking says### Two more things the ranking says
 

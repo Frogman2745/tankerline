@@ -66,14 +66,14 @@ SITES
   SYN-DIP-01     Synthetic Water Dip Site 01    WATER_DIP_SITE           OPEN  [WATER]
   SYN-HEL-00     Synthetic Helibase 00          HELIBASE                 OPEN  [WATER, FUEL]
 
-SUPERVISION AVAILABLE
-  SYN-SUP-00     ATGS       AVAILABLE_AT_BASE    183 kt
+SUPERVISION AVAILABLE  (endurance figure and how well established)
+  SYN-SUP-00     ATGS       AVAILABLE_AT_BASE    183 kt  CAL_FIRE_OV10A (SME-supplied, spot-check pending)
       at SYN-ATB-02 Synthetic Airtanker Base 02
-  SYN-SUP-01     LEAD       AVAILABLE_AT_BASE    209 kt
+  SYN-SUP-01     LEAD       AVAILABLE_AT_BASE    209 kt  CAL_FIRE_OV10_UNKNOWN_SUBTYPE inherited for LEAD (UNVERIFIED_CATEGORY_ASSUMPTION)
       at SYN-ATB-03 Synthetic Airtanker Base 03  --  VLAT_LEAD, MAFFS_LEAD
-  SYN-SUP-02     ASM        AVAILABLE_AT_BASE    190 kt
+  SYN-SUP-02     ASM        AVAILABLE_AT_BASE    190 kt  CAL_FIRE_OV10A (SME-supplied, spot-check pending)
       at SYN-ATB-00 Synthetic Airtanker Base 00  --  VLAT_LEAD, MAFFS_LEAD
-  SYN-SUP-03     ATGS       AVAILABLE_AT_BASE    166 kt
+  SYN-SUP-03     ATGS       AVAILABLE_AT_BASE    166 kt  CAL_FIRE_OV10A (SME-supplied, spot-check pending)
       at SYN-ATB-00 Synthetic Airtanker Base 00
 
 DISTANCE FROM EACH SUPERVISION RESOURCE, direct line nm

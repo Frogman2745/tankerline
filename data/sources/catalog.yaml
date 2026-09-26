@@ -212,3 +212,107 @@ sources:
     verification_status: NOT_APPLICABLE
     supports_fields: []
     notes: Derived values retain calculation_method and calculation_inputs.
+
+  # ------------------------------------------------------- supervision endurance, 2026-09-26
+
+  - source_id: CAL_FIRE_PUBLISHED_SPECIFICATION
+    authority: CAL FIRE
+    document_title: CAL FIRE OV-10 aircraft specifications
+    document_version: "web"
+    publication_date: ""
+    url: https://www.fire.ca.gov/what-we-do/fire-protection/aviation-program/cal-fire-ov10
+    page_or_section: cal-fire-ov10
+    jurisdiction: California
+    source_type: AGENCY_AIRCRAFT_SPECIFICATION
+    retrieved_at: "2026-09-26"
+    verification_status: UNVERIFIED
+    supports_fields:
+      - supervision_endurance
+    notes: >-
+      UNVERIFIED. SME-supplied, spot-check pending. The OV-10A 330-minute and OV-10D
+      240-minute gross endurance figures were given by the project's subject-matter expert
+      citing this page, and the SME's own spot-check of the page is still open. A figure is
+      not verified because a knowledgeable person quoted it, so this record stays UNVERIFIED
+      and output that uses it must flag it. Promote to VERIFIED only when someone has read
+      the page and recorded who and when.
+
+  - source_id: CONSERVATIVE_OV10_SUBTYPE_DEFAULT
+    authority: Tankerline
+    document_title: Conservative OV-10 subtype default
+    document_version: "0.1"
+    publication_date: "2026-09-26"
+    url: ""
+    page_or_section: config/ops_parameters.yaml
+    jurisdiction: none
+    source_type: DERIVED_VALUE
+    retrieved_at: "2026-09-26"
+    verification_status: NOT_APPLICABLE
+    supports_fields:
+      - supervision_endurance
+    notes: >-
+      The LOWER of the two SME-supplied OV-10 figures, used when the subtype is unknown.
+      Derived rather than assumed: it is one of the supplied values, chosen in the safe
+      direction so an unknown subtype under-states reach and refuses a mission it might
+      have flown rather than launching one it cannot finish.
+
+  - source_id: FAA_14_CFR_91_151_DAY_VFR
+    authority: Federal Aviation Administration
+    document_title: 14 CFR 91.151 Fuel requirements for flight in VFR conditions
+    document_version: "eCFR, Title 14 current as of 2026-09-24"
+    publication_date: "1989-08-18"
+    url: https://www.ecfr.gov/current/title-14/part-91/section-91.151
+    page_or_section: 91.151(a)(1)
+    jurisdiction: United States
+    source_type: PRIMARY_PUBLIC_GUIDANCE
+    retrieved_at: "2026-09-26"
+    verification_status: VERIFIED
+    verified_by: "read from eCFR by AI assistant 2026-09-26; regulation text quoted in docs/GAP_ANALYSIS.md"
+    verified_on: "2026-09-26"
+    supports_fields:
+      - supervision_fuel_reserve
+    notes: >-
+      "During the day, to fly after that for at least 30 minutes". A SANITY FLOOR, NOT THE
+      GOVERNING AUTHORITY: most CAL FIRE flying is public aircraft operations under agency
+      policy, which typically exceeds the federal minima. Cited so a configured reserve can
+      be checked for absurdity, never to assert that 30 minutes is the applicable rule.
+
+  - source_id: FAA_14_CFR_91_151_NIGHT_VFR
+    authority: Federal Aviation Administration
+    document_title: 14 CFR 91.151 Fuel requirements for flight in VFR conditions
+    document_version: "eCFR, Title 14 current as of 2026-09-24"
+    publication_date: "1989-08-18"
+    url: https://www.ecfr.gov/current/title-14/part-91/section-91.151
+    page_or_section: 91.151(a)(2)
+    jurisdiction: United States
+    source_type: PRIMARY_PUBLIC_GUIDANCE
+    retrieved_at: "2026-09-26"
+    verification_status: VERIFIED
+    verified_by: "read from eCFR by AI assistant 2026-09-26; regulation text quoted in docs/GAP_ANALYSIS.md"
+    verified_on: "2026-09-26"
+    supports_fields:
+      - supervision_fuel_reserve
+    notes: >-
+      "At night, to fly after that for at least 45 minutes". AIRPLANES ONLY. 91.151(b) puts
+      a rotorcraft at 20 minutes with no night increase, so "night means 45" is wrong for a
+      helicopter coordinator. Same sanity-floor caveat as the day record.
+
+  - source_id: FAA_PODCAST_NETTLES_2020
+    authority: Federal Aviation Administration
+    document_title: FAA podcast interview with CAL FIRE Tactical Air Operations Division Chief Joshua Nettles
+    document_version: "2020"
+    publication_date: "2020"
+    url: ""
+    page_or_section: interview transcript
+    jurisdiction: California
+    source_type: OPERATOR_INTERVIEW
+    retrieved_at: "2026-09-26"
+    verification_status: NOT_APPLICABLE
+    use_as_aircraft_specification: false
+    supports_fields: []
+    notes: >-
+      CORROBORATING CONTEXT ONLY. Describes an OV-10 mission as approximately four to five
+      hours on one tank, which brackets the published 240-330 minute figures and is why it
+      is worth recording at all. It is NOT a specification: an operator's recollection of a
+      typical sortie is not an endurance limit, and four-to-five-hours is a range no
+      calculation should be built on. No numeric value in this model comes from it, and
+      tests/test_provenance_and_config.py fails if one ever does.

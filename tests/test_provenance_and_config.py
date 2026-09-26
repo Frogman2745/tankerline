@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 
 from tankerline.config.parameters import OpsParameters
-from tankerline.domain.enums import VerificationStatus
+from tankerline.domain.enums import SourceType, VerificationStatus
 from tankerline.domain.provenance import SourceCatalog, SourceRecord
 
 # ------------------------------------------------------------------ source catalog
@@ -42,6 +42,9 @@ def test_unverified_sources_are_detectable_in_bulk(catalog: SourceCatalog) -> No
     all_ids = [s.source_id for s in catalog.sources]
     flagged = catalog.unverified_among(all_ids)
     assert set(flagged) == {
+        # SME-supplied from CAL FIRE's published OV-10 page, spot-check still open. A
+        # figure is not verified because a knowledgeable person quoted it.
+        "CAL_FIRE_PUBLISHED_SPECIFICATION",
         "NIFC_RED_BOOK_2026",
         "NWCG_S270_HELICOPTER_OPERATIONS",
         "CALFIRE_S70_SPEC",
@@ -270,3 +273,87 @@ def test_the_readme_placeholder_count_is_the_real_one() -> None:
         f"README claims {sorted(wrong)} placeholders; scripts/todo_sme.py counts "
         f"{awaiting} of {total}"
     )
+
+
+# ------------------------------------------- interview evidence is not a specification
+
+
+def test_no_interview_sourced_value_is_used_as_a_specification(
+    params: OpsParameters, catalog: SourceCatalog
+) -> None:
+    """An operator's recollection is corroborating context, never a number to build on.
+
+    A 2020 FAA podcast records CAL FIRE's Tactical Air Operations Division Chief describing
+    an OV-10 mission as roughly four to five hours on one tank. That brackets the published
+    240 to 330 minute figures, which is why it is worth recording at all -- and it is exactly
+    the kind of quote that becomes a parameter if nobody stops it. "Four to five hours" is a
+    range, not a limit, and a fuel budget built on the upper end would authorise a sortie the
+    aircraft cannot finish.
+
+    So the restriction is a FIELD on the source record rather than a note, because a note
+    cannot be tested. This walks every parameter and fails if any draws its value from a
+    record where `use_as_aircraft_specification` is False.
+    """
+    restricted = {
+        record.source_id for record in catalog.sources if not record.use_as_aircraft_specification
+    }
+    assert restricted, (
+        "no source is marked unusable as a specification, so this test cannot fail and "
+        "proves nothing; the FAA podcast record is supposed to be one"
+    )
+
+    offenders = [
+        parameter.path for parameter in params.iter_leaves() if parameter.source in restricted
+    ]
+    assert not offenders, (
+        f"{offenders} take their value from {restricted}, which is corroborating context "
+        "only. An operator describing a typical sortie is not an endurance specification."
+    )
+
+
+def test_the_interview_is_recorded_rather_than_discarded(catalog: SourceCatalog) -> None:
+    """Keeping it matters as much as not using it.
+
+    Discarding the interview would lose the one piece of independent evidence that the
+    published figures are plausible. It corroborates 240-330 minutes from a different kind
+    of source, which is worth more than either the number or the quote alone.
+    """
+    record = next(s for s in catalog.sources if s.source_id == "FAA_PODCAST_NETTLES_2020")
+    assert record.source_type is SourceType.OPERATOR_INTERVIEW
+    assert record.use_as_aircraft_specification is False
+    assert "CORROBORATING CONTEXT ONLY" in record.notes.upper()
+    assert "four to five hours" in record.notes
+
+
+def test_the_interview_guard_would_catch_a_real_violation(catalog: SourceCatalog) -> None:
+    """Proves the walk finds an offender, rather than passing because it found nothing.
+
+    The same vacuity trap as the SME-quote check below: a test that scans a clean tree and
+    reports success looks identical to one whose scan is broken.
+    """
+    restricted = {
+        record.source_id for record in catalog.sources if not record.use_as_aircraft_specification
+    }
+    fabricated = OpsParameters(
+        {
+            "parameters": {
+                "supervision": {
+                    "fuel_budget": {
+                        "aircraft_endurance": {
+                            "CAL_FIRE_OV10A": {
+                                "gross_endurance_minutes_before_reserve": {
+                                    "value": 300,
+                                    "source": "FAA_PODCAST_NETTLES_2020",
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    )
+    offenders = [p.path for p in fabricated.iter_leaves() if p.source in restricted]
+    assert offenders == [
+        "supervision.fuel_budget.aircraft_endurance.CAL_FIRE_OV10A"
+        ".gross_endurance_minutes_before_reserve"
+    ], offenders

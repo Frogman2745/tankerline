@@ -446,6 +446,11 @@ class SourceType(StrEnum):
     #: above a model assumption -- and unlike either, it cannot be checked by re-reading
     #: a page, so it carries the expert's name and the date they gave it.
     SME_JUDGMENT = "SME_JUDGMENT"
+    #: An operator describing practice in an interview or podcast. Corroborating context
+    #: only: a recollection of a typical sortie is not a specification, and a range like
+    #: "four to five hours" is not a limit a calculation may be built on. Records of this
+    #: type carry use_as_aircraft_specification = False.
+    OPERATOR_INTERVIEW = "OPERATOR_INTERVIEW"
     MODEL_ASSUMPTION = "MODEL_ASSUMPTION"
     DERIVED_VALUE = "DERIVED_VALUE"
     SYNTHETIC_SCENARIO = "SYNTHETIC_SCENARIO"

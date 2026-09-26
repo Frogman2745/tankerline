@@ -27,7 +27,7 @@ from tankerline.domain.scenario import Scenario
 from tankerline.generator.synthetic import generate_scenario
 from tankerline.geo import distance_nm
 from tankerline.resolve import resolve_position
-from tankerline.solver.context import supervision_position
+from tankerline.solver.context import endurance_basis, supervision_position
 
 
 def _place(scenario: Scenario, location_id: str | None) -> str:
@@ -192,7 +192,7 @@ def describe(seed: int, **kwargs: object) -> str:
     lines.append("")
 
     if scenario.supervision_resources:
-        lines.append("SUPERVISION AVAILABLE")
+        lines.append("SUPERVISION AVAILABLE  (endurance figure and how well established)")
         supervision_rows: list[tuple[str, str, tuple[float, float] | None]] = []
         for resource in scenario.supervision_resources:
             extra: list[str] = []
@@ -211,7 +211,8 @@ def describe(seed: int, **kwargs: object) -> str:
             lines.append(
                 f"  {resource.supervision_resource_id:<14} "
                 f"{resource.supervision_role.value:<10} {resource.resource_status.value:<20} "
-                f"{resource.cruise_speed_knots or 0:>3.0f} kt"
+                f"{resource.cruise_speed_knots or 0:>3.0f} kt  "
+                f"{endurance_basis(resource, params)}"
             )
             where = _place(scenario, resource.current_location_id)
             lines.append(f"      at {where}" + (f"  --  {'; '.join(extra)}" if extra else ""))

@@ -10,14 +10,22 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from math import ceil
 
 from tankerline.capacity import Capacity, MissingCruiseSpeedError, build_capacity_table
 from tankerline.config.parameters import OpsParameters
 from tankerline.config.rules import RuleSet
 from tankerline.domain.aircraft import ResolvedAircraftState
-from tankerline.domain.enums import wing_type_of
+from tankerline.domain.enums import (
+    Material,
+    SiteOperationalStatus,
+    SiteType,
+    WingType,
+    wing_type_of,
+)
 from tankerline.domain.incident import DemandCap, Incident
 from tankerline.domain.scenario import Scenario
+from tankerline.domain.site import Site
 from tankerline.domain.supervision import ROLE_SPEED_CATEGORY, SupervisionResource
 from tankerline.geo import distance_nm, transit_minutes
 from tankerline.resolve import allocatable_states
@@ -35,6 +43,14 @@ class SupervisionReach:
     distance_nm: float = 0.0
     arrival_at: datetime | None = None
     reason: str = ""
+
+    #: Which endurance figure this decision used, and how well established it is.
+    #:
+    #: The SME specification supplies two verified OV-10 figures and a conservative default
+    #: for everything else, and asked that the inheritance carry its verification_status. A
+    #: status recorded in configuration and never read anywhere is decoration; carried here,
+    #: a plan built on a borrowed figure can say which of its inputs is borrowed.
+    endurance_basis: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,6 +132,113 @@ def _supervision_knots(resource: SupervisionResource) -> float:
     return float(resource.cruise_speed_knots)
 
 
+@dataclass(frozen=True, slots=True)
+class FuelStop:
+    """Where a supervision aircraft can refuel after working an incident."""
+
+    site_id: str | None
+    distance_nm: float
+    reason: str
+
+    @property
+    def is_resolvable(self) -> bool:
+        return self.site_id is not None
+
+
+#: Site types a supervision aircraft can refuel at, by wing.
+#:
+#: MODEL_ASSUMPTION. An OV-10 cannot land at a helibase, so a fixed-wing supervisor is
+#: restricted to airport-style sites; a helicopter coordinator may also use rotor sites.
+#: Every candidate must additionally stock FUEL, which is what excludes a dip site.
+FUELING_SITE_TYPES: dict[WingType, frozenset[SiteType]] = {
+    WingType.FIXED_WING: frozenset(
+        {SiteType.AIRTANKER_BASE, SiteType.AIRTANKER_RELOAD_BASE, SiteType.HOME_BASE}
+    ),
+    WingType.ROTOR_WING: frozenset(
+        {
+            SiteType.AIRTANKER_BASE,
+            SiteType.AIRTANKER_RELOAD_BASE,
+            SiteType.HOME_BASE,
+            SiteType.HELIBASE,
+            SiteType.HELITACK_BASE,
+        }
+    ),
+}
+
+
+def nearest_fueling_site(
+    resource: SupervisionResource,
+    incident: Incident,
+    sites: tuple[Site, ...],
+    params: OpsParameters,
+) -> FuelStop:
+    """The recovery leg of the fuel budget: incident to a compatible fueling location.
+
+    NOT NECESSARILY THE HOME BASE, and the SME specification is explicit about it:
+    "incident_to_suitable_fuel_minutes is the recovery leg from the incident to a
+    compatible fueling airport. It is not necessarily the flight time back to the
+    aircraft's home base."
+
+    That distinction is the whole reason the old formulation was wrong. Charging the
+    outbound leg twice assumed the aircraft goes back where it started, which over-states
+    the fuel a distant supervisor needs whenever something closer can refuel it.
+
+    A resource with nowhere to refuel is NOT treated as zero distance. The caller decides
+    what that means; pretending it lands instantly is the defect this shape of code has
+    already produced once, on the delivery side.
+    """
+    wing = wing_type_of(ROLE_SPEED_CATEGORY[resource.supervision_role])
+    candidates = [
+        site
+        for site in sites
+        if site.site_type in FUELING_SITE_TYPES[wing]
+        and site.has_coordinates
+        and site.operational_status is not SiteOperationalStatus.CLOSED
+        and Material.FUEL in site.available_materials
+    ]
+    if not candidates:
+        return FuelStop(None, 0.0, f"no open {wing.value} site stocking FUEL")
+
+    here = (incident.latitude, incident.longitude)
+    nearest = min(
+        candidates,
+        key=lambda site: distance_nm(here, (site.latitude, site.longitude), params, wing),
+    )
+    return FuelStop(
+        nearest.site_id,
+        distance_nm(here, (nearest.latitude, nearest.longitude), params, wing),
+        f"nearest compatible fueling site is {nearest.site_id}",
+    )
+
+
+def endurance_basis(resource: SupervisionResource, params: OpsParameters) -> str:
+    """How well established this resource's endurance figure is, in one readable phrase."""
+    if resource.gross_endurance_minutes_before_reserve is not None:
+        return f"{resource.supervision_resource_id} states its own gross endurance"
+    if resource.platform is not None:
+        return f"{resource.platform} (SME-supplied, spot-check pending)"
+    role = resource.supervision_role
+    platform = params.supervision_platform_for_role(role)
+    return (
+        f"{platform} inherited for {role.value} "
+        f"({params.supervision_endurance_verification_status(role)})"
+    )
+
+
+def _gross_endurance_minutes(resource: SupervisionResource, params: OpsParameters) -> int:
+    """This airframe's gross endurance before reserve.
+
+    Order: the record's own figure, then the platform it names, then the role's temporary
+    category default. The default is the conservative OV-10 figure and carries a
+    verification_status saying so -- for an ASM, UNVERIFIED_UNLESS_PLATFORM_IS_OV10, which
+    is exactly true: name an OV-10 on the record and the figure becomes the verified one.
+    """
+    if resource.gross_endurance_minutes_before_reserve is not None:
+        return int(resource.gross_endurance_minutes_before_reserve)
+    platform = resource.platform or params.supervision_platform_for_role(resource.supervision_role)
+    return params.supervision_gross_endurance_minutes(platform)
+
+
 def build_supervision_reach(
     scenario: Scenario, params: OpsParameters
 ) -> dict[tuple[str, str], SupervisionReach]:
@@ -126,6 +249,7 @@ def build_supervision_reach(
         position = supervision_position(resource, scenario)
         speed_category = ROLE_SPEED_CATEGORY[resource.supervision_role]
         knots = _supervision_knots(resource)
+        basis = endurance_basis(resource, params)
         available = resource.available_at or scenario.decision_time
 
         for incident in scenario.incidents:
@@ -134,6 +258,7 @@ def build_supervision_reach(
             if not resource.may_cover(incident.supervision_group_id):
                 reach[key] = SupervisionReach(
                     *key,
+                    endurance_basis=basis,
                     reachable=False,
                     reason=(
                         f"{resource.supervision_resource_id} covers "
@@ -146,6 +271,7 @@ def build_supervision_reach(
             if position is None:
                 reach[key] = SupervisionReach(
                     *key,
+                    endurance_basis=basis,
                     reachable=False,
                     reason=f"{resource.supervision_resource_id} has no resolvable position",
                 )
@@ -160,6 +286,7 @@ def build_supervision_reach(
                 if incident.sustained_wind_knots > wind_limit:
                     reach[key] = SupervisionReach(
                         *key,
+                        endurance_basis=basis,
                         reachable=False,
                         reason=(
                             f"{incident.sustained_wind_knots:.0f} kt sustained exceeds the "
@@ -176,46 +303,69 @@ def build_supervision_reach(
             )
             leg_minutes = transit_minutes(nm, knots)
 
-            # REACH IS AN ENDURANCE BUDGET, NOT A RADIUS.
+            # THE SINGLE AUTHORITATIVE FUEL BUDGET. SME specification, 2026-09-26:
             #
-            # The parameter this replaced -- max_response_radius_nm for AIR_TACTICAL,
-            # LEAD_PLANE and ASM -- had no source. A full-text search of NWCG PMS 505 (135
-            # pages) and CISRM 2026 (202 pages) found no dispatch range limit for
-            # supervision aircraft. Every distance in PMS 505 is Fire Traffic Area
-            # geometry around an incident: the 12 nm communication ring and 7 nm NoCom
-            # ring (p.51, p.76, p.102), the 7 nm suggested TFR radius (p.53). None of
-            # those limits how far a supervisor may be sent. It was nonetheless ranking in
-            # the sensitivity sweep's top ten, precisely because an invented hard cutoff
-            # moves plans.
+            #   available_on_scene_minutes = gross_endurance_minutes_before_reserve
+            #                              - fuel_reserve_minutes
+            #                              - outbound_flight_minutes
+            #                              - incident_to_suitable_fuel_minutes
+            #   fuel_feasible = available_on_scene_minutes >= minimum_useful_on_scene
             #
-            # What actually limits reach is fuel and time: fly out, hold long enough to be
-            # useful, and land with the reserve intact. Every term is per resource and
-            # marked TODO(SME), so each is a number somebody can confirm or correct.
-            role = resource.supervision_role
-            endurance = resource.endurance_minutes or params.supervision_endurance_minutes(role)
-            reserve = (
-                resource.fuel_reserve_minutes
-                if resource.fuel_reserve_minutes is not None
-                else params.supervision_fuel_reserve_minutes(role)
+            # "This is the only distance/endurance feasibility calculation. Do not
+            # implement a separate maximum-radius rule or a second `endurance - reserve >=
+            # outbound + on_scene + return` constraint; that equation is already
+            # represented by the calculation above."
+            #
+            # WHAT IT REPLACED, and why each change matters. The old form was
+            # `endurance - reserve >= out + on_station + back` with all three terms keyed
+            # by ROLE and all three MODEL_ASSUMPTION. It charged the outbound leg twice,
+            # because it assumed the aircraft returns where it came from; the real second
+            # leg is incident to a compatible FUELING location, which may be neither the
+            # origin nor the home base. And it keyed endurance to the role rather than the
+            # airframe, so an OV-10 flying as an ASM did not get OV-10 endurance.
+            #
+            # tests/test_supervision_reach.py fails if a second reach model reappears.
+            gross = _gross_endurance_minutes(resource, params)
+            reserve = params.supervision_fuel_reserve_minutes(
+                night=incident.night_ops_authorized, wing=wing_type_of(speed_category)
             )
-            on_station = (
-                resource.required_time_on_station_minutes
-                if resource.required_time_on_station_minutes is not None
-                else params.supervision_time_on_station_minutes(role)
-            )
-
-            usable = endurance - reserve
-            needed = leg_minutes * 2 + on_station
-            if needed > usable:
+            fuel_stop = nearest_fueling_site(resource, incident, scenario.sites, params)
+            if not fuel_stop.is_resolvable:
                 reach[key] = SupervisionReach(
                     *key,
+                    endurance_basis=basis,
                     reachable=False,
                     distance_nm=nm,
                     reason=(
-                        f"{needed:.0f} min needed ({leg_minutes:.0f} out, {on_station} on "
-                        f"station, {leg_minutes:.0f} back) exceeds the {usable:.0f} min "
-                        f"usable endurance for {resource.supervision_resource_id} "
-                        f"({endurance} min less a {reserve} min reserve)"
+                        f"{resource.supervision_resource_id} has nowhere to refuel after "
+                        f"working {incident.incident_id}: {fuel_stop.reason}"
+                    ),
+                )
+                continue
+
+            # WHOLE MINUTES, ROUNDED UP, and the arithmetic is done on the same integers
+            # the refusal prints. Floats here made the reason unreconcilable: a dispatcher
+            # shown "120 less 30 less 79 less 21" could compute -10 while the model had
+            # acted on -9.2, and a reason whose numbers do not add up is worse than a
+            # reason with fewer numbers. Rounding UP is the conservative direction for a
+            # fuel budget -- a longer leg than flown, never shorter.
+            out_minutes = ceil(transit_minutes(nm, knots))
+            recovery_minutes = ceil(transit_minutes(fuel_stop.distance_nm, knots))
+            available_on_scene = gross - reserve - out_minutes - recovery_minutes
+            minimum_on_scene = params.supervision_minimum_useful_on_scene_minutes
+
+            if available_on_scene < minimum_on_scene:
+                reach[key] = SupervisionReach(
+                    *key,
+                    endurance_basis=basis,
+                    reachable=False,
+                    distance_nm=nm,
+                    reason=(
+                        f"fuel budget: {available_on_scene} min available on scene is "
+                        f"below the {minimum_on_scene} min minimum "
+                        f"({gross} min gross endurance, less a {reserve} min reserve, less "
+                        f"{out_minutes} min out, less {recovery_minutes} min to "
+                        f"{fuel_stop.site_id} to refuel)"
                     ),
                 )
                 continue
@@ -230,6 +380,7 @@ def build_supervision_reach(
                 if leg_minutes > night_limit:
                     reach[key] = SupervisionReach(
                         *key,
+                        endurance_basis=basis,
                         reachable=False,
                         distance_nm=nm,
                         reason=(
@@ -246,6 +397,7 @@ def build_supervision_reach(
             if arrival > scenario.window_end:
                 reach[key] = SupervisionReach(
                     *key,
+                    endurance_basis=basis,
                     reachable=False,
                     distance_nm=nm,
                     arrival_at=arrival,
@@ -253,7 +405,13 @@ def build_supervision_reach(
                 )
                 continue
 
-            reach[key] = SupervisionReach(*key, reachable=True, distance_nm=nm, arrival_at=arrival)
+            reach[key] = SupervisionReach(
+                *key,
+                reachable=True,
+                distance_nm=nm,
+                arrival_at=arrival,
+                endurance_basis=basis,
+            )
 
     return reach
 

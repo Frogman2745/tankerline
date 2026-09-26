@@ -206,19 +206,21 @@ class SupervisionResource(Provenanced):
     endorsements: tuple[str, ...] = ()
     supported_operation_types: tuple[str, ...] = ()
 
-    #: How far this resource can be sent is a fuel-and-time problem, not a radius. It
-    #: must fly out, hold over the incident long enough to be useful, and land with its
-    #: reserve intact. Each term is per aircraft because an ASM and a Lead Plane do not
-    #: share an endurance, and each is None here to mean "use the role default from
-    #: ops_parameters" rather than to mean unlimited.
+    #: The airframe this resource is flying, e.g. ``CAL_FIRE_OV10A``.
     #:
-    #: The radius parameter these replace had no source: a full-text search of PMS 505
-    #: (135 pages) and CISRM 2026 (202 pages) found no dispatch range limit for
-    #: supervision aircraft. Every distance in PMS 505 is Fire Traffic Area geometry
-    #: around an incident, not a limit on how far a supervisor may be sent.
-    endurance_minutes: int | None = Field(default=None, gt=0)
-    fuel_reserve_minutes: int | None = Field(default=None, ge=0)
-    required_time_on_station_minutes: int | None = Field(default=None, ge=0)
+    #: ENDURANCE BELONGS TO THE AIRFRAME, NOT THE ROLE, which is the correction the SME
+    #: specification made. An OV-10 operating as an ASM retains OV-10 endurance, so naming
+    #: the platform here is what lets a verified figure be used instead of the conservative
+    #: category default. ``None`` falls back to the role's temporary default, and that
+    #: default carries its own verification_status into the reach decision.
+    platform: str | None = None
+
+    #: This airframe's gross endurance, BEFORE reserve, if the record states its own.
+    #:
+    #: Gross is load-bearing. The fuel budget subtracts the reserve exactly once, so a
+    #: figure that had already had reserve removed would be charged twice -- and the only
+    #: symptom would be plans that are quietly more conservative than the aircraft is.
+    gross_endurance_minutes_before_reserve: int | None = Field(default=None, gt=0)
 
     #: This airframe's cruise speed, on the record, with no role fallback anywhere.
     #:

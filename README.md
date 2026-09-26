@@ -59,7 +59,7 @@ just becomes harder to talk to.
 | Supervision rules exercised by the corpus | **9 of 10** &mdash; the tenth is blocked by a placeholder, see Known rough edges |
 | Baseline/solver disagreements on feasibility | 0 |
 | Test suite | **524 passed, 0 skipped in CI** — the source PDFs are fetched and checksum-verified on the runner |
-| Operational parameters awaiting SME verification | **80 of 107** |
+| Operational parameters awaiting SME verification | **71 of 103** |
 | NL parsing: hallucinated references / assignment leaks / over-extractions | **0 / 0 / 0** |
 | NL parsing: exact match *(offline provider only -- see below)* | 50/51 |
 | Supervision rules verified against the primary source PDF | **12 of 12 anchors** |
@@ -67,7 +67,7 @@ just becomes harder to talk to.
 | SOP citation: answered from the wrong document | **0%** *(was 23.8%)* |
 | Plan latency, p50 / p95 *(4 incidents, 10 aircraft)* | **6.7 ms / 14.5 ms** |
 | Model calls per plan | **at most 1**, never during solving |
-| Placeholder parameters that change a plan | **52 of 78 swept**; top mover is Lead Plane endurance at 76% &mdash; and three measurement defects plus two indefensible bands had to be fixed before that table meant anything |
+| Unestablished parameters that change a plan | **48 of 67 swept**; top mover is the *conservative* OV-10 endurance default at 70% &mdash; it outranks both published figures, because everything without a named airframe borrows it |
 | **Expert replay: agreement with SME judgment** | **not measured &mdash; no SME has authored a case** *(and counts, not percentages, below 10 scenarios)* |
 
 **The parsing accuracy figure above was produced by a deterministic keyword stub, not by a
@@ -391,7 +391,7 @@ Stated at Phase 0 rather than deferred to a release that might never arrive.
 
 ### The numbers are not real yet
 
-**80 of 107 operational parameters are placeholders.** Speeds, turnaround times,
+**71 of 103 operational parameters are placeholders.** Speeds, turnaround times,
 mobilization times, response radii, wind limits and every value-at-risk weight are invented
 figures that exist so the model runs. They are wrong until the subject-matter expert replaces them. Run
 `python scripts/todo_sme.py` for the current inventory.
@@ -623,17 +623,33 @@ Known, unfixed, and not going to be fixed by more code:
 - **Wind is modelled, but only as a single sustained speed over the incident.** There is
   no gust, no direction, no terrain and no altitude effect, and one figure governs the
   whole incident. It is a hard limit per aircraft category and nothing more.
-- **The most influential value in the model is a supervision endurance figure nobody has
-  confirmed.** Lead Plane endurance moves 76% of seeded plans, and six such figures hold
-  seven of the top ten. Supervision is a hard constraint, so a wrong endurance does not
-  degrade a plan, it forbids one. An SME fuel-budget specification is expected to replace
-  this whole formulation.
-- **The night fuel reserve is unhandled.** The reserve is day/night blind: 14 CFR 91.151
-  puts an airplane at 30 minutes by day and 45 at night, and a rotorcraft at 20 with no
-  night increase. The airplane roles meet the night figure by coincidence, not by rule.
-  Recorded as UNHANDLED in [docs/GAP_ANALYSIS.md](docs/GAP_ANALYSIS.md) rather than guessed
-  at, because the reserve term is what the incoming specification replaces.
-- **Every operational figure is a placeholder.** 80 of 107 parameters are marked
+- **Lead and ASM endurance are not independently verified.** Quoting the specification
+  verbatim, because paraphrasing a caveat is how a caveat dies:
+
+  > Lead and ASM endurance values are not independently verified in Phase 0. They temporarily inherit the conservative OV-10 gross-endurance assumption. An ASM identified as an OV-10 may use the applicable verified OV-10A or OV-10D value. Other Lead/ASM platforms require aircraft-specific endurance data.
+
+  Supervision reach is a **hard** constraint, so an endurance figure that is wrong does not
+  degrade a plan — it forbids a legal one or permits an illegal one. `SupervisionReach`
+  carries an `endurance_basis` on every decision saying which figure was used and how well
+  established it is, and `describe` prints it, so a borrowed number is visible at the point
+  it is relied on rather than buried in configuration.
+- **The two verified figures are SME-supplied with a spot-check still pending.** OV-10A at
+  330 minutes and OV-10D at 240 came from the project's SME citing CAL FIRE's published
+  OV-10 page; nobody has yet read the page and recorded who and when. The catalog record is
+  therefore `UNVERIFIED`, not `VERIFIED` — a figure is not verified because a knowledgeable
+  person quoted it.
+- **Only supervision aircraft have a fuel model at all.** Delivery aircraft are bounded by
+  the wheels-down cutoff and by crew duty, with no fuel reserve term anywhere. That is a
+  modelling decision rather than an oversight, and it is an asymmetry worth knowing.
+- **The night fuel reserve is handled for airplanes only, and by an explicit floor.** 14 CFR
+  91.151 puts an airplane at 30 minutes by day and 45 at night, and a rotorcraft at 20 with
+  no night increase. The reserve was 45 for every airplane role before this change, meeting
+  the night figure by *coincidence*; the specification's correct day figure of 30 would have
+  silently breached the night floor, so the floor is now explicit and tested. A helicopter
+  coordinator is deliberately excluded. Part 91 is a **sanity floor, not the governing
+  authority** — CAL FIRE flies public aircraft operations under agency policy, which
+  typically exceeds it. See [docs/GAP_ANALYSIS.md](docs/GAP_ANALYSIS.md).
+- **Every operational figure is a placeholder.** 71 of 103 parameters are marked
   `TODO(SME)`, and `tests/test_provenance_and_config.py` fails if that count drifts from
   what this README claims. A plan that respects them is arithmetically consistent and
   operationally unfounded.

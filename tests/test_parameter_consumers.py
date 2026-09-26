@@ -62,14 +62,10 @@ UNREACHABLE: dict[str, str] = {
     # the California chart names -- "Lead/ATCO/ASM" is a requirement group in the ruleset
     # -- so this is a CORPUS GAP and not a declared one. Generating them would re-roll
     # every seeded scenario, so it is queued rather than done in passing.
-    "supervision.endurance.default_endurance_minutes.by_role.ATCO": "corpus generates no ATCO",
-    "supervision.endurance.default_fuel_reserve_minutes.by_role.ATCO": "corpus generates no ATCO",
-    "supervision.endurance.default_required_time_on_station_minutes.by_role.ATCO": (
+    "supervision.fuel_budget.temporary_category_defaults.ATCO.inherit_from": (
         "corpus generates no ATCO"
     ),
-    "supervision.endurance.default_endurance_minutes.by_role.HLCO": "corpus generates no HLCO",
-    "supervision.endurance.default_fuel_reserve_minutes.by_role.HLCO": "corpus generates no HLCO",
-    "supervision.endurance.default_required_time_on_station_minutes.by_role.HLCO": (
+    "supervision.fuel_budget.temporary_category_defaults.HLCO.inherit_from": (
         "corpus generates no HLCO"
     ),
     # The third layer of reload-time resolution: site override, then category, then

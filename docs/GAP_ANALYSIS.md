@@ -41,7 +41,8 @@ CISRM conflicts first, as requested.
 | 9 | §9 Source precedence | **RESOLVED 2026-09-24** — provenance corrected (M5 applied) |
 | 10 | §10 Phase 0 minimum | MATCHES |
 | 11 | §11 Deferred | MATCHES — all deferred items absent, as intended |
-| **N** | Night fuel reserve (14 CFR 91.151) | **UNHANDLED** — reserve is day/night blind; stated plainly below rather than implemented ahead of the SME fuel-budget spec |
+| **F** | Supervision reach model | **REPLACED 2026-09-26** — SME fuel-budget specification; the old `endurance >= out + on_station + back` is deleted and a test stops it returning |
+| **N** | Night fuel reserve (14 CFR 91.151) | **HANDLED for airplanes** — explicit 45 min floor; rotorcraft deliberately excluded under 91.151(b) |
 
 No MISSING verdicts. Every field and enum value the spec declares exists in the code.
 
@@ -436,14 +437,90 @@ deliberately **not** widened to force the rule to fire.
 
 ---
 
-## Night fuel reserve: **UNHANDLED**, and stated plainly rather than implemented
+## Supervision reach: replaced by the SME fuel-budget model, 2026-09-26
 
-Asked 2026-09-26: does the night branch of supervision reach need the 45-minute night
-reserve? **It is not implemented, and implementing it now would be premature** — the reserve
-term is one of the things the incoming SME fuel-budget specification replaces, and writing a
-day/night split that the new model then inherits or contradicts is how a term nobody
-specified ends up in a plan. What follows is exactly what is and is not handled, so the
-replacement can be written against a known starting point.
+The model that stood here for three days was
+`endurance - reserve >= outbound + on_station + return`, with all three terms keyed by
+**role** and all three `MODEL_ASSUMPTION`. The SME supplied a specification that replaces it
+outright, and three things were wrong with the old form:
+
+1. **Endurance was keyed to the role, not the airframe.** An OV-10 flying as an ASM did not
+   get OV-10 endurance. The specification is explicit: "An OV-10 operating as an ASM retains
+   its OV-10 platform endurance."
+2. **The outbound leg was charged twice.** That assumes the aircraft returns where it
+   started. The real second leg is incident to a compatible **fueling** location, which may
+   be neither the origin nor the home base.
+3. **Every term was invented.** Two are now published figures.
+
+The single authoritative calculation, as specified:
+
+```
+available_on_scene_minutes = gross_endurance_minutes_before_reserve
+                           - fuel_reserve_minutes
+                           - outbound_flight_minutes
+                           - incident_to_suitable_fuel_minutes
+
+fuel_feasible = available_on_scene_minutes >= minimum_useful_on_scene_minutes
+```
+
+`tests/test_supervision_reach.py::test_the_fuel_budget_is_the_only_reach_model` fails if a
+second reach model reappears, and enforces that the old vocabulary is absent from `src/`
+entirely — including from comments, so a reader grepping for it finds nothing.
+
+**It is markedly less restrictive, and that is the correction rather than a side effect.**
+Charging the outbound leg twice over-stated the fuel a distant supervisor needs whenever
+something closer could refuel it. One visible consequence: seed 1 was the pinned infeasible
+scenario for the API tests and is now solvable; seed 49 is the only infeasible scenario in
+0..199. Supervision scarcity is what makes a scenario unanswerable, and there is less of it.
+
+### What is verified, and what is borrowed
+
+| Figure | Value | Evidence |
+|---|---|---|
+| OV-10A gross endurance | 330 min | `CAL_FIRE_PUBLISHED_SPECIFICATION` — **SME-supplied, spot-check pending** |
+| OV-10D gross endurance | 240 min | `CAL_FIRE_PUBLISHED_SPECIFICATION` — **SME-supplied, spot-check pending** |
+| Unknown OV-10 subtype | 240 min | `CONSERVATIVE_OV10_SUBTYPE_DEFAULT` — the lower of the two, in the safe direction |
+| Fuel reserve, day | 30 min | `FAA_14_CFR_91_151_DAY_VFR` — verified against eCFR |
+| Fuel reserve, night, airplane | 45 min | `FAA_14_CFR_91_151_NIGHT_VFR` — verified against eCFR |
+| Minimum useful on scene | 60 min | `MODEL_ASSUMPTION`, `todo_sme` |
+| LEAD / ASM / ATGS / ATCO / HLCO endurance | inherited | `UNVERIFIED_CATEGORY_ASSUMPTION`, and `UNVERIFIED_UNLESS_PLATFORM_IS_OV10` for ASM |
+
+The catalog record for the OV-10 page is **UNVERIFIED**, not VERIFIED. A figure is not
+verified because a knowledgeable person quoted it from a web page; promoting it needs someone
+to read the page and record who and when. Every reach decision carries an `endurance_basis`
+naming which figure it used and how well established it is, and `describe` prints it — a
+borrowed number is visible where it is relied on rather than buried in configuration.
+
+### The interview is kept and may not be used
+
+A 2020 FAA podcast records CAL FIRE's Tactical Air Operations Division Chief describing an
+OV-10 mission as roughly four to five hours on one tank. That **corroborates** 240–330
+minutes from an independent kind of source, which is worth more than the number alone — so it
+is recorded rather than discarded. It is also exactly the kind of quote that becomes a
+parameter if nothing stops it: "four to five hours" is a range, not a limit, and a budget
+built on its upper end would authorise a sortie the aircraft cannot finish.
+
+So `SourceRecord` carries `use_as_aircraft_specification`, a **field rather than a note**,
+because a note cannot be tested. `test_no_interview_sourced_value_is_used_as_a_specification`
+walks every parameter and fails if any draws its value from a record where that is false, and
+a companion test proves the walk catches a planted violation.
+
+---
+
+## Night fuel reserve: handled for airplanes, by an explicit floor
+
+**The tripwire the SME asked for fired on the change that created it**, which is worth
+recording because it is what the tripwire is for.
+
+The old reserve was 45 minutes for every airplane role. That met the night minimum **by
+coincidence, not by rule** — nothing in the model varied the reserve by day or night. The SME
+specification then set the reserve to its correct day figure of **30**, and the corpus
+contains night-authorised incidents, so that correction put every night scenario below the
+night floor with nothing to catch it.
+
+The fix is a floor rather than a wrong day value left in place on purpose:
+`supervision_fuel_reserve_minutes(night=..., wing=...)` returns 30 by day and at least 45 at
+night **for fixed wing only**.
 
 **What the regulation says**, from eCFR, Title 14 current as of 2026-09-24:
 
@@ -453,32 +530,22 @@ replacement can be written against a known starting point.
 | (a)(2) | airplane | night VFR | **45 min** |
 | (b) | rotorcraft | VFR, **no day/night distinction** | **20 min** |
 
-**What the model does.** The reserve is read in exactly one place,
-`solver/context.py`, as `resource.fuel_reserve_minutes` or
-`params.supervision_fuel_reserve_minutes(role)`. It is keyed by **role only**. Nothing
-anywhere varies it by `incident.night_ops_authorized`. The night branch applies only the
-CISRM p.97 one-hour-flight-time rule, which is about distance from the host base, not fuel.
+**HLCO is a rotorcraft, and "night means 45" would be wrong for it.** A helicopter
+coordinator falls under 91.151(b): 20 minutes, with no night increase at all. Applying the
+airplane night floor to a rotorcraft would be inventing a rule, so the night branch is gated
+on `WingType.FIXED_WING` and a test asserts the rotor case stays at the day figure. The
+rotorcraft 20-minute figure is **not** separately modelled — the corpus generates no HLCO, so
+there is nothing to apply it to, and that is a corpus gap rather than a silent omission.
 
-**Three specific consequences, which are the point of writing this down:**
+**PART 91 IS A SANITY FLOOR, NOT THE GOVERNING AUTHORITY.** Most CAL FIRE flying is **public
+aircraft operations**, where agency policy governs and typically exceeds the federal minima.
+These citations exist so a configured reserve can be checked for absurdity — a 22-minute
+airplane reserve is below any plausible floor and should never have been in a sweep band. They
+are not a claim that 30 or 45 minutes is the applicable rule for a CAL FIRE OV-10. The open
+question is how far above the federal floor agency policy sits, and it is in
+[SME_QUEUE.md](SME_QUEUE.md).
 
-1. **The airplane roles are night-safe by coincidence, not by rule.** ATGS, LEAD, ASM and
-   ATCO all ship a 45-minute reserve, which happens to equal the night airplane minimum. If
-   an SME sets the day reserve to 30 — the correct day figure — every night scenario
-   silently drops below the night floor, and no test would fail.
-2. **A naive "add 45 at night" would be wrong for HLCO.** The helicopter coordinator is a
-   rotorcraft, and 91.151(b) is 20 minutes with **no night increase**. Its shipped 30
-   minutes is already conservative against that. The rule is not "night means 45"; it is
-   "night means 45 *for airplanes*".
-3. **Part 91 is a sanity floor here, not the governing authority.** Most CAL FIRE flying is
-   public aircraft operations, where agency policy governs and typically exceeds the federal
-   minima. So these figures belong in this document as a check that a configured value is
-   not absurd — never as a `source` on a parameter.
-
-**Delivery aircraft have no fuel reserve at all.** `capacity.py` and
+**Delivery aircraft still have no fuel model at all.** `capacity.py` and
 `validation/recompute.py` contain no reserve term; a delivery aircraft is bounded by the
-wheels-down cutoff and by duty. That is a modelling decision rather than an oversight, but
-it is an asymmetry worth stating: fuel limits supervision reach and nothing else.
-
-> **For the SME:** is 45 minutes right for your platforms, does agency policy set a floor
-> above the federal one, and does your reserve change between day and night operations?
-
+wheels-down cutoff and by crew duty. A modelling decision rather than an oversight, and an
+asymmetry worth stating: fuel limits supervision reach and nothing else.

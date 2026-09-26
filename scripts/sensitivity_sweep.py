@@ -124,29 +124,38 @@ FAMILY_BANDS: list[tuple[str, float, float, str]] = [
     # ENDURANCE AND RESERVE ARE SPLIT OUT, and both bands were narrowed on 2026-09-26,
     # because a flat +/-50% over the whole family was indefensible in two distinct ways.
     (
-        "supervision.endurance.default_endurance_minutes",
+        "supervision.fuel_budget.aircraft_endurance",
         0.75,
         1.25,
         "+/-25%. At 0.5x a supervisor's whole budget after reserve is smaller than its own "
         "required time on station, so it reaches 23-26 nm while most bases sit 50-250 nm "
         "out: the low end grounded supervision everywhere instead of testing a shorter leg",
     ),
+    # NO BAND FOR EITHER FUEL RESERVE, and that is a decision rather than an omission.
+    # supervision.fuel_budget.fuel_reserve_minutes IS the 14 CFR 91.151(a)(1) day-VFR
+    # minimum and night_reserve_floor_minutes IS the (a)(2) night one. Both are VERIFIED
+    # against the regulation, so neither is an unestablished value and neither belongs in a
+    # ranking of what still needs establishing. Sweeping downward would measure what happens
+    # when the model breaks the regulation, which says nothing about the model; sweeping
+    # upward would measure a question the SME has to answer in words rather than a band --
+    # CAL FIRE flies public aircraft operations under agency policy, so the real question is
+    # how far ABOVE the federal floor its own policy sits. That is in docs/SME_QUEUE.md.
+    #
+    # A band defined here for a parameter the inventory never yields would be dead config in
+    # the one script whose whole purpose is finding values nothing reads.
     (
-        "supervision.endurance.default_fuel_reserve_minutes",
-        0.667,
-        1.5,
-        "floored at 30 min, the 14 CFR 91.151(a)(1) airplane day-VFR reserve. 22 min was "
-        "below a federal floor, so it was not a plausible value to test. NOTE: the airplane "
-        "NIGHT floor is 45 min (91.151(a)(2)) and rotorcraft is 20 min with no night "
-        "increase (91.151(b)); this floor is the day airplane figure and would be too low "
-        "for a night branch, which the model does not yet have. See docs/GAP_ANALYSIS.md",
-    ),
-    (
-        "supervision.endurance",
+        "supervision.fuel_budget.minimum_useful_on_scene_minutes",
         0.5,
         1.5,
-        "required time on station only, now that the two above are split out: how long a "
-        "supervisor must be usefully overhead is a judgment, and 30 to 90 min are arguable",
+        "how long a supervisor must be usefully overhead for the trip to be worth making is "
+        "a judgment, not a measurement, and 30 to 90 min are both arguable",
+    ),
+    (
+        "supervision.fuel_budget.night_reserve_floor_minutes",
+        1.0,
+        1.0,
+        "SOURCED to 14 CFR 91.151(a)(2) and swept at a single point on purpose: varying a "
+        "regulatory floor measures nothing about the model, only about breaking the law",
     ),
     (
         "recovery.max_home_base_detour_nm",
@@ -224,17 +233,35 @@ def signature_of(result) -> PlanSignature:
 
 
 def placeholder_paths(raw: dict) -> list[tuple[str, int]]:
-    """Every dotted path under `parameters:` carrying todo_sme with a numeric value."""
+    """Every numeric parameter whose value is not yet established, by dotted path.
+
+    THREE WAYS A VALUE COUNTS AS UNESTABLISHED, and the third was added 2026-09-26:
+
+      1. `todo_sme: true` -- the explicit marker.
+      2. A `TODO(SME)` note. Keying only on the boolean silently skipped four parameters,
+         including the evaluation window and the route factor.
+      3. A `verification_status` saying PENDING or UNVERIFIED.
+
+    The third exists because the SME fuel-budget specification supplied real figures that
+    nobody has checked yet: the OV-10A and OV-10D endurances are SME-supplied with a
+    spot-check pending, so they carry no `todo_sme` -- there is nothing for the SME to
+    supply -- and under the old rule they would have dropped straight out of this ranking
+    the moment they arrived. A figure being supplied is not the same as a figure being
+    right, and a sensitivity ranking is most useful for exactly the values in between.
+    """
     found: list[tuple[str, int]] = []
 
     def walk(node, path: str) -> None:
         if not isinstance(node, dict):
             return
         if "value" in node and not isinstance(node["value"], dict):
-            # Match scripts/todo_sme.py: the boolean field OR a TODO(SME) note. Keying
-            # only on the boolean silently skipped four parameters, including the
-            # evaluation window and the route factor.
-            flagged = node.get("todo_sme") or "TODO(SME)" in str(node.get("note", ""))
+            status = str(node.get("verification_status", ""))
+            flagged = (
+                node.get("todo_sme")
+                or "TODO(SME)" in str(node.get("note", ""))
+                or "PENDING" in status
+                or "UNVERIFIED" in status
+            )
             numeric = isinstance(node["value"], (int, float)) and not isinstance(
                 node["value"], bool
             )

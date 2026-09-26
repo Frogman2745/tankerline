@@ -18,11 +18,18 @@ from tankerline.api.app import create_app
 
 #: A seed that produces a solvable scenario, and one that genuinely has no lawful plan.
 SOLVABLE_SEED = 13
-#: Re-pinned after wind was added to the generator. Adding ANY field to the generator
-#: consumes RNG draws and reshuffles every downstream value, so a seed chosen for a
-#: property does not keep it. test_the_infeasible_seed_is_still_infeasible below turns
-#: that from a confusing failure elsewhere into one that names the cause.
-INFEASIBLE_SEED = 1
+#: Re-pinned 2026-09-26, when the SME fuel-budget model replaced supervision reach. The
+#: new model charges the outbound leg ONCE and recovers to the nearest compatible fueling
+#: site rather than back to the origin, so it is markedly less restrictive and seed 1
+#: became solvable. Seed 49 is now the only infeasible scenario in 0..199, which is itself
+#: worth knowing: supervision scarcity is what makes a scenario unanswerable, and there is
+#: less of it than there was.
+#:
+#: Re-pinned before that when wind was added. Adding ANY field to the generator consumes
+#: RNG draws and reshuffles every downstream value, so a seed chosen for a property does
+#: not keep it. test_the_infeasible_seed_is_still_infeasible below turns that from a
+#: confusing failure elsewhere into one that names the cause.
+INFEASIBLE_SEED = 49
 
 
 @pytest.fixture(scope="module")
