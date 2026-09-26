@@ -60,11 +60,18 @@ def test_every_case_still_agrees_under_a_different_but_legal_plan(label) -> None
     params = _params_with(PERTURBATIONS[label])
     report = run_replay(load_cases(), params=params, ruleset=RuleSet.load())
 
+    # ENGINEER CASES ONLY, and the exemption is the point rather than a convenience.
+    #
+    # This test catches a case transcribed from output instead of derived from a rule, and
+    # only engineer cases are supposed to be rule-derived. An SME case that disagrees is
+    # doing its job: it says the model is wrong about something no rule settles. Requiring
+    # SME cases to agree under perturbation would require them to agree at all, which would
+    # make the whole eval unable to report the one thing it exists to find.
     broken = [
         (scored.case_id, scored.judgment.kind.value, scored.observed)
         for bucket in report.buckets.values()
         for scored in bucket.scored
-        if scored.outcome is not Outcome.AGREED
+        if scored.outcome is not Outcome.AGREED and scored.judgment.author is Authorship.ENGINEER
     ]
     assert not broken, (
         f"under '{label}' these cases stopped agreeing: {broken}. Nothing about the rules or "
