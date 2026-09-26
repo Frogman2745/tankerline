@@ -58,7 +58,7 @@ just becomes harder to talk to.
 | Infeasible scenarios returning named contradicting constraints | 100% |
 | Supervision rules exercised by the corpus | **9 of 10** &mdash; the tenth is blocked by a placeholder, see Known rough edges |
 | Baseline/solver disagreements on feasibility | 0 |
-| Test suite | **522 passed, 0 skipped in CI** — the source PDFs are fetched and checksum-verified on the runner |
+| Test suite | **524 passed, 0 skipped in CI** — the source PDFs are fetched and checksum-verified on the runner |
 | Operational parameters awaiting SME verification | **80 of 107** |
 | NL parsing: hallucinated references / assignment leaks / over-extractions | **0 / 0 / 0** |
 | NL parsing: exact match *(offline provider only -- see below)* | 50/51 |

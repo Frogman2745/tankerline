@@ -145,6 +145,73 @@ supervision is a **hard** constraint, and reach is an endurance budget. A superv
 cannot fly out, hold, and land with its reserve intact does not make a plan worse — it
 makes the plan *illegal*, and the solver rearranges every delivery aircraft around that.
 
+## Why each band is what it is
+
+Every band is a multiplier applied to the shipped value, declared in `FAMILY_BANDS` in the
+sweep script. **A rank is only as good as the band behind it**, so each of the top ten is
+justified here or flagged as unjustifiable, with a narrower proposal where I cannot defend
+the one I used.
+
+| # | Parameter | Band used | Why | Verdict |
+|---|---|---|---|---|
+| 1 | endurance · LEAD | ±50% → 105–315 min | one flat multiplier applied to a whole family | **cannot justify** |
+| 2 | endurance · ATGS | ±50% → 120–360 min | same | **cannot justify** |
+| 3 | endurance · ASM | ±50% → 120–360 min | same | **cannot justify** |
+| 4 | time on station · ATGS | ±50% → 30–90 min | how long a supervisor must be usefully overhead is a judgment, not a measurement, and 30 to 90 minutes are both arguable | justified |
+| 5 | cruise · MULTI_ENGINE | ±20% → 240–360 kt | published cruise for one airframe varies with load, altitude and wind by well under 20% | justified |
+| 6 | wind · MULTI_ENGINE | ±40% → 21–49 kt | agency and airframe limits differ | **high end implausible** |
+| 7= | fuel reserve · LEAD | ±50% → 22–68 min | reserve is closer to a rule than a preference | **low end below a legal floor** |
+| 7= | time on station · LEAD | ±50% → 22–68 min | same as row 4 | justified |
+| 9 | cruise · LEAD_PLANE | ±20% → 160–240 kt | same as row 5 | justified |
+| 10 | cruise · AIR_TACTICAL | ±20% → 144–216 kt | same as row 5 | justified |
+
+### The endurance band is not merely wide, it is self-contradictory
+
+This is the one that matters, and the objection is arithmetic rather than taste. Reach is a
+budget: `endurance − reserve ≥ out + on-station + back`. At the low end of a ±50% band, a
+supervisor's entire budget after reserve is barely larger than its own required time on
+station:
+
+```
+role   endurance  reserve  on-station   usable   left for both legs   max leg
+ATGS      240        45        60         195           135            206 nm   <- shipped
+ATGS      120        45        60          75            15             23 nm   <- band low, 0.5x
+LEAD      210        45        45         165           120            209 nm   <- shipped
+LEAD      105        45        45          60            15             26 nm   <- band low, 0.5x
+ASM       240        45        60         195           135            214 nm   <- shipped
+ASM       120        45        60          75            15             24 nm   <- band low, 0.5x
+```
+
+**At 0.5× every supervision platform can reach about 25 nm.** The corpus median distance
+from the nearest aircraft to an incident is 34 nm, and most bases sit 50 to 250 nm out. So
+the low end of that band does not test a shorter-legged aeroplane — it grounds aerial
+supervision everywhere, and a hard constraint that fails everywhere rearranges every plan.
+A large part of the 94% was measuring *what happens when Lead Planes cannot fly*.
+
+### The proposals, and what they do to the rank
+
+Re-measured with the narrower bands, same 50 seeds. **This is not the shipped ranking** — the
+shipped bands stay until an SME corrects them, because replacing one guess of mine with
+another is not progress. It is here to answer "does the rank survive the objection".
+
+| Parameter | Proposed band | Why | % seeds: used → proposed |
+|---|---|---|---|
+| endurance (all roles) | **±25%** | at ±25% a Lead still reaches 118 nm rather than 26, so the low end tests a shorter-legged aeroplane instead of a grounded one | LEAD 94% → **76%**, ATGS 82% → **64%**, ASM 74% → **66%** |
+| fuel reserve | **floor at 30 min**, 0.667–1.5× | 14 CFR 91.151(a)(1) requires fuel to fly 30 minutes beyond the first point of intended landing, day VFR, in an aeroplane. 22 minutes is below that floor, so it is not a plausible value to test — though public-use firefighting operations may work to a different or higher agency standard, which is itself an SME question | LEAD 48% → **42%** |
+| wind | **20–40 kt** for a 35 kt limit | 49 kt sustained is beyond any plausible retardant delivery limit; the low end was already fine | MULTI_ENGINE 52% → **52%**, unchanged |
+
+**The conclusion survives the objection.** Supervision endurance still holds the top three
+under the defensible band — 76%, 66%, 64% — so the wide band exaggerated the effect rather
+than inventing it. The order of 2nd and 3rd swaps, which is the honest scale of the change.
+
+Two smaller things fell out of it. **Narrowing the wind band changed the multi-engine score
+not at all**, so that 52% was driven by the low end and the implausible 49 kt ceiling was
+doing nothing. And `wind · AIR_TACTICAL` went *up*, 38% → 42%, on a band that is narrower at
+the top and one knot lower at the bottom. Corpus winds are drawn to one decimal place, so a
+limit of 23 rather than 24 knots plausibly grounds an extra incident or two — but I have not
+traced it, and a score that is not monotone in band width is worth knowing about before
+anyone reads small differences in this table as meaningful.
+
 ## Three measurement defects, and what each one cost
 
 Each of these produced a number that reads as a result. That is what makes them worth

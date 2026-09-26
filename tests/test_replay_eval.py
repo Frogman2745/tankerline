@@ -512,11 +512,7 @@ def test_the_committed_situation_files_match_what_describe_prints(seed):
     about a scenario the model no longer produces -- and their judgment would be recorded
     as a disagreement about operations.
 
-    Regenerate with:
-
-        python -c "from pathlib import Path; from tankerline.replay.describe import describe; \
-            [Path(f'docs/seed{s}_situation.txt').write_text(describe(s) + chr(10), encoding='utf-8') \
-             for s in (13, 118)]"
+    Regenerate with `python scripts/write_situations.py`. Edit the code, not the files.
     """
     from pathlib import Path
 

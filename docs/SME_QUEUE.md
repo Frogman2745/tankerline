@@ -140,11 +140,24 @@ asked of three platforms:
 Rough is fine. "About four hours, 45 minutes reserve" is enormously better than the
 placeholder, and a range is better than a single number.
 
-**And please push back on my band before you read number 1 as a result.** 94% is measured
-across 105 to 315 minutes, because I applied a flat ±50% to every endurance term. Halving a
-Lead Plane's endurance to 105 minutes is probably not a plausible figure at all, which would
-make the rank wrong rather than the sensitivity real. The honest statement is *the model is
-extremely sensitive to supervision endurance across a range I cannot justify*.
+**My band for number 1 is indefensible, and here is the arithmetic rather than the
+apology.** 94% is measured across 105 to 315 minutes, a flat ±50%. Reach is a budget —
+endurance less reserve must cover out, on station, and back — so at 105 minutes a Lead Plane
+has 60 usable, needs 45 of them overhead, and can reach **26 nm**. Every supervision platform
+lands around 25 nm at that end of the band, while most bases in the corpus sit 50 to 250 nm
+from the fires. The low end was not testing a shorter-legged aeroplane; it was grounding
+aerial supervision everywhere.
+
+Re-measured at **±25%**, where a Lead still reaches 118 nm, the scores fall to **76% (LEAD),
+66% (ASM), 64% (ATGS)** and 2nd and 3rd swap. So the finding survives the objection — the
+wide band exaggerated it rather than inventing it — and supervision endurance is still the
+most influential thing in the model. Full justification for all ten bands, and the two I also
+could not defend, is in [SENSITIVITY.md](SENSITIVITY.md#why-each-band-is-what-it-is).
+
+One of those two is worth your eye directly: I tested a Lead Plane's **fuel reserve** down to
+22 minutes, and 14 CFR 91.151 requires 30 minutes day VFR in an aeroplane. So 22 is below a
+federal floor and should never have been in the band. **Is 45 minutes right for your
+platforms, and does agency policy set a higher floor than the 30-minute federal one?**
 
 **Why supervision keeps dominating this list.** Supervision is a **hard** constraint, and
 reach is a fuel-and-time budget rather than a radius: fly out, hold long enough to be
