@@ -206,6 +206,51 @@ def score_judgment(
             hit = status is not RequirementStatus.NOT_TRIGGERED
             return (Outcome.AGREED if hit else Outcome.DISAGREED), f"rule status {status.value}"
 
+        case JudgmentKind.AT_MOST_N_AIRCRAFT_ON:
+            here = plan.assignments_for(incident_id)
+            if judgment.aircraft_categories:
+                scope = set(judgment.aircraft_categories)
+                counted = [
+                    a
+                    for a in here
+                    if scenario.aircraft_by_id(a.aircraft_id).aircraft_category in scope
+                ]
+                label = "/".join(sorted(c.value for c in scope))
+            else:
+                counted = list(here)
+                label = "aircraft"
+            ceiling = judgment.maximum_aircraft or 0
+            hit = len(counted) <= ceiling
+            return (
+                (Outcome.AGREED if hit else Outcome.DISAGREED),
+                f"{len(counted)} {label} here against a ceiling of {ceiling}",
+            )
+
+        case JudgmentKind.SUPERVISOR_ASSIGNED_TO:
+            over = [s for s in plan.supervision_assignments if s.incident_id == incident_id]
+            if judgment.supervision_resource_id is not None:
+                hit = any(
+                    s.supervision_resource_id == judgment.supervision_resource_id for s in over
+                )
+                wanted = judgment.supervision_resource_id
+            elif judgment.supervision_role is not None:
+                roles = {
+                    scenario.supervision_resource(s.supervision_resource_id).supervision_role
+                    for s in over
+                }
+                hit = judgment.supervision_role in roles
+                wanted = f"any {judgment.supervision_role.value}"
+            else:
+                # The bare form: somebody is supervising this fire. False wherever the plan
+                # leaves one unsupervised, which is most of the interesting cases.
+                hit = bool(over)
+                wanted = "any supervisor"
+            observed = ", ".join(sorted(s.supervision_resource_id for s in over)) or "nobody"
+            return (
+                (Outcome.AGREED if hit else Outcome.DISAGREED),
+                f"wanted {wanted}; overhead: {observed}",
+            )
+
         case JudgmentKind.UNMET_DEMAND:
             shortfall = [u for u in plan.unmet_demand if u.incident_id == incident_id]
             observed = (

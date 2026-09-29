@@ -382,6 +382,35 @@ record it by dropping the condition, which would have the expert saying "never u
 when they said the opposite. A single `unless A and B` is still not expressible; it takes two
 judgments.
 
+**And it now carries ceilings and supervision assignments.** Scoring ten expert judgments
+is what found the gap. The vocabulary could say *at least N aircraft* and not *at most N* —
+and two of the highest-information judgments were ceilings: *"no more than two large delivery
+aircraft over one fire"*, *"I would not put a fourth delivery aircraft into the same traffic
+area"*. Expert knowledge about **enough** turns out to be at least as dense as expert
+knowledge about **required**, and only one of the two was representable.
+
+`SUPERVISION_REQUIRED` was the other half of the gap: it records that a *rule fired*, and
+says nothing about *where a supervisor went*. With three supervisors for six fires, which
+fire each one covers is most of the decision.
+
+- `AT_MOST_N_AIRCRAFT_ON(incident, n)` — optionally scoped by aircraft category. The scope
+  travels as data on the judgment rather than being resolved against a "large aircraft"
+  constant, because which airframes count as large in a traffic area is the expert's call
+  and hard-coding a threshold would put my guess inside their judgment.
+- `SUPERVISOR_ASSIGNED_TO(incident)` — narrowed to a named resource, or to any resource of a
+  role, or left bare. The bare form was briefly forbidden on the grounds that it was vacuous;
+  it is not, because the judgment is already scoped to an incident, and forbidding it would
+  have forced *"my first qualified supervisor goes to INC-04"* to be rewritten as a role
+  constraint the expert never stated.
+
+**Three of the ten still cannot be expressed, and the reason is concentrated.** Two of them
+ask for a *useful working window* on scene — check-in, sequencing, target confirmation, the
+drop, recovery — and nothing in the vocabulary reaches inside an assignment to ask how long
+an aircraft can actually work once it arrives. That is the same gap as the third unfixed
+objective defect below: supervision has a 60-minute useful-on-scene floor and delivery has
+none. The expert arrived at it independently. The third needs a ceiling on *supervisors* over
+an incident, which only exists for aircraft.
+
 To add a case, look at a scenario without looking at the answer first:
 
 ```bash
@@ -720,19 +749,43 @@ plan for a fire with no observation was indistinguishable from a plan for a fire
 5 kt. Fires with unreported wind received aircraft **68%** of the time against **57%** for
 fires with a figure — absence of data made a fire *more* likely to be worked.
 
-Refusal was implemented first, and reverted. It removed the bias outright, 68% to 0%, and was
-the choice consistent with how this codebase treats other missing data — a blank
-approved-aircraft cell yields `REFILL_COMPATIBILITY_UNKNOWN` and refuses. **It also grounded
-the protected tanker on seed 118 that an SME judgment keeps committed to its fire**, because
-that fire reports no wind. A model that will not plan for a fire until someone files a weather
-report is wrong in a way that gets the tool ignored, and an SME judgment outranks an internal
-consistency argument.
+This took three attempts, and the third one is not mine.
 
-So the permissiveness stays and the silence goes: every worked fire with unreported wind
-carries an action item saying no limit was evaluated and *this plan is not evidence the wind
-is within limits*. **51 of 51 flagged, 0 silent, in both engines.** The bias metric is
-deliberately unchanged — those fires still get worked, which is the point of flagging rather
-than refusing.
+*Blanket refusal* came first, and was reverted. It removed the bias outright, 68% to 0%, and
+matched how this codebase treats other missing data — a blank approved-aircraft cell yields
+`REFILL_COMPATIBILITY_UNKNOWN` and refuses. **It also grounded the protected tanker on seed
+118 that an SME judgment keeps committed to its fire**, because that fire reports no wind. A
+model that will not plan for a fire until someone files a weather report is wrong in a way
+that gets the tool ignored.
+
+*Flagging without refusing* came second: every worked fire with unreported wind carries an
+action item saying no limit was evaluated and *this plan is not evidence the wind is within
+limits*. That fixed the silence and left the permissiveness alone, deliberately.
+
+*Committed versus launched* is the current rule, and it came from the expert rather than
+from me. I considered the distinction when reverting refusal and rejected it as inventing
+policy. They then stated it themselves, in seed 109 judgment 3: **"I would not LAUNCH the
+largest retardant package toward it merely because the system cannot prove that the wind
+exceeds a limit."** Seed 118's tanker was already overhead; seed 109's package would be
+launched into a fire nobody has looked at. So an aircraft already committed to the incident
+keeps working it and the plan says the wind was never evaluated; anything else is refused
+with `WIND_NOT_REPORTED`.
+
+| | unreported wind worked | reported wind worked | flagged | silent |
+|---|---|---|---|---|
+| gate skipped | 68% | 57% | 0 | all |
+| blanket refusal | 0% | 59% | — | 0 |
+| flag only | 68% | 57% | 51 of 51 | 0 |
+| **committed vs launched** | **24%** | **59%** | **18 of 18** | **0** |
+
+The bias now runs the safe way round: a fire nobody has reported wind for is worked *less*
+often than one with a figure, and the fires still worked are exactly those that already have
+an aircraft on them — every one of them flagged.
+
+**This rests on a judgment the expert has not adopted.** Seed 109 judgment 3 is
+`PENDING_SME_ADOPTION` — drafted in their voice by an assistant, not confirmed by them. If
+they reject it, this gate is what comes out, and the tests in `tests/test_unreported_wind.py`
+go with it.
 
 **NOT FIXED — the objective does not penalise delivering far beyond a fire's capacity.**
 Gallons past the cap score zero, so the optimizer is *indifferent* to overshoot rather than

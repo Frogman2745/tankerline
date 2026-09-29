@@ -94,6 +94,12 @@ def _incident(incident_id: str, name: str, lat: float, lon: float, priority: int
         attack_phase=AttackPhase.INITIAL_ATTACK,
         requested_missions=(MissionCapability.RETARDANT_DROP, MissionCapability.WATER_DROP),
         explicit_scenario_cap=_cap(12000),
+        # A reported, well-within-limits wind. This fixture exists to exercise PARSING --
+        # prose in, a different plan out -- and it left wind unset until unreported wind
+        # stopped being a pass for new capacity, at which point the fixture produced an
+        # empty plan and the parser tests failed for a reason that had nothing to do with
+        # parsing. A figure here keeps the weather out of the way of what is being tested.
+        sustained_wind_knots=8.0,
         status_as_of=DECISION_TIME,
         source_ids=(SYNTHETIC,),
     )

@@ -24,7 +24,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from tankerline.domain.enums import AircraftCategory
+from tankerline.domain.enums import AircraftCategory, SupervisionRole
 from tankerline.domain.scenario import Scenario
 from tankerline.generator.synthetic import generate_scenario
 
@@ -169,6 +169,32 @@ class JudgmentKind(StrEnum):
     #: There should be no lawful plan at all. The tool should decline, not improvise.
     NO_LAWFUL_PLAN = "NO_LAWFUL_PLAN"
 
+    #: At most this many aircraft should be working the incident.
+    #:
+    #: A CEILING, which the vocabulary could not express at all until 2026-09-26. It could
+    #: say "at least N" and not "at most N", and scoring ten SME judgments showed where that
+    #: loses the most: two of the highest-information ones were ceilings -- "no more than two
+    #: large delivery aircraft over one fire", "I would not put a fourth delivery aircraft
+    #: into the same traffic area". Expert knowledge about ENOUGH is at least as dense as
+    #: expert knowledge about REQUIRED, and only one of the two was representable.
+    #:
+    #: Optionally scoped by `aircraft_categories`. The scope is carried as DATA on the
+    #: judgment rather than resolved against some "large aircraft" constant, because which
+    #: airframes count as large in a traffic area is the expert's call and hard-coding a
+    #: threshold would put my guess inside their judgment.
+    AT_MOST_N_AIRCRAFT_ON = "AT_MOST_N_AIRCRAFT_ON"
+
+    #: A named supervision resource, or any resource of a role, should be over the incident.
+    #:
+    #: SUPERVISION_REQUIRED says a RULE fired. It says nothing about where a supervisor went,
+    #: so "my first qualified supervisor goes to INC-04" and "use one ATGS to cover both
+    #: grouped fires" were both inexpressible -- and with three supervisors for six fires,
+    #: which fire each one covers is most of the decision.
+    #:
+    #: Narrowed by `supervision_resource_id` (that supervisor) or `supervision_role` (any of
+    #: that role), or left bare, which claims only that somebody is supervising the incident.
+    SUPERVISOR_ASSIGNED_TO = "SUPERVISOR_ASSIGNED_TO"
+
 
 class Judgment(BaseModel):
     """One scoreable assertion about what the plan should look like."""
@@ -208,6 +234,16 @@ class Judgment(BaseModel):
     rule_id: str | None = None
     minimum_aircraft: int | None = Field(default=None, ge=1)
 
+    #: The ceiling for AT_MOST_N_AIRCRAFT_ON. Zero is meaningful: "nothing goes there".
+    maximum_aircraft: int | None = Field(default=None, ge=0)
+
+    #: Which airframes the ceiling counts. Empty means every aircraft counts.
+    aircraft_categories: tuple[AircraftCategory, ...] = ()
+
+    #: For SUPERVISOR_ASSIGNED_TO: a specific resource, or any resource of this role.
+    supervision_resource_id: str | None = None
+    supervision_role: SupervisionRole | None = None
+
     @property
     def counts_as_direct_unassisted_sme_judgment(self) -> bool:
         """The only judgments that may feed the headline expert-agreement figure."""
@@ -224,6 +260,41 @@ class Judgment(BaseModel):
         if self.author is Authorship.SME_VIA_ASSISTANT:
             return SME_REVIEWED_ASSISTED_JUDGMENTS
         return self.author.value
+
+    @model_validator(mode="after")
+    def _a_supervision_judgment_narrows_at_most_one_way(self) -> Judgment:
+        """A resource, or a role, or neither -- but never both at once.
+
+        THIS RULE WAS WRITTEN THE OTHER WAY ROUND FIRST, and requiring one of the two was
+        wrong. The bare form is not vacuous: the judgment is already scoped to an incident,
+        so it claims "somebody is supervising THIS fire", which is false wherever the plan
+        leaves a fire unsupervised -- three of the six on seed 141. Forbidding it would have
+        forced the expert's "my first qualified supervisor goes to INC-04" to be rewritten as
+        a role constraint their words do not contain, which is approximating a judgment to
+        fit a schema rather than fixing the schema.
+
+        Naming both a resource and a role IS rejected: the resource already fixes the role,
+        so a mismatched pair is a case-file mistake and a matching one is noise that reads
+        like a second condition.
+        """
+        if self.kind is not JudgmentKind.SUPERVISOR_ASSIGNED_TO:
+            return self
+        if self.supervision_resource_id is not None and self.supervision_role is not None:
+            raise ValueError(
+                "SUPERVISOR_ASSIGNED_TO takes supervision_resource_id or supervision_role, "
+                "not both: a named resource already determines its role"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _a_ceiling_scope_belongs_to_a_ceiling(self) -> Judgment:
+        """`aircraft_categories` on anything else would be silently ignored."""
+        if self.aircraft_categories and self.kind is not JudgmentKind.AT_MOST_N_AIRCRAFT_ON:
+            raise ValueError(
+                f"{self.kind.value} does not use aircraft_categories; a scope that nothing "
+                "reads would make the judgment look narrower than it is scored"
+            )
+        return self
 
     @model_validator(mode="after")
     def _only_prohibitions_carry_an_exception(self) -> Judgment:
@@ -294,6 +365,8 @@ class Judgment(BaseModel):
             JudgmentKind.SUPERVISION_REQUIRED: ("incident_id", "rule_id"),
             JudgmentKind.UNMET_DEMAND: ("incident_id",),
             JudgmentKind.NO_LAWFUL_PLAN: (),
+            JudgmentKind.AT_MOST_N_AIRCRAFT_ON: ("incident_id", "maximum_aircraft"),
+            JudgmentKind.SUPERVISOR_ASSIGNED_TO: ("incident_id",),
         }
         for field in required[self.kind]:
             if getattr(self, field) is None:

@@ -56,6 +56,7 @@ class Ineligibility(StrEnum):
     NO_DELIVERABLE_MATERIAL = "NO_DELIVERABLE_MATERIAL"
     NO_PAYLOAD = "NO_PAYLOAD"
     WIND_EXCEEDS_LIMIT = "WIND_EXCEEDS_LIMIT"
+    WIND_NOT_REPORTED = "WIND_NOT_REPORTED"
     NO_RECOVERY_BASE = "NO_RECOVERY_BASE"
 
 
@@ -194,35 +195,45 @@ def compute_capacity(
         wing,
     )
     # Wind is a hard limit, checked before anything is computed about the sortie: an
-    # aircraft that may not fly in this wind has no capacity to calculate. None means the
-    # wind was not reported, and an unreported wind cannot be exceeded -- see the field
-    # comment on Incident.sustained_wind_knots.
-    # UNREPORTED WIND IS UNKNOWN, NOT PERMISSIVE -- and the answer is to SAY SO, not to
-    # refuse. This gate stays skipped when no figure was supplied, because a wind limit
-    # genuinely cannot be evaluated against a figure nobody gave. What changes is that the
-    # plan no longer stays silent about it: every incident with unreported wind that
-    # receives aircraft carries an explicit action item. See
-    # `unreported_wind_action_items` in solver/context.py.
+    # aircraft that may not fly in this wind has no capacity to calculate.
     #
-    # REFUSAL WAS IMPLEMENTED FIRST AND REVERTED, which is worth recording because the
-    # reason was evidence rather than preference. This codebase already refuses on missing
-    # data elsewhere -- a blank approved-aircraft cell yields REFILL_COMPATIBILITY_UNKNOWN
-    # -- so refusing here was the consistent choice, and it removed the measured bias
-    # completely: fires with unreported wind went from receiving aircraft 68% of the time to
-    # 0%.
+    # UNREPORTED WIND IS UNKNOWN, NOT PERMISSIVE. `None` means nobody filed an observation,
+    # and for two rounds this gate was simply skipped in that case, on the reasoning that a
+    # limit cannot be evaluated against a figure nobody gave. That made absence of data the
+    # most permissive input in the model: a fire with no observation was worked 68% of the
+    # time against 57% for a fire with a figure.
     #
-    # It also contradicted an SME judgment. Seed 118's SYN-INC-02 is the priority 1 fire and
-    # reports no wind, and the SME's judgment 1 is to keep the foreign-government tanker
-    # committed to it. Refusal grounded that aircraft for want of an observation its own
-    # crew is overhead to make. A model that refuses to plan for a fire because nobody has
-    # filed a weather report is wrong in a way that gets the tool ignored, and the SME
-    # judgment is the higher authority.
+    # BLANKET REFUSAL WAS IMPLEMENTED FIRST AND REVERTED. It removed the bias outright, 68%
+    # to 0%, and matched how this codebase treats missing data elsewhere -- a blank
+    # approved-aircraft cell yields REFILL_COMPATIBILITY_UNKNOWN and refuses. It also
+    # grounded the foreign-government tanker on seed 118 that SME judgment 1 keeps committed
+    # to its fire, because that fire reports no wind. Refusing to plan for a fire until
+    # somebody files a weather report is wrong in a way that gets the tool ignored.
     #
-    # So the bias metric does NOT go to zero under this fix, by design. The defect was never
-    # that those fires get worked; it was that the resulting plan read as wind-compliant. The
-    # measurement that goes to zero is the one that matters: assignments to an
-    # unreported-wind fire with nothing in the plan saying so.
-    if incident.sustained_wind_knots is not None:
+    # THE DISTINCTION THAT RESOLVES BOTH is not mine. I considered it when reverting and
+    # rejected it as inventing policy. The expert then stated it themselves, in seed 109
+    # judgment 3: "I would not LAUNCH the largest retardant package toward it merely because
+    # the system cannot prove that the wind exceeds a limit." Seed 118's tanker was already
+    # over its fire; seed 109's package would be launched into one nobody has looked at. So:
+    #
+    #   already committed to THIS incident -> keeps working, and the plan says the wind was
+    #       never evaluated (see `unreported_wind_action_items` in solver/context.py)
+    #   anything else -> refused, because launching new capacity into weather nobody has
+    #       reported is a decision a human should make, not one an optimizer should infer
+    #       from the absence of a number
+    #
+    # THIS RESTS ON A JUDGMENT THE EXPERT HAS NOT ADOPTED. Seed 109 judgment 3 is
+    # PENDING_SME_ADOPTION -- drafted in their voice by an assistant, not confirmed by them.
+    # It is recorded here so that if they reject it, this gate is what comes out.
+    if incident.sustained_wind_knots is None:
+        if aircraft.assigned_incident_id != incident.incident_id:
+            return reject(
+                Ineligibility.WIND_NOT_REPORTED,
+                f"no sustained wind reported for {incident.incident_id}; "
+                f"{aircraft.aircraft_id} is not already committed there, and new capacity "
+                "is not launched into unevaluated weather",
+            )
+    else:
         wind_limit = params.max_wind_knots(category)
         if incident.sustained_wind_knots > wind_limit:
             return reject(

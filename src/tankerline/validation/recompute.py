@@ -257,9 +257,21 @@ def recompute_capacity(
 
     # Wind, re-derived here rather than read from the solver's capacity object. An
     # aircraft that may not fly this wind delivers nothing, so its capacity is zero rather
-    # than whatever the timing arithmetic would otherwise produce. None means the wind was
-    # not reported, and an unreported wind cannot be exceeded.
-    if incident.sustained_wind_knots is not None:
+    # than whatever the timing arithmetic would otherwise produce.
+    #
+    # No reported figure is a REFUSAL for new capacity and a PASS for an aircraft already
+    # committed to this incident. Stated from the rule rather than copied from
+    # capacity.py: an optimizer must not read the absence of an observation as permission
+    # to launch, but nor should it ground a crew already overhead for want of a report
+    # they are in the best position to make. Whether this is the right rule at all rests
+    # on seed 109 judgment 3, which the expert has not yet adopted.
+    if incident.sustained_wind_knots is None:
+        if aircraft.assigned_incident_id != incident.incident_id:
+            return nothing(
+                f"no sustained wind reported for {incident.incident_id} and "
+                f"{aircraft.aircraft_id} is not already committed there"
+            )
+    else:
         wind_limit = params.max_wind_knots(category)
         if incident.sustained_wind_knots > wind_limit:
             return nothing(

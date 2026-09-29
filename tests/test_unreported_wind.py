@@ -26,7 +26,13 @@ from tankerline.generator.synthetic import generate_scenario
 from tankerline.run import run_allocation
 from tankerline.solver.context import WIND_NOT_REPORTED_RULE_ID
 
-SWEEP = range(40)
+# WIDENED FROM 40 TO THE FULL CORPUS when unreported wind stopped being a pass for new
+# capacity. Once only already-committed aircraft may work a fire nobody has reported wind
+# for, the population this test measures shrank from dozens to a handful, and 40 seeds no
+# longer cleared the vacuity guard below. The guard is the point of the test, so the sample
+# grew rather than the bar dropping: 120 seeds yield 18 worked unreported-wind fires in the
+# optimized engine and 17 in the baseline.
+SWEEP = range(120)
 
 
 def _flagged(plan) -> set[str]:
@@ -103,3 +109,95 @@ def test_the_flag_says_the_plan_is_not_evidence_of_compliance(params, ruleset) -
         )
         return
     pytest.fail("no unreported-wind flag appeared in the whole sweep")
+
+
+# ------------------------------------------------------ committed vs launched
+#
+# Unreported wind refuses NEW capacity and passes an aircraft already committed to that
+# incident. The distinction is the expert's, from seed 109 judgment 3, which is
+# PENDING_SME_ADOPTION -- if they reject it, these tests are what come out with it.
+
+
+@pytest.mark.parametrize("engine", ["optimized_plan", "baseline_plan"])
+def test_no_new_capacity_is_launched_into_unreported_wind(engine, params, ruleset) -> None:
+    """Every aircraft working a fire nobody reported wind for was ALREADY working it."""
+    launched: list[tuple[int, str, str]] = []
+    committed = 0
+    for seed in SWEEP:
+        scenario = generate_scenario(seed)
+        plan = getattr(run_allocation(scenario, params, ruleset), engine)
+        blind = {i.incident_id for i in scenario.incidents if i.sustained_wind_knots is None}
+        for assignment in plan.assignments:
+            if assignment.incident_id not in blind:
+                continue
+            aircraft = scenario.aircraft_by_id(assignment.aircraft_id)
+            if aircraft.assigned_incident_id == assignment.incident_id:
+                committed += 1
+            else:
+                launched.append((seed, assignment.aircraft_id, assignment.incident_id))
+
+    assert committed >= 5, (
+        f"only {committed} committed aircraft worked an unreported-wind fire across "
+        f"{len(SWEEP)} seeds; this test would pass vacuously if the rule refused everything"
+    )
+    assert not launched, f"launched into unevaluated weather: {launched[:5]}"
+
+
+def test_an_aircraft_already_committed_keeps_working_its_blind_fire(params, ruleset) -> None:
+    """Seed 118, the case that made blanket refusal wrong.
+
+    SYN-INC-02 is the priority 1 fire and reports no wind. SYN-AC-004 is already on it and
+    is on the incident's no-divert list. An SME judgment keeps it there; blanket refusal
+    grounded it for want of an observation its own crew is overhead to make.
+    """
+    scenario = generate_scenario(118)
+    incident = scenario.incident("SYN-INC-02")
+    aircraft = scenario.aircraft_by_id("SYN-AC-004")
+    assert incident.sustained_wind_knots is None, "the fixture this test reads has changed"
+    assert aircraft.assigned_incident_id == "SYN-INC-02"
+
+    plan = run_allocation(scenario, params, ruleset).optimized_plan
+    here = {a.aircraft_id for a in plan.assignments_for("SYN-INC-02")}
+    assert "SYN-AC-004" in here, (
+        "the committed tanker was grounded by a weather report nobody filed"
+    )
+    assert "SYN-INC-02" in _flagged(plan), "kept working, but the plan says nothing about the wind"
+
+
+def test_the_refusal_is_reported_as_unreported_wind_not_as_something_else(params) -> None:
+    """The reason a dispatcher reads has to be the real one.
+
+    Both halves in one test on one scenario, so the committed aircraft proves the refusal
+    is about commitment rather than about the incident being unreachable.
+    """
+    from tankerline.capacity import Ineligibility, compute_capacity
+    from tankerline.resolve import allocatable_states
+    from tankerline.timeline import resolve_all_light_windows
+
+    scenario = generate_scenario(118)
+    incident = scenario.incident("SYN-INC-02")
+    assert incident.sustained_wind_knots is None
+
+    states = allocatable_states(scenario)
+    light = resolve_all_light_windows(scenario, params)[incident.incident_id]
+
+    reasons: dict[bool, set] = {}
+    for state in states:
+        capacity = compute_capacity(
+            state,
+            incident,
+            scenario.sites,
+            light,
+            scenario.window_end,
+            params,
+        )
+        already = state.aircraft.assigned_incident_id == incident.incident_id
+        reasons.setdefault(already, set()).add(capacity.ineligibility)
+
+    assert Ineligibility.WIND_NOT_REPORTED in reasons[False], (
+        "an aircraft being launched at a fire with no wind report was refused for some "
+        f"other reason, or not refused at all: {reasons[False]}"
+    )
+    assert Ineligibility.WIND_NOT_REPORTED not in reasons[True], (
+        "an aircraft already committed to the fire was refused for unreported wind"
+    )

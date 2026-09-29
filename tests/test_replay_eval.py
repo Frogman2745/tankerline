@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import pytest
 
-from tankerline.domain.enums import AircraftCategory
+from tankerline.domain.enums import AircraftCategory, SupervisionRole
 from tankerline.generator.synthetic import generate_scenario
 from tankerline.replay.case import (
     Authorship,
@@ -980,4 +980,260 @@ def test_the_expert_voice_cannot_be_attributed_directly_to_the_expert():
             author=Authorship.SME_VIA_ASSISTANT,
             drafting_method=DraftingMethod.ASSISTANT_DRAFTED,
             review_status=ReviewStatus.UNREVIEWED,
+        )
+
+
+# ------------------------------------------------- ceilings and supervision assignments
+#
+# Both kinds were added after scoring ten SME judgments showed the vocabulary could not
+# state them. Seed 13 is no use here: it assigns nobody supervision and never mixes
+# aircraft categories on one fire, so every test below would pass vacuously. Seeds 109 and
+# 141 do both, and each test asserts the shape it depends on before trusting the outcome.
+
+
+@pytest.fixture(scope="module")
+def seed109():
+    scenario = generate_scenario(109)
+    return scenario, run_allocation(scenario)
+
+
+@pytest.fixture(scope="module")
+def seed141():
+    scenario = generate_scenario(141)
+    return scenario, run_allocation(scenario)
+
+
+def test_at_most_n_aircraft_on_scores_both_ways(seed109):
+    scenario, result = seed109
+    incident_id = "SYN-INC-00"
+    count = len(result.optimized_plan.assignments_for(incident_id))
+    assert count > 1, "this test is vacuous unless the fire is actually stacked"
+
+    at_ceiling, observed = score_judgment(
+        judgment(
+            JudgmentKind.AT_MOST_N_AIRCRAFT_ON,
+            incident_id=incident_id,
+            maximum_aircraft=count,
+        ),
+        scenario,
+        result,
+    )
+    assert at_ceiling is Outcome.AGREED
+    assert str(count) in observed
+
+    over_ceiling, _ = score_judgment(
+        judgment(
+            JudgmentKind.AT_MOST_N_AIRCRAFT_ON,
+            incident_id=incident_id,
+            maximum_aircraft=count - 1,
+        ),
+        scenario,
+        result,
+    )
+    assert over_ceiling is Outcome.DISAGREED
+
+
+def _a_mixed_fire_with_a_vlat():
+    """The first fire in the corpus carrying a VLAT alongside something else.
+
+    SEARCHED RATHER THAN HARD-CODED because the first version of this test pinned seed 109
+    INC-00, and the unreported-wind rule later removed the VLAT from that fire -- the test
+    then failed on its own vacuity guard rather than on the behaviour it covers. The guard
+    did its job; pinning a second incident would only queue up the same failure.
+    """
+    for seed in range(40):
+        scenario = generate_scenario(seed)
+        result = run_allocation(scenario)
+        for incident in scenario.incidents:
+            here = result.optimized_plan.assignments_for(incident.incident_id)
+            vlats = [
+                a
+                for a in here
+                if scenario.aircraft_by_id(a.aircraft_id).aircraft_category is AircraftCategory.VLAT
+            ]
+            if 0 < len(vlats) < len(here):
+                return scenario, result, incident.incident_id, len(vlats)
+    raise AssertionError("no mixed fire with a VLAT anywhere in 40 seeds")
+
+
+def test_a_scoped_ceiling_counts_only_the_scoped_categories():
+    """The scope must do work, or a ceiling on LARGE aircraft is just a ceiling on aircraft."""
+    scenario, result, incident_id, vlats = _a_mixed_fire_with_a_vlat()
+
+    scoped, observed = score_judgment(
+        judgment(
+            JudgmentKind.AT_MOST_N_AIRCRAFT_ON,
+            incident_id=incident_id,
+            maximum_aircraft=vlats,
+            aircraft_categories=(AircraftCategory.VLAT,),
+        ),
+        scenario,
+        result,
+    )
+    assert scoped is Outcome.AGREED
+    assert "VLAT" in observed
+
+    # Same ceiling, no scope: now every airframe counts and the plan busts it.
+    unscoped, _ = score_judgment(
+        judgment(
+            JudgmentKind.AT_MOST_N_AIRCRAFT_ON,
+            incident_id=incident_id,
+            maximum_aircraft=vlats,
+        ),
+        scenario,
+        result,
+    )
+    assert unscoped is Outcome.DISAGREED
+
+
+def test_a_ceiling_of_zero_says_nothing_goes_there(seed141):
+    """Zero is a real ceiling, not a missing operand -- hence ge=0 rather than ge=1."""
+    scenario, result = seed141
+    plan = result.optimized_plan
+    empty = next(
+        i.incident_id for i in scenario.incidents if not plan.assignments_for(i.incident_id)
+    )
+    worked = next(i.incident_id for i in scenario.incidents if plan.assignments_for(i.incident_id))
+
+    left_alone, _ = score_judgment(
+        judgment(JudgmentKind.AT_MOST_N_AIRCRAFT_ON, incident_id=empty, maximum_aircraft=0),
+        scenario,
+        result,
+    )
+    assert left_alone is Outcome.AGREED
+
+    stacked, _ = score_judgment(
+        judgment(JudgmentKind.AT_MOST_N_AIRCRAFT_ON, incident_id=worked, maximum_aircraft=0),
+        scenario,
+        result,
+    )
+    assert stacked is Outcome.DISAGREED
+
+
+def test_supervisor_assigned_to_matches_a_named_resource(seed109):
+    scenario, result = seed109
+    plan = result.optimized_plan
+    incident_id = "SYN-INC-00"
+    here = {
+        s.supervision_resource_id
+        for s in plan.supervision_assignments
+        if s.incident_id == incident_id
+    }
+    elsewhere = {
+        s.supervision_resource_id
+        for s in plan.supervision_assignments
+        if s.incident_id != incident_id
+    } - here
+    assert here and elsewhere, "needs a supervisor here and a different one elsewhere"
+
+    named, observed = score_judgment(
+        judgment(
+            JudgmentKind.SUPERVISOR_ASSIGNED_TO,
+            incident_id=incident_id,
+            supervision_resource_id=sorted(here)[0],
+        ),
+        scenario,
+        result,
+    )
+    assert named is Outcome.AGREED
+    assert sorted(here)[0] in observed
+
+    wrong_one, _ = score_judgment(
+        judgment(
+            JudgmentKind.SUPERVISOR_ASSIGNED_TO,
+            incident_id=incident_id,
+            supervision_resource_id=sorted(elsewhere)[0],
+        ),
+        scenario,
+        result,
+    )
+    assert wrong_one is Outcome.DISAGREED
+
+
+def test_supervisor_assigned_to_matches_any_resource_of_a_role(seed141):
+    """Seed 141's INC-04 asks for an ATGS by name and the solver sends an ASM.
+
+    The role form is what makes that visible: the bare form agrees because somebody is
+    there, and only the role form disagrees.
+    """
+    scenario, result = seed141
+    plan = result.optimized_plan
+    incident_id = "SYN-INC-04"
+    roles = {
+        scenario.supervision_resource(s.supervision_resource_id).supervision_role
+        for s in plan.supervision_assignments
+        if s.incident_id == incident_id
+    }
+    assert roles == {SupervisionRole.ASM}, "the fixture this test reads has changed"
+
+    present, observed = score_judgment(
+        judgment(
+            JudgmentKind.SUPERVISOR_ASSIGNED_TO,
+            incident_id=incident_id,
+            supervision_role=SupervisionRole.ASM,
+        ),
+        scenario,
+        result,
+    )
+    assert present is Outcome.AGREED
+    assert "ASM" in observed
+
+    absent, _ = score_judgment(
+        judgment(
+            JudgmentKind.SUPERVISOR_ASSIGNED_TO,
+            incident_id=incident_id,
+            supervision_role=SupervisionRole.ATGS,
+        ),
+        scenario,
+        result,
+    )
+    assert absent is Outcome.DISAGREED
+
+
+def test_the_bare_supervision_form_separates_covered_from_uncovered(seed141):
+    """Not vacuous: on this seed three of six fires have nobody overhead."""
+    scenario, result = seed141
+    plan = result.optimized_plan
+    covered = {s.incident_id for s in plan.supervision_assignments}
+    uncovered = {i.incident_id for i in scenario.incidents} - covered
+    assert covered and uncovered, "needs one of each for the bare form to mean anything"
+
+    yes, _ = score_judgment(
+        judgment(JudgmentKind.SUPERVISOR_ASSIGNED_TO, incident_id=sorted(covered)[0]),
+        scenario,
+        result,
+    )
+    assert yes is Outcome.AGREED
+
+    no, observed = score_judgment(
+        judgment(JudgmentKind.SUPERVISOR_ASSIGNED_TO, incident_id=sorted(uncovered)[0]),
+        scenario,
+        result,
+    )
+    assert no is Outcome.DISAGREED
+    assert "nobody" in observed
+
+
+def test_a_supervision_judgment_cannot_name_both_a_resource_and_a_role():
+    with pytest.raises(ValueError, match="not both"):
+        Judgment(
+            kind=JudgmentKind.SUPERVISOR_ASSIGNED_TO,
+            author=Authorship.ENGINEER,
+            rationale="x",
+            incident_id="SYN-INC-00",
+            supervision_resource_id="SYN-SUP-00",
+            supervision_role=SupervisionRole.ATGS,
+        )
+
+
+def test_a_ceiling_scope_cannot_ride_on_another_kind():
+    """A scope nothing reads would make a judgment look narrower than it is scored."""
+    with pytest.raises(ValueError, match="aircraft_categories"):
+        Judgment(
+            kind=JudgmentKind.INCIDENT_RECEIVES_AT_LEAST,
+            author=Authorship.ENGINEER,
+            rationale="x",
+            incident_id="SYN-INC-00",
+            minimum_aircraft=1,
+            aircraft_categories=(AircraftCategory.VLAT,),
         )
