@@ -8,9 +8,22 @@ provenance:
   counts_as_direct_unassisted_sme_judgment: false
 ```
 
-These judgments were drafted in the SME's voice by an assistant and have **not** been
-adopted by the SME. They must be excluded from any headline expert-agreement metric
-and reported only in their own bucket.
+These judgments were drafted in the SME's voice by an assistant. Except where the adoption
+log below says otherwise, they have **not** been adopted by the SME. They must be excluded
+from any headline expert-agreement metric and reported only in their own bucket.
+
+## Adoption log
+
+The judgment text above is left exactly as drafted. Adoption is recorded here rather than by
+editing it, so that what the SME approved stays distinguishable from what was put to them.
+
+| Date | Judgment | Status | SME's own words |
+|---|---|---|---|
+| 2026-09-29 | Seed 109, judgment 3 (unreported wind at INC-00) | SME_APPROVED | "An aircraft already overhead has crew observing conditions; launching new capacity into unreported wind is committing blind." |
+
+Still open: seed 109 judgment 4 turns on whether "large delivery aircraft" includes
+multi-engine airtankers or only VLATs and MAFFS. It is encoded on the broader reading and
+disagrees there; on the narrower one it would agree at the boundary.
 
 ---
 
