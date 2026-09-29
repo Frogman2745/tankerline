@@ -201,3 +201,62 @@ def test_the_refusal_is_reported_as_unreported_wind_not_as_something_else(params
     assert Ineligibility.WIND_NOT_REPORTED not in reasons[True], (
         "an aircraft already committed to the fire was refused for unreported wind"
     )
+
+
+def test_being_committed_elsewhere_does_not_buy_passage_into_a_blind_fire(params) -> None:
+    """A crew overhead one fire observes that fire and no other.
+
+    This is the SME's own reasoning for the exception, and it is what makes the exception
+    scoped to the aircraft's OWN incident rather than to committed aircraft generally. If
+    it were "committed aircraft are exempt", an aircraft busy on a fire with a good weather
+    report could be pulled into one nobody has looked at, which is exactly the blind
+    commitment the rule exists to prevent.
+    """
+    from tankerline.capacity import Ineligibility, compute_capacity
+    from tankerline.resolve import allocatable_states
+    from tankerline.timeline import resolve_all_light_windows
+
+    checked = 0
+    by_wind = 0
+    for seed in range(40):
+        scenario = generate_scenario(seed)
+        blind = [i for i in scenario.incidents if i.sustained_wind_knots is None]
+        if not blind:
+            continue
+        light = resolve_all_light_windows(scenario, params)
+        for state in allocatable_states(scenario):
+            committed_to = state.aircraft.assigned_incident_id
+            if not committed_to:
+                continue
+            for incident in blind:
+                if incident.incident_id == committed_to:
+                    continue
+                capacity = compute_capacity(
+                    state,
+                    incident,
+                    scenario.sites,
+                    light[incident.incident_id],
+                    scenario.window_end,
+                    params,
+                )
+                checked += 1
+                # NOT "refused for unreported wind" -- refused AT ALL. An aircraft can fail
+                # an earlier gate (night capability, duty, range) and never reach the wind
+                # check, and that is a refusal too. Asserting the specific reason made this
+                # test fail on seed 0 for an aircraft that was not night capable, which is
+                # not a hole in the rule.
+                assert not capacity.eligible, (
+                    f"seed {seed}: {state.aircraft_id} is committed to {committed_to} and "
+                    f"was found ELIGIBLE at blind {incident.incident_id}"
+                )
+                if capacity.ineligibility is Ineligibility.WIND_NOT_REPORTED:
+                    by_wind += 1
+
+    assert checked >= 10, (
+        f"only {checked} committed-elsewhere/blind-fire pairs across 40 seeds; this test "
+        "would pass vacuously on a corpus without them"
+    )
+    assert by_wind >= 5, (
+        f"{checked} pairs checked but only {by_wind} were refused for unreported wind; the "
+        "rest failed earlier gates, so this test would pass with the wind rule deleted"
+    )

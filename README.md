@@ -782,10 +782,15 @@ The bias now runs the safe way round: a fire nobody has reported wind for is wor
 often than one with a figure, and the fires still worked are exactly those that already have
 an aircraft on them — every one of them flagged.
 
-**This rests on a judgment the expert has not adopted.** Seed 109 judgment 3 is
-`PENDING_SME_ADOPTION` — drafted in their voice by an assistant, not confirmed by them. If
-they reject it, this gate is what comes out, and the tests in `tests/test_unreported_wind.py`
-go with it.
+**The SME adopted this on 2026-09-29**, and gave a better reason for it than the one that
+was here before: *"An aircraft already overhead has crew observing conditions; launching new capacity into unreported wind is committing blind."* The exception is not a procedural allowance for an aircraft
+that happens to be committed — it is that the crew is **there**, observing conditions the
+model has no figure for. That is also why it is scoped to the aircraft's own incident: a
+crew overhead one fire observes that fire and no other.
+
+**It does not move the headline, and it should not.** Approving a rule after being shown it
+is not the same as judging a scenario without seeing the answer, which is the whole point of
+`describe`. Expert agreement stays NOT YET MEASURED.
 
 **NOT FIXED — the objective does not penalise delivering far beyond a fire's capacity.**
 Gallons past the cap score zero, so the optimizer is *indifferent* to overshoot rather than
