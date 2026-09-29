@@ -264,7 +264,8 @@ def recompute_capacity(
     # capacity.py: an optimizer must not read the absence of an observation as permission
     # to launch, but nor should it ground a crew already overhead for want of a report
     # they are in the best position to make -- the crew is there, observing the conditions
-    # the model has no figure for. Adopted by the SME 2026-09-29 as seed 109 judgment 3.
+    # the model has no figure for. Endorsed by the SME 2026-09-29 as seed 109 judgment 3;
+    # the supporting rationale was relayed by them, not written by them.
     if incident.sustained_wind_knots is None:
         if aircraft.assigned_incident_id != incident.incident_id:
             return nothing(

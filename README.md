@@ -782,13 +782,21 @@ The bias now runs the safe way round: a fire nobody has reported wind for is wor
 often than one with a figure, and the fires still worked are exactly those that already have
 an aircraft on them — every one of them flagged.
 
-**The SME adopted this on 2026-09-29**, and gave a better reason for it than the one that
-was here before: *"An aircraft already overhead has crew observing conditions; launching new capacity into unreported wind is committing blind."* The exception is not a procedural allowance for an aircraft
-that happens to be committed — it is that the crew is **there**, observing conditions the
-model has no figure for. That is also why it is scoped to the aircraft's own incident: a
-crew overhead one fire observes that fire and no other.
+**The SME endorsed this on 2026-09-29**, with a supporting rationale that explains the
+asymmetry better than the one that was here before: *"An aircraft already overhead has crew observing conditions; launching new capacity into unreported wind is committing blind."* The exception is not a
+procedural allowance for an aircraft that happens to be committed — it is that the crew is
+**there**, observing conditions the model has no figure for. That is also why it is scoped
+to the aircraft's own incident: a crew overhead one fire observes that fire and no other.
 
-**It does not move the headline, and it should not.** Approving a rule after being shown it
+**That rationale is not the SME's wording, and this README said it was.** An assistant
+advising them wrote it; they relayed and endorsed it. I recorded it as their own words here,
+in the code and in the eval data. Endorsing a sentence and composing one are different acts,
+and conflating them inflates exactly the thing this project is careful about. The judgment
+now carries `sme_quote_relayed`, and `Judgment` rejects any rationale that claims expert
+authorship without a recorded message containing it — see
+`_sme_authored_text_needs_a_recorded_message`.
+
+**It does not move the headline, and it should not.** Endorsing a rule after being shown it
 is not the same as judging a scenario without seeing the answer, which is the whole point of
 `describe`. Expert agreement stays NOT YET MEASURED.
 

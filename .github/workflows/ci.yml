@@ -25,7 +25,13 @@ jobs:
     name: Lint and test
     runs-on: ubuntu-latest
     steps:
+      # FULL HISTORY, not the default single commit. tests/test_commit_claims.py reads the
+      # log to check that a commit claiming to encode or score judgments actually changed
+      # the judgment data. With fetch-depth 1 it sees one commit, and its own guard fails
+      # rather than passing on an empty history.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-python@v5
         with:

@@ -86,6 +86,11 @@ def format_report(report: ReplayReport, show_disagreements: int = 20) -> str:
                     f"{'':<9} {bucket.unscoreable} unscoreable "
                     "(the case names something the scenario does not contain)"
                 )
+            if bucket.scope_ambiguous:
+                lines.append(
+                    f"{'':<9} {bucket.scope_ambiguous} excluded as SCOPE AMBIGUOUS "
+                    "(two readings, awaiting the expert -- listed below)"
+                )
         lines.append("")
 
     lines.append("-" * 66)
@@ -127,12 +132,36 @@ def format_report(report: ReplayReport, show_disagreements: int = 20) -> str:
                 f"Counts until there are {MIN_SCENARIOS_FOR_A_PERCENTAGE}."
             )
 
+    # SCOPE_AMBIGUOUS is NOT a disagreement and gets its own section. It used to fall into
+    # this list, because the filter was "anything that is not AGREED" -- which printed an
+    # open question under a heading that calls it a disagreement, the one reading of it that
+    # is definitely wrong.
     disagreements = [
         s
         for bucket in report.buckets.values()
         for s in bucket.scored
-        if s.outcome is not Outcome.AGREED
+        if s.outcome not in (Outcome.AGREED, Outcome.SCOPE_AMBIGUOUS)
     ]
+    ambiguous = [
+        s
+        for bucket in report.buckets.values()
+        for s in bucket.scored
+        if s.outcome is Outcome.SCOPE_AMBIGUOUS
+    ]
+    if ambiguous:
+        lines.append("")
+        lines.append(f"Unresolved, awaiting the expert ({len(ambiguous)}):")
+        lines.append("Counted as neither agreement nor disagreement. Each of these has two")
+        lines.append("defensible readings, and choosing one would invent the intent.")
+        for scored in ambiguous:
+            judgment = scored.judgment
+            lines.append("")
+            lines.append(
+                f"  [{scored.outcome.value}] {scored.case_id} / {judgment.kind.value} "
+                f"({judgment.author.value})"
+            )
+            lines.append(f"    judgment: {judgment.rationale}")
+            lines.append(f"    both ways: {scored.observed}")
     if disagreements:
         lines.append("")
         lines.append(f"Disagreements and broken cases ({len(disagreements)}):")

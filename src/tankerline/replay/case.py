@@ -103,6 +103,37 @@ SME_REVIEWED_ASSISTED_JUDGMENTS = "SME_REVIEWED_ASSISTED_JUDGMENTS"
 PENDING_SME_ADOPTION_JUDGMENTS = "PENDING_SME_ADOPTION_JUDGMENTS"
 
 
+#: Phrases that assert the expert COMPOSED the words that follow.
+#:
+#: DELIBERATELY NARROW, and the first draft was not. It matched a bare "their words", which
+#: fired on a rationale saying a role constraint was something "their words do not contain"
+#: -- a statement that the expert did NOT say a thing, flagged as a claim that they did. A
+#: detector that cries wolf gets deleted by the next person in a hurry, so this one matches
+#: only claim-shaped constructions and accepts that a determined paraphrase slips past. It
+#: catches the phrasing that actually caused the error, which was "in their own words".
+SME_AUTHORSHIP_CLAIMS = (
+    "own words",
+    "quoting the sme",
+    "quoting the expert",
+    "verbatim from the sme",
+    "verbatim from the expert",
+)
+
+
+def _squash(value: str) -> str:
+    """Whitespace-insensitive, case-insensitive text for containment checks."""
+    return " ".join(value.split()).casefold()
+
+
+def _claims_sme_authorship(rationale: str) -> str | None:
+    """The claim phrase this rationale uses, if it makes one."""
+    squashed = _squash(rationale)
+    for phrase in SME_AUTHORSHIP_CLAIMS:
+        if phrase in squashed:
+            return phrase
+    return None
+
+
 class ConditionKind(StrEnum):
     """The closed vocabulary of exceptions a judgment may carry.
 
@@ -244,6 +275,37 @@ class Judgment(BaseModel):
     supervision_resource_id: str | None = None
     supervision_role: SupervisionRole | None = None
 
+    #: A SECOND reading of `aircraft_categories`, when the judgment's own words do not
+    #: settle which airframes it covers. Scoring then reports BOTH and commits to neither.
+    #:
+    #: The alternative to this field is picking a reading, and picking is inventing intent.
+    #: Seed 109 judgment 4 refuses "four or five heavy delivery aircraft" over one fire and
+    #: its rationale names "three VLATs and two MAFFS"; those two phrases imply different
+    #: scopes and different outcomes. Nobody has adopted the judgment, so there is no
+    #: intent to recover -- only a question to put to the expert.
+    alternative_aircraft_categories: tuple[AircraftCategory, ...] = ()
+
+    #: The verbatim message received FROM the SME, and when. Required whenever the
+    #: rationale is credited to them -- see `_sme_authored_text_needs_a_recorded_message`.
+    sme_quote: str | None = None
+    sme_date: str | None = None
+
+    #: ASSISTANT_DRAFTED **and** SME_RELAYED: the SME sent `sme_quote`, but did not compose
+    #: its wording -- they forwarded something an assistant elsewhere wrote.
+    #:
+    #: ADDED AFTER GETTING THIS EXACTLY WRONG. The SME relayed a rationale for the
+    #: unreported-wind rule and I recorded it as their own words, in the judgment, the code
+    #: comment and the README. Their advisor's AI wrote it. They endorsed the reasoning,
+    #: which is real and worth recording -- but endorsing a sentence and composing one are
+    #: different acts, and I had collapsed them.
+    #:
+    #: It is a property of the MESSAGE, not of `drafting_method`: the judgment's own
+    #: rationale still has whatever provenance it had, and this says only that the quoted
+    #: message reached the repository through the expert rather than from their pen. A
+    #: relayed quote is evidence of what they endorse and NOT evidence of how they reason,
+    #: and those are worth different amounts.
+    sme_quote_relayed: bool = False
+
     @property
     def counts_as_direct_unassisted_sme_judgment(self) -> bool:
         """The only judgments that may feed the headline expert-agreement figure."""
@@ -309,6 +371,28 @@ class Judgment(BaseModel):
         return self
 
     @model_validator(mode="after")
+    def _an_alternative_scope_belongs_to_a_ceiling_and_must_differ(self) -> Judgment:
+        """Two readings, or none. An alternative equal to the primary is not an ambiguity."""
+        if not self.alternative_aircraft_categories:
+            return self
+        if self.kind is not JudgmentKind.AT_MOST_N_AIRCRAFT_ON:
+            raise ValueError(
+                f"{self.kind.value} does not use alternative_aircraft_categories; only a "
+                "ceiling has a scope for a second reading to disagree about"
+            )
+        if not self.aircraft_categories:
+            raise ValueError(
+                "alternative_aircraft_categories needs aircraft_categories to be an "
+                "alternative TO; a lone alternative is just the scope"
+            )
+        if set(self.alternative_aircraft_categories) == set(self.aircraft_categories):
+            raise ValueError(
+                "the alternative scope is identical to the primary one, so nothing is "
+                "ambiguous and scoring it twice would report a disagreement with itself"
+            )
+        return self
+
+    @model_validator(mode="after")
     def _authorship_and_drafting_agree(self) -> Judgment:
         """A direct SME judgment may not have been drafted by an assistant.
 
@@ -351,6 +435,73 @@ class Judgment(BaseModel):
                     "whether it is still pending adoption. UNREVIEWED does not distinguish "
                     "them, and the difference is the only thing that makes one worth more."
                 )
+        return self
+
+    @model_validator(mode="after")
+    def _a_relay_flag_needs_a_relayed_message(self) -> Judgment:
+        """`sme_quote_relayed` with no quote says nothing and hides that it says nothing."""
+        if self.sme_quote_relayed and not (self.sme_quote or "").strip():
+            raise ValueError(
+                "sme_quote_relayed is set with no sme_quote to relay; the flag describes a "
+                "message, so without one it records nothing while looking careful"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _sme_authored_text_needs_a_recorded_message(self) -> Judgment:
+        """Words credited to the expert must come from a message somebody can go and read.
+
+        WRITTEN AFTER CREDITING THE EXPERT WITH A SENTENCE THEY DID NOT WRITE. They relayed
+        a rationale their advisor's AI had produced; I recorded it as "in their own words"
+        in the judgment, the code and the README. Nothing objected, because the claim lived
+        in PROSE while the provenance fields said something weaker and entirely correct.
+
+        That is the shape of the failure worth guarding: the structured provenance was
+        right and the sentence beside it was wrong, and a reader believes the sentence. So
+        the check reads the rationale text, not just the fields.
+
+        Two ways in, and both demand the same evidence the config's SME_JUDGMENT values
+        have demanded since `sme_quote` was added there:
+
+        - author=SME written by themselves -- the rationale must be a verbatim span of a
+          recorded message, because a direct expert judgment IS their words.
+        - any rationale CLAIMING expert authorship -- the recorded message must appear in
+          it verbatim, so the claim and the evidence cannot drift apart.
+
+        A quote can still be fabricated. It can no longer be done by accident, which is how
+        this one happened.
+        """
+        claimed = _claims_sme_authorship(self.rationale)
+        direct = (
+            self.author is Authorship.SME
+            and self.drafting_method is DraftingMethod.WRITTEN_BY_AUTHOR
+        )
+        if not (claimed or direct):
+            return self
+
+        quote = (self.sme_quote or "").strip()
+        date = (self.sme_date or "").strip()
+        if not quote or not date:
+            raise ValueError(
+                "this judgment credits its wording to the SME"
+                + (f' (the rationale says "{claimed}")' if claimed else "")
+                + ", but records no sme_quote and sme_date. Either record the message they "
+                "said it in, or stop attributing the words to them. An attribution nobody "
+                "can check is worse than none, because it reads as authority."
+            )
+
+        if direct and _squash(self.rationale) not in _squash(quote):
+            raise ValueError(
+                "an author=SME rationale must be a verbatim span of the recorded message, "
+                "and this one is not. If it paraphrases or extends what they said, it is "
+                "assistant wording: use SME_VIA_ASSISTANT and the matching drafting_method."
+            )
+        if claimed and _squash(quote) not in _squash(self.rationale):
+            raise ValueError(
+                f'the rationale claims SME authorship ("{claimed}") but does not contain '
+                "the recorded message verbatim. Quote what they said inside the rationale, "
+                "so the claim and the evidence cannot drift apart."
+            )
         return self
 
     @model_validator(mode="after")

@@ -33,6 +33,21 @@ class Outcome(StrEnum):
     #: The judgment names something the scenario does not contain. A broken case.
     UNSCOREABLE = "UNSCOREABLE"
 
+    #: The judgment is well-formed but its OPERAND has two defensible readings that score
+    #: differently, so both are reported and neither is counted.
+    #:
+    #: KEPT APART FROM UNSCOREABLE, which means the case is broken and should be repaired.
+    #: This case is not broken and cannot be repaired from here: seed 109 judgment 4 refuses
+    #: "four or five heavy delivery aircraft" over one fire while naming "three VLATs and two
+    #: MAFFS", and nobody has adopted it, so there is no intent to recover. Choosing a
+    #: reading would manufacture the expert's meaning and then score against it, which is the
+    #: failure this whole harness exists to avoid.
+    #:
+    #: It is excluded from `decided` for the same reason a disagreement is not: an
+    #: ambiguous judgment is a QUESTION FOR THE EXPERT, and folding it into either column
+    #: would answer the question by arithmetic.
+    SCOPE_AMBIGUOUS = "SCOPE_AMBIGUOUS"
+
 
 @dataclass(frozen=True)
 class ScoredJudgment:
@@ -64,8 +79,17 @@ class Bucket:
         return sum(1 for s in self.scored if s.outcome is Outcome.UNSCOREABLE)
 
     @property
+    def scope_ambiguous(self) -> int:
+        return sum(1 for s in self.scored if s.outcome is Outcome.SCOPE_AMBIGUOUS)
+
+    @property
     def decided(self) -> int:
-        """Judgments that produced a verdict. A broken case is not a verdict."""
+        """Judgments that produced a verdict.
+
+        A broken case is not a verdict, and neither is a judgment whose operand has two
+        readings -- counting that one either way would settle by arithmetic a question only
+        the expert can settle.
+        """
         return self.agreed + self.disagreed
 
     @property
@@ -95,6 +119,10 @@ class ReplayReport:
     @property
     def unscoreable(self) -> int:
         return sum(b.unscoreable for b in self.buckets.values())
+
+    @property
+    def scope_ambiguous(self) -> int:
+        return sum(b.scope_ambiguous for b in self.buckets.values())
 
 
 # --------------------------------------------------------------------------- scoring
@@ -208,22 +236,38 @@ def score_judgment(
 
         case JudgmentKind.AT_MOST_N_AIRCRAFT_ON:
             here = plan.assignments_for(incident_id)
-            if judgment.aircraft_categories:
-                scope = set(judgment.aircraft_categories)
-                counted = [
-                    a
+            ceiling = judgment.maximum_aircraft or 0
+
+            def _count(categories) -> tuple[int, str]:
+                if not categories:
+                    return len(here), "aircraft"
+                scope = set(categories)
+                counted = sum(
+                    1
                     for a in here
                     if scenario.aircraft_by_id(a.aircraft_id).aircraft_category in scope
-                ]
-                label = "/".join(sorted(c.value for c in scope))
-            else:
-                counted = list(here)
-                label = "aircraft"
-            ceiling = judgment.maximum_aircraft or 0
-            hit = len(counted) <= ceiling
+                )
+                return counted, "/".join(sorted(c.value for c in scope))
+
+            count, label = _count(judgment.aircraft_categories)
+            if not judgment.alternative_aircraft_categories:
+                return (
+                    (Outcome.AGREED if count <= ceiling else Outcome.DISAGREED),
+                    f"{count} {label} here against a ceiling of {ceiling}",
+                )
+
+            # TWO READINGS. Report what each one gives and commit to neither, even when
+            # they happen to agree -- an ambiguity that resolves the same way today can
+            # resolve differently on the next board, and recording it as decided here
+            # would lose the question.
+            alt_count, alt_label = _count(judgment.alternative_aircraft_categories)
+            verdict = lambda n: "within" if n <= ceiling else "over"  # noqa: E731
             return (
-                (Outcome.AGREED if hit else Outcome.DISAGREED),
-                f"{len(counted)} {label} here against a ceiling of {ceiling}",
+                Outcome.SCOPE_AMBIGUOUS,
+                f"ceiling {ceiling}; reading A ({label}) counts {count}, {verdict(count)}; "
+                f"reading B ({alt_label}) counts {alt_count}, {verdict(alt_count)}"
+                + ("; both readings agree" if (count <= ceiling) == (alt_count <= ceiling) else "")
+                + " -- unresolved, awaiting the expert",
             )
 
         case JudgmentKind.SUPERVISOR_ASSIGNED_TO:

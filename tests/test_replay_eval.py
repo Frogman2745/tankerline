@@ -16,9 +16,11 @@ from tankerline.domain.enums import AircraftCategory, SupervisionRole
 from tankerline.generator.synthetic import generate_scenario
 from tankerline.replay.case import (
     Authorship,
+    DraftingMethod,
     Judgment,
     JudgmentKind,
     ReplayCase,
+    ReviewStatus,
     ScenarioRef,
     load_cases,
 )
@@ -39,7 +41,20 @@ def result(scenario):
     return run_allocation(scenario)
 
 
+#: A stand-in for the recorded SME message that author=SME now requires.
+#:
+#: Judgment demands that a directly-authored expert rationale be a verbatim span of a real
+#: message, so every SME fixture needs one. Supplied here rather than in each test: the rule
+#: is about real attribution, and making twenty fixtures restate it would say nothing. The
+#: guard itself is covered by its own tests further down, which construct the failure cases
+#: explicitly instead of going through this helper.
+FIXTURE_SME_MESSAGE = "test fixture -- a recorded message for provenance fixtures"
+
+
 def judgment(kind: JudgmentKind, author: Authorship = Authorship.ENGINEER, **fields) -> Judgment:
+    if author is Authorship.SME and "sme_quote" not in fields:
+        fields.setdefault("sme_quote", FIXTURE_SME_MESSAGE)
+        fields.setdefault("sme_date", "2026-01-01")
     return Judgment(kind=kind, author=author, rationale="test fixture", **fields)
 
 
@@ -286,6 +301,8 @@ def test_a_judgment_missing_its_operands_is_rejected():
             kind=JudgmentKind.UNMET_DEMAND,
             author=Authorship.SME,
             rationale="no incident named",
+            sme_quote="no incident named",
+            sme_date="2026-01-01",
         )
 
     with pytest.raises(ValueError, match="requires 'minimum_aircraft'"):
@@ -477,9 +494,30 @@ def test_the_scorer_can_reach_every_outcome():
     )
     assert outcome is Outcome.UNSCOREABLE
 
-    assert {Outcome.AGREED, Outcome.DISAGREED, Outcome.UNSCOREABLE} == set(Outcome), (
-        "a new Outcome exists that this test does not exercise"
+    # SCOPE_AMBIGUOUS: a well-formed ceiling whose scope has two readings.
+    ambiguous, observed = score_judgment(
+        judgment(
+            JudgmentKind.AT_MOST_N_AIRCRAFT_ON,
+            incident_id=incident,
+            maximum_aircraft=1,
+            aircraft_categories=(
+                AircraftCategory.MULTI_ENGINE_AIRTANKER,
+                AircraftCategory.VLAT,
+            ),
+            alternative_aircraft_categories=(AircraftCategory.VLAT,),
+        ),
+        scenario,
+        result_for(plan_with(assigned=True, rule_status=RequirementStatus.SATISFIED)),
     )
+    assert ambiguous is Outcome.SCOPE_AMBIGUOUS
+    assert "reading A" in observed and "reading B" in observed
+
+    assert {
+        Outcome.AGREED,
+        Outcome.DISAGREED,
+        Outcome.UNSCOREABLE,
+        Outcome.SCOPE_AMBIGUOUS,
+    } == set(Outcome), "a new Outcome exists that this test does not exercise"
 
 
 def test_describe_prints_the_situation_and_not_the_plan():
@@ -701,6 +739,8 @@ def test_an_assistant_drafted_judgment_is_not_counted_as_expert_agreement():
                     else DraftingMethod.WRITTEN_BY_AUTHOR
                 ),
                 review_status=(ReviewStatus.SME_APPROVED if assisted else ReviewStatus.UNREVIEWED),
+                sme_quote=None if assisted else FIXTURE_SME_MESSAGE,
+                sme_date=None if assisted else "2026-01-01",
                 rationale="fixture",
             ),
             outcome=outcome,
@@ -762,6 +802,8 @@ def test_an_assisted_judgment_cannot_be_recorded_as_a_direct_sme_one():
             author=Authorship.SME,
             drafting_method=DraftingMethod.ASSISTANT_DRAFTED,
             rationale="smuggled",
+            sme_quote="smuggled",
+            sme_date="2026-01-01",
         )
 
     # An assistant draft nobody approved is not an expert judgment at all.
@@ -809,6 +851,8 @@ def test_the_assisted_bucket_reports_under_its_own_metric_category():
         kind=JudgmentKind.NO_LAWFUL_PLAN,
         author=Authorship.SME,
         rationale="written unprompted",
+        sme_quote="written unprompted, in a real message",
+        sme_date="2026-01-01",
     )
     assert direct.metric_category == "SME"
     assert direct.counts_as_direct_unassisted_sme_judgment, (
@@ -852,6 +896,8 @@ def test_the_report_prints_every_authorship_bucket():
                     review_status=(
                         ReviewStatus.SME_APPROVED if assisted else ReviewStatus.UNREVIEWED
                     ),
+                    sme_quote=None if assisted else FIXTURE_SME_MESSAGE,
+                    sme_date=None if assisted else "2026-01-01",
                     rationale="fixture",
                 ),
                 outcome=Outcome.AGREED,
@@ -1236,4 +1282,198 @@ def test_a_ceiling_scope_cannot_ride_on_another_kind():
             incident_id="SYN-INC-00",
             minimum_aircraft=1,
             aircraft_categories=(AircraftCategory.VLAT,),
+        )
+
+
+# ------------------------------------------------- attributing words to the expert
+#
+# These exist because I credited the expert with a sentence they did not write. They
+# relayed a rationale their advisor's AI produced and I recorded it as "in their own
+# words" -- in the judgment, in capacity.py and in the README. The structured provenance
+# was correct the whole time; the PROSE beside it was not, and a reader believes the prose.
+
+
+def test_a_rationale_claiming_expert_authorship_needs_a_recorded_message():
+    """The exact defect, reconstructed."""
+    with pytest.raises(ValueError, match="records no sme_quote"):
+        Judgment(
+            kind=JudgmentKind.UNMET_DEMAND,
+            author=Authorship.SME_VIA_ASSISTANT,
+            drafting_method=DraftingMethod.ASSISTANT_DRAFTED_IN_SME_VOICE,
+            review_status=ReviewStatus.SME_APPROVED,
+            incident_id="SYN-INC-00",
+            rationale="Adopted by the SME, in their own words: the wind was never checked.",
+        )
+
+
+def test_a_claimed_quote_must_actually_appear_in_the_rationale():
+    """A recorded message that says something else is not evidence for the claim."""
+    with pytest.raises(ValueError, match="does not contain the recorded message"):
+        Judgment(
+            kind=JudgmentKind.UNMET_DEMAND,
+            author=Authorship.SME_VIA_ASSISTANT,
+            drafting_method=DraftingMethod.ASSISTANT_DRAFTED_IN_SME_VOICE,
+            review_status=ReviewStatus.SME_APPROVED,
+            incident_id="SYN-INC-00",
+            rationale="In their own words: the wind was never checked.",
+            sme_quote="I would hold that aircraft until somebody reports the wind.",
+            sme_date="2026-09-29",
+        )
+
+
+def test_a_claim_backed_by_the_real_message_is_accepted():
+    """The guard must not make honest attribution impossible."""
+    quote = "I would hold that aircraft until somebody reports the wind."
+    judgment = Judgment(
+        kind=JudgmentKind.UNMET_DEMAND,
+        author=Authorship.SME_VIA_ASSISTANT,
+        drafting_method=DraftingMethod.ASSISTANT_DRAFTED_IN_SME_VOICE,
+        review_status=ReviewStatus.SME_APPROVED,
+        incident_id="SYN-INC-00",
+        rationale=f'In their own words: "{quote}"',
+        sme_quote=quote,
+        sme_date="2026-09-29",
+    )
+    assert judgment.sme_quote == quote
+
+
+def test_a_direct_sme_rationale_must_be_a_span_of_a_recorded_message():
+    """author=SME means these ARE their words, so they must appear in a real message."""
+    with pytest.raises(ValueError, match="verbatim span"):
+        Judgment(
+            kind=JudgmentKind.UNMET_DEMAND,
+            author=Authorship.SME,
+            drafting_method=DraftingMethod.WRITTEN_BY_AUTHOR,
+            incident_id="SYN-INC-00",
+            rationale="A tidied-up version of roughly what they meant.",
+            sme_quote="leave it short, the wind's not reported",
+            sme_date="2026-09-29",
+        )
+
+
+def test_a_direct_sme_judgment_with_no_message_at_all_is_refused():
+    with pytest.raises(ValueError, match="records no sme_quote"):
+        Judgment(
+            kind=JudgmentKind.UNMET_DEMAND,
+            author=Authorship.SME,
+            drafting_method=DraftingMethod.WRITTEN_BY_AUTHOR,
+            incident_id="SYN-INC-00",
+            rationale="Leave it short.",
+        )
+
+
+def test_a_relay_flag_with_nothing_relayed_is_refused():
+    with pytest.raises(ValueError, match="no sme_quote to relay"):
+        Judgment(
+            kind=JudgmentKind.UNMET_DEMAND,
+            author=Authorship.SME_VIA_ASSISTANT,
+            drafting_method=DraftingMethod.ASSISTANT_DRAFTED_IN_SME_VOICE,
+            review_status=ReviewStatus.SME_APPROVED,
+            incident_id="SYN-INC-00",
+            rationale="Nothing claimed here.",
+            sme_quote_relayed=True,
+        )
+
+
+def test_the_shipped_relayed_judgment_is_recorded_as_relayed():
+    """Seed 109 judgment 3: endorsed by the expert, worded by somebody else."""
+    relayed = [j for case in load_cases() for j in case.judgments if j.sme_quote_relayed]
+    assert len(relayed) == 1, "expected exactly the unreported-wind endorsement"
+    judgment = relayed[0]
+    assert judgment.review_status is ReviewStatus.SME_APPROVED
+    assert judgment.author is not Authorship.SME, (
+        "a relayed rationale must never be recorded as the expert's own authorship"
+    )
+    assert "committing blind" in (judgment.sme_quote or "")
+
+
+# ----------------------------------------------------------------- ambiguous scope
+
+
+def test_an_ambiguous_scope_is_counted_as_neither_agreement_nor_disagreement(seed109):
+    scenario, result = seed109
+    judgment_ = judgment(
+        JudgmentKind.AT_MOST_N_AIRCRAFT_ON,
+        incident_id="SYN-INC-00",
+        maximum_aircraft=2,
+        aircraft_categories=(AircraftCategory.MULTI_ENGINE_AIRTANKER, AircraftCategory.VLAT),
+        alternative_aircraft_categories=(AircraftCategory.VLAT,),
+    )
+    outcome, observed = score_judgment(judgment_, scenario, result)
+
+    assert outcome is Outcome.SCOPE_AMBIGUOUS
+    assert "reading A" in observed and "reading B" in observed
+    assert "awaiting the expert" in observed
+
+
+def test_an_ambiguous_judgment_does_not_move_the_agreement_rate():
+    """The point of the outcome: it must not be answered by arithmetic."""
+    ambiguous = judgment(
+        JudgmentKind.AT_MOST_N_AIRCRAFT_ON,
+        author=Authorship.ENGINEER,
+        incident_id="SYN-INC-00",
+        maximum_aircraft=1,
+        aircraft_categories=(AircraftCategory.MULTI_ENGINE_AIRTANKER, AircraftCategory.VLAT),
+        alternative_aircraft_categories=(AircraftCategory.VLAT,),
+    )
+    case = ReplayCase(
+        id="ambiguous-only",
+        scenario=ScenarioRef(seed=109),
+        situation="test",
+        judgments=(ambiguous,),
+    )
+
+    report = run_replay((case,))
+    bucket = report.bucket(Authorship.ENGINEER)
+
+    assert bucket.scope_ambiguous == 1
+    assert bucket.decided == 0
+    assert bucket.agreement_rate is None, "an open question must not become a rate"
+    assert report.unscoreable == 0, "ambiguous is not the same as broken"
+
+
+def test_the_report_shows_the_ambiguity_rather_than_dropping_it():
+    """Excluded from the counts, but it must still be on the page."""
+    text = format_report(run_replay(load_cases()))
+    assert "Unresolved, awaiting the expert" in text
+    assert "SCOPE_AMBIGUOUS" in text
+    assert "reading A" in text and "reading B" in text
+
+
+def test_an_ambiguous_judgment_is_not_listed_as_a_disagreement():
+    """It used to be, because the filter was everything-not-agreed."""
+    report = run_replay(load_cases())
+    text = format_report(report)
+    header = [line for line in text.splitlines() if line.startswith("Disagreements")]
+    assert header, "the disagreement section vanished"
+    counted = int(header[0].split("(")[1].split(")")[0])
+    disagreed = sum(b.disagreed + b.unscoreable for b in report.buckets.values())
+    assert counted == disagreed, (
+        f"the disagreement heading counts {counted} but there are {disagreed} "
+        "disagreements and broken cases; an ambiguity has leaked into it"
+    )
+
+
+def test_an_alternative_scope_must_differ_from_the_primary():
+    with pytest.raises(ValueError, match="identical to the primary"):
+        Judgment(
+            kind=JudgmentKind.AT_MOST_N_AIRCRAFT_ON,
+            author=Authorship.ENGINEER,
+            rationale="x",
+            incident_id="SYN-INC-00",
+            maximum_aircraft=2,
+            aircraft_categories=(AircraftCategory.VLAT,),
+            alternative_aircraft_categories=(AircraftCategory.VLAT,),
+        )
+
+
+def test_an_alternative_scope_cannot_ride_on_another_kind():
+    with pytest.raises(ValueError, match="alternative_aircraft_categories"):
+        Judgment(
+            kind=JudgmentKind.INCIDENT_RECEIVES_AT_LEAST,
+            author=Authorship.ENGINEER,
+            rationale="x",
+            incident_id="SYN-INC-00",
+            minimum_aircraft=1,
+            alternative_aircraft_categories=(AircraftCategory.VLAT,),
         )

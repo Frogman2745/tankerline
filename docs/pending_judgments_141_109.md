@@ -17,13 +17,15 @@ from any headline expert-agreement metric and reported only in their own bucket.
 The judgment text above is left exactly as drafted. Adoption is recorded here rather than by
 editing it, so that what the SME approved stays distinguishable from what was put to them.
 
-| Date | Judgment | Status | SME's own words |
-|---|---|---|---|
-| 2026-09-29 | Seed 109, judgment 3 (unreported wind at INC-00) | SME_APPROVED | "An aircraft already overhead has crew observing conditions; launching new capacity into unreported wind is committing blind." |
+| Date | Judgment | Status | Supporting rationale | Who wrote it |
+|---|---|---|---|---|
+| 2026-09-29 | Seed 109, judgment 3 (unreported wind at INC-00) | SME_APPROVED | "An aircraft already overhead has crew observing conditions; launching new capacity into unreported wind is committing blind." | **Not the SME.** Written by an assistant advising them and relayed. Recorded first as their own words, which was an error; corrected 2026-09-29. |
 
 Still open: seed 109 judgment 4 turns on whether "large delivery aircraft" includes
-multi-engine airtankers or only VLATs and MAFFS. It is encoded on the broader reading and
-disagrees there; on the narrower one it would agree at the boundary.
+multi-engine airtankers or only VLATs and MAFFS. **No reading has been chosen.** The
+judgment is encoded with both and scores as `SCOPE_AMBIGUOUS`: the eval reports what each
+reading gives and counts neither, because picking one for an unadopted judgment would invent
+the intent it is supposed to be measuring.
 
 ---
 

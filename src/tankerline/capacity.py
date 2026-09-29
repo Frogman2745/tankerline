@@ -222,18 +222,22 @@ def compute_capacity(
     #       reported is a decision a human should make, not one an optimizer should infer
     #       from the absence of a number
     #
-    # ADOPTED BY THE SME on 2026-09-29, and their reasoning is better than the one this
-    # comment used to carry. In their words:
+    # ENDORSED BY THE SME on 2026-09-29, with this supporting rationale:
     #
     #     "An aircraft already overhead has crew observing conditions;
     #      launching new capacity into unreported wind is committing blind."
     #
-    # The point is not that a committed aircraft has some procedural exemption. It is that
-    # the crew is THERE, looking at the conditions, and is a better weather source than the
-    # empty field the model is reading. Launching an aircraft that is not yet there commits
-    # it to conditions nobody has observed. That is why the two cases differ, and it is why
-    # the exception is scoped to the aircraft's OWN incident rather than to committed
-    # aircraft generally -- a crew overhead one fire observes that fire and no other.
+    # THOSE ARE NOT THE SME'S WORDS. An assistant advising them wrote that sentence and
+    # they relayed it. An earlier version of this comment called it "their reasoning, in
+    # their own words", which was my error: they endorsed it, and endorsing a sentence is
+    # not composing one. What is theirs is the decision that the rule is right. The
+    # judgment records this as sme_quote_relayed; see evals/data/expert_replays.jsonl.
+    #
+    # The rationale is worth keeping whoever wrote it, because it explains the asymmetry
+    # the rule depends on: a crew already overhead is LOOKING at the conditions the model
+    # has no figure for, and an aircraft not yet there would be committed to conditions
+    # nobody has observed. That is also why the exception is scoped to the aircraft's OWN
+    # incident -- a crew overhead one fire observes that fire and no other.
     if incident.sustained_wind_knots is None:
         if aircraft.assigned_incident_id != incident.incident_id:
             return reject(
