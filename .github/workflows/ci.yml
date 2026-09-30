@@ -19,9 +19,6 @@ on:
 env:
   IMAGE: tankerline:ci
   PORT: "8010"
-  # Not a secret: it lives for one CI run, against a container holding
-  # synthetic data that reaches nothing. A real deployment sets its own.
-  API_TOKEN: "ci-smoke-test-token"
 
 jobs:
   test:
@@ -94,17 +91,20 @@ jobs:
       # dropped -- not from a permissive ad-hoc container that proves less.
       - name: Run under the compose security settings
         run: |
-          # A TOKEN IS MANDATORY FOR A CONTAINER, and this job is how that was learned.
-          # With none set the API answers loopback only, and "loopback" inside a container
-          # is the container: the healthcheck reaches it on 127.0.0.1 and passes, while
-          # anything from the host arrives over the bridge gateway (172.17.0.1) and is
-          # refused. The first run of this step returned 401 for exactly that reason.
-          # Setting one here also makes CI exercise the authenticated path end to end.
+          # NO TOKEN, DELIBERATELY. This is the deployed shape: read-only endpoints are
+          # public and the rate limit and request budget carry the posture. Running it
+          # any other way here would smoke-test a configuration nobody ships.
+          #
+          # It used to run WITH a token, and that was itself a finding: with auth
+          # required, "loopback" inside a container is the container, so the healthcheck
+          # passed on 127.0.0.1 while every request from the host arrived over the
+          # bridge gateway and got a 401. That is why the page could never work in a
+          # public deployment, and why the posture changed. Token mode is covered by
+          # tests/test_api_limits.py instead.
           docker run -d --name tankerline \
             --read-only --tmpfs /tmp \
             --security-opt no-new-privileges:true \
             --cap-drop ALL \
-            -e TANKERLINE_API_TOKEN="$API_TOKEN" \
             -p "${PORT}:${PORT}" \
             "$IMAGE"
 
@@ -147,7 +147,6 @@ jobs:
           set -euo pipefail
           code=$(curl -s -o /tmp/plan.json -w '%{http_code}' \
             -X POST "http://127.0.0.1:${PORT}/api/plan" \
-            -H "authorization: Bearer $API_TOKEN" \
             -H 'content-type: application/json' -d '{"seed": 13}')
           [ "$code" = "200" ] || { echo "::error::/api/plan returned $code"; cat /tmp/plan.json; exit 1; }
           python - <<'PY'
@@ -167,11 +166,8 @@ jobs:
       - name: Serve the UI and its assets
         run: |
           set -euo pipefail
-          # The token goes on every path. It is ignored for the page and its assets,
-          # which are open, and required for /api/meta, which is not -- and sending it
-          # everywhere keeps this loop from encoding which is which.
           for path in / /static/app.js /static/style.css /api/health /api/meta; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' -H "authorization: Bearer $API_TOKEN" "http://127.0.0.1:${PORT}${path}")
+            code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}${path}")
             [ "$code" = "200" ] || { echo "::error::$path returned $code"; exit 1; }
             echo "200 $path"
           done
@@ -180,10 +176,7 @@ jobs:
         run: |
           # Built with FETCH_SOP=false, so this must be a clean 503 and the plan endpoint
           # above must still have worked.
-          # Authenticated, or the guard answers 401 before routing ever reaches the
-          # SOP endpoint and this step would assert the wrong thing entirely.
           code=$(curl -s -o /dev/null -w '%{http_code}' \
-            -H "authorization: Bearer $API_TOKEN" \
             "http://127.0.0.1:${PORT}/api/sop/search?q=supervision")
           echo "sop search returned $code"
           [ "$code" = "503" ] || { echo "::error::expected 503 without the corpus, got $code"; exit 1; }

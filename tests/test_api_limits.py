@@ -4,6 +4,14 @@ These exist because the service was about to be deployed with none of them. An a
 behind an open HTTP endpoint is a CPU-bound solver anyone can run as often as they like,
 and "it is only a portfolio demo" is not a property the internet respects.
 
+THE POSTURE CHANGED DELIBERATELY. The guard first shipped requiring a token or loopback,
+which made the demo page unusable on any public deployment -- the page calls the API from
+the visitor's browser, so the only ways to satisfy it were to ship the token in JavaScript,
+which is not a token, or to accept that the page was decoration. The project owner chose to
+make the read-only endpoints public and let the rate limit and request budget carry the
+whole security posture. Every route is a pure computation over synthetic data that reaches
+nothing, so the exposure is CPU, and CPU is what the budgets bound.
+
 The counters are per-process and in-memory by necessity -- the container contract forbids
 new runtime dependencies, so there is no Redis. That is correct for the single-container
 deployment described in the README and wrong behind a multi-replica load balancer, which
@@ -20,12 +28,21 @@ from tankerline.api.limits import Budgets, Limits
 
 TOKEN = "test-token-not-a-real-secret"
 
-#: Any `/api/` path exercises the guard, which runs before routing. This one is used for
-#: the rate and budget tests because `/api/meta` costs about eight seconds on a freshly
-#: built app -- each one rebuilds per-instance service state -- and these tests build a new
-#: app per case. Using it everywhere turned this file into two minutes of waiting for
-#: something none of these tests are about.
+#: Any `/api/` path exercises the guard, which runs before routing. This one is used for the
+#: rate and budget tests because `/api/meta` costs about eight seconds on a freshly built app
+#: -- each one rebuilds per-instance service state -- and these tests build a new app per
+#: case. Using it everywhere turned this file into two minutes of waiting.
 GUARDED = "/api/scenario/13"
+
+ENV_KEYS = (
+    "TANKERLINE_API_TOKEN",
+    "TANKERLINE_REQUIRE_AUTH",
+    "TANKERLINE_RATE_PER_MINUTE",
+    "TANKERLINE_PLANS_PER_HOUR",
+    "TANKERLINE_GLOBAL_RATE_PER_MINUTE",
+    "TANKERLINE_GLOBAL_SOLVE_SECONDS_PER_HOUR",
+    "TANKERLINE_MAX_BODY_BYTES",
+)
 
 
 class _Clock:
@@ -53,81 +70,120 @@ def _frozen(client) -> _Clock:
     return clock
 
 
-def _app(monkeypatch, **env):
-    for key in (
-        "TANKERLINE_API_TOKEN",
-        "TANKERLINE_RATE_PER_MINUTE",
-        "TANKERLINE_PLANS_PER_HOUR",
-        "TANKERLINE_MAX_BODY_BYTES",
-    ):
+def _env(monkeypatch, **env):
+    for key in ENV_KEYS:
         monkeypatch.delenv(key, raising=False)
     for key, value in env.items():
         monkeypatch.setenv(key, str(value))
+
+
+def _app(monkeypatch, **env):
+    _env(monkeypatch, **env)
     return TestClient(create_app())
 
 
-# ------------------------------------------------------------------------ auth
+# ---------------------------------------------------- public by default, read-only
 
 
-def test_without_a_token_a_non_loopback_client_is_refused(monkeypatch) -> None:
-    """The property that makes an unconfigured deploy safe rather than open."""
+@pytest.mark.parametrize(
+    "path",
+    ["/api/health", "/api/meta", "/api/scenario/13", "/api/sop/search?q=reload"],
+)
+def test_read_only_endpoints_need_no_token(monkeypatch, path) -> None:
+    """The decision this file was rewritten for."""
     client = _app(monkeypatch)
-    response = client.get(GUARDED, headers={"host": "example.com"})
-    # TestClient presents as loopback, so drive the check directly for a real address.
-    from starlette.requests import Request
-
-    from tankerline.api.limits import GuardMiddleware
-
-    limits = Limits.from_env()
-    guard = GuardMiddleware(app=None, limits=limits, budgets=Budgets(limits))
-    scope = {
-        "type": "http",
-        "method": "GET",
-        "path": "/api/meta",
-        "headers": [],
-        "client": ("203.0.113.9", 51234),
-        "query_string": b"",
-    }
-    refusal = guard._authorize(Request(scope))
-    assert refusal is not None and refusal.status_code == 401
-    assert b"TANKERLINE_API_TOKEN" in refusal.body
-
-    # And loopback still works, or local development and CI break.
-    assert response.status_code == 200
+    assert client.get(path).status_code in (200, 503), (
+        f"{path} is read-only and must not require a credential "
+        f"(503 is allowed only for the SOP corpus being absent)"
+    )
 
 
-def test_with_a_token_configured_an_unauthenticated_request_is_refused(monkeypatch) -> None:
-    client = _app(monkeypatch, TANKERLINE_API_TOKEN=TOKEN)
+def test_planning_needs_no_token(monkeypatch) -> None:
+    """The expensive route is public too, which is what the budgets are for."""
+    client = _app(monkeypatch)
+    assert client.post("/api/plan", json={"seed": 13}).status_code == 200
+
+
+def test_the_page_and_its_assets_stay_open(monkeypatch) -> None:
+    client = _app(monkeypatch)
+    assert client.get("/").status_code == 200
+    assert client.get("/static/app.js").status_code == 200
+
+
+def test_every_route_is_classified_as_read_only_or_write(monkeypatch) -> None:
+    """A new endpoint cannot become public by being forgotten.
+
+    WRITE_PATHS is empty today and that is a claim, not an oversight: none of the six routes
+    has an effect outside the process. This test is what keeps the claim true -- add a route
+    and it fails until somebody decides which list it belongs in.
+    """
+    from tankerline.api.limits import READ_ONLY_PATHS, WRITE_PATHS
+    from tankerline.api.routes import router
+
+    classified = READ_ONLY_PATHS | WRITE_PATHS
+    unclassified = []
+    for route in router.routes:
+        full = "/api" + getattr(route, "path", "")
+        # /api/scenario/{seed} is listed by its prefix; match either form.
+        if full in classified:
+            continue
+        if any(full.startswith(known + "/") for known in classified):
+            continue
+        unclassified.append(full)
+
+    assert not unclassified, (
+        f"these routes are in neither READ_ONLY_PATHS nor WRITE_PATHS: {unclassified}. "
+        "A route nobody classified is a route that inherits public access by default."
+    )
+
+
+def test_read_only_and_write_never_overlap() -> None:
+    from tankerline.api.limits import READ_ONLY_PATHS, WRITE_PATHS
+
+    assert not (READ_ONLY_PATHS & WRITE_PATHS), "a path cannot be both"
+
+
+# ------------------------------------------------------- the token path still works
+
+
+def test_required_auth_refuses_an_unauthenticated_request(monkeypatch) -> None:
+    """Re-enablable by configuration, with no code change."""
+    client = _app(monkeypatch, TANKERLINE_REQUIRE_AUTH=1, TANKERLINE_API_TOKEN=TOKEN)
     response = client.get(GUARDED)
     assert response.status_code == 401
     assert response.headers.get("WWW-Authenticate") == "Bearer"
 
 
-def test_a_wrong_token_is_refused(monkeypatch) -> None:
-    client = _app(monkeypatch, TANKERLINE_API_TOKEN=TOKEN)
-    response = client.get(GUARDED, headers={"Authorization": f"Bearer {TOKEN}-wrong"})
-    assert response.status_code == 401
+def test_required_auth_refuses_a_wrong_token(monkeypatch) -> None:
+    client = _app(monkeypatch, TANKERLINE_REQUIRE_AUTH=1, TANKERLINE_API_TOKEN=TOKEN)
+    assert (
+        client.get(GUARDED, headers={"Authorization": f"Bearer {TOKEN}-wrong"}).status_code == 401
+    )
 
 
-def test_the_right_token_is_accepted(monkeypatch) -> None:
-    client = _app(monkeypatch, TANKERLINE_API_TOKEN=TOKEN)
-    response = client.get(GUARDED, headers={"Authorization": f"Bearer {TOKEN}"})
-    assert response.status_code == 200
+def test_required_auth_accepts_the_right_token(monkeypatch) -> None:
+    client = _app(monkeypatch, TANKERLINE_REQUIRE_AUTH=1, TANKERLINE_API_TOKEN=TOKEN)
+    assert client.get(GUARDED, headers={"Authorization": f"Bearer {TOKEN}"}).status_code == 200
 
 
-def test_health_stays_open_so_an_orchestrator_can_probe_it(monkeypatch) -> None:
+def test_health_stays_open_even_when_auth_is_required(monkeypatch) -> None:
     """A probe holds no credential, and health runs no solver and returns no scenario."""
-    client = _app(monkeypatch, TANKERLINE_API_TOKEN=TOKEN)
+    client = _app(monkeypatch, TANKERLINE_REQUIRE_AUTH=1, TANKERLINE_API_TOKEN=TOKEN)
     assert client.get("/api/health").status_code == 200
 
 
-def test_the_page_and_its_assets_stay_open(monkeypatch) -> None:
-    client = _app(monkeypatch, TANKERLINE_API_TOKEN=TOKEN)
-    assert client.get("/").status_code == 200
-    assert client.get("/static/app.js").status_code == 200
+def test_requiring_auth_without_a_token_refuses_to_start(monkeypatch) -> None:
+    """Fail loudly rather than fall back to public.
+
+    A deployment that asked for auth and silently got none would be open while believing
+    itself closed, which is worse than either honest state.
+    """
+    _env(monkeypatch, TANKERLINE_REQUIRE_AUTH=1)
+    with pytest.raises(RuntimeError, match="TANKERLINE_API_TOKEN"):
+        create_app()
 
 
-# ---------------------------------------------------------------- rate limiting
+# ---------------------------------------------------------------- per-client limits
 
 
 def test_requests_beyond_the_per_minute_limit_are_refused(monkeypatch) -> None:
@@ -142,15 +198,14 @@ def test_requests_beyond_the_per_minute_limit_are_refused(monkeypatch) -> None:
     assert codes[4] == 429, codes
 
 
-def test_a_refusal_says_when_to_come_back(monkeypatch) -> None:
+def test_a_per_client_refusal_is_429_and_says_when_to_come_back(monkeypatch) -> None:
     client = _app(monkeypatch, TANKERLINE_RATE_PER_MINUTE=1)
     _frozen(client)
     client.get(GUARDED)
     response = client.get(GUARDED)
     assert response.status_code == 429
-    retry = int(response.headers["Retry-After"])
-    assert retry == 61, retry  # a frozen clock makes this exact rather than a range
-    assert "per minute" in response.json()["detail"]
+    assert int(response.headers["Retry-After"]) == 61
+    assert "per minute per client" in response.json()["detail"]
 
 
 def test_the_window_reopens_once_it_has_rolled_past(monkeypatch) -> None:
@@ -178,7 +233,113 @@ def test_the_plan_budget_is_separate_from_the_request_rate(monkeypatch) -> None:
     assert client.get(GUARDED).status_code == 200
 
 
-# ------------------------------------------------------------------ body size
+# ------------------------------------------------------------------- global limits
+
+
+def test_the_global_rate_limit_answers_503_not_429(monkeypatch) -> None:
+    """A saturated service is not the caller's fault, and the status code should say so.
+
+    429 tells a client to slow down. When the instance as a whole is full, slowing down is
+    not the remedy and the client did nothing wrong, so it gets 503.
+    """
+    client = _app(monkeypatch, TANKERLINE_RATE_PER_MINUTE=100, TANKERLINE_GLOBAL_RATE_PER_MINUTE=2)
+    _frozen(client)
+    assert client.get(GUARDED).status_code == 200
+    assert client.get(GUARDED).status_code == 200
+    refused = client.get(GUARDED)
+    assert refused.status_code == 503
+    assert "across all callers" in refused.json()["detail"]
+    assert int(refused.headers["Retry-After"]) >= 1
+
+
+def test_the_global_rate_limit_binds_every_client_not_just_one(monkeypatch) -> None:
+    """The property a per-client limit cannot give you.
+
+    Driven through Budgets rather than HTTP because the test client is always one address,
+    and the whole point is what happens when the callers are different.
+    """
+    _env(monkeypatch, TANKERLINE_RATE_PER_MINUTE=100, TANKERLINE_GLOBAL_RATE_PER_MINUTE=3)
+    clock = _Clock()
+    budgets = Budgets(Limits.from_env(), now=clock)
+
+    results = [budgets.check(f"ip:198.51.100.{i}", is_plan=False) for i in range(5)]
+    allowed = [r for r in results if r[0]]
+    refused = [r for r in results if not r[0]]
+
+    assert len(allowed) == 3, "the global ceiling did not bind across distinct clients"
+    assert len(refused) == 2
+    assert all(r[3] == 503 for r in refused)
+
+
+def test_the_global_solve_budget_is_spent_in_seconds_not_solves(monkeypatch) -> None:
+    """A count of solves is not a bound on work; a six-fire board costs more than a three."""
+    _env(monkeypatch, TANKERLINE_GLOBAL_SOLVE_SECONDS_PER_HOUR=10)
+    clock = _Clock()
+    budgets = Budgets(Limits.from_env(), now=clock)
+
+    allowed, _, _, _ = budgets.check("ip:a", is_plan=True)
+    assert allowed
+
+    budgets.charge_solve(9.0)
+    assert budgets.check("ip:b", is_plan=True)[0], "9s of a 10s budget must still allow one"
+
+    budgets.charge_solve(2.0)
+    allowed, reason, retry, status = budgets.check("ip:c", is_plan=True)
+    assert not allowed
+    assert status == 503
+    assert "planning time for the hour" in reason
+    assert retry >= 1
+
+
+def test_the_solve_budget_frees_up_as_the_hour_rolls(monkeypatch) -> None:
+    _env(monkeypatch, TANKERLINE_GLOBAL_SOLVE_SECONDS_PER_HOUR=10)
+    clock = _Clock()
+    budgets = Budgets(Limits.from_env(), now=clock)
+
+    budgets.charge_solve(11.0)
+    assert not budgets.check("ip:a", is_plan=True)[0]
+
+    clock.advance(3601)
+    assert budgets.check("ip:a", is_plan=True)[0], "the hour rolled and nothing was released"
+
+
+def test_an_exhausted_solve_budget_still_serves_the_cheap_endpoints(monkeypatch) -> None:
+    """Running out of planning time must not take the page down with it."""
+    client = _app(monkeypatch, TANKERLINE_GLOBAL_SOLVE_SECONDS_PER_HOUR=1)
+    _frozen(client)
+    client.app.state.budgets.charge_solve(5.0)
+
+    assert client.post("/api/plan", json={"seed": 13}).status_code == 503
+    assert client.get(GUARDED).status_code == 200
+    assert client.get("/").status_code == 200
+
+
+def test_a_plan_request_charges_the_global_budget_what_it_cost(monkeypatch) -> None:
+    """Charged after the fact with the real elapsed time, not a guessed reservation."""
+    client = _app(monkeypatch)
+    budgets = client.app.state.budgets
+
+    # The raw accumulator, not the rounded snapshot: a warm solve costs well under a tenth
+    # of a second and the operator-facing figure is rounded for humans.
+    before = budgets._global_solve.total
+    for _ in range(3):
+        assert client.post("/api/plan", json={"seed": 13}).status_code == 200
+    after = budgets._global_solve.total
+
+    assert after > before, "three solves cost the global budget nothing"
+    assert after - before < 60, f"three solves charged {after - before:.1f}s, which is not right"
+    assert budgets.snapshot()["plan_seconds_budget_per_hour"] == 600
+
+
+def test_a_cheap_request_does_not_charge_the_solve_budget(monkeypatch) -> None:
+    client = _app(monkeypatch)
+    budgets = client.app.state.budgets
+    before = budgets.snapshot()["plan_seconds_used_this_hour"]
+    client.get(GUARDED)
+    assert budgets.snapshot()["plan_seconds_used_this_hour"] == before
+
+
+# ------------------------------------------------------------------------ body size
 
 
 def test_an_oversized_body_is_refused_before_it_is_parsed(monkeypatch) -> None:
@@ -199,8 +360,19 @@ def test_the_window_is_rolling_rather_than_a_fixed_bucket() -> None:
     now = 1000.0
     assert all(window.allow(3, now + i * 0.1) for i in range(3))
     assert not window.allow(3, now + 0.4)
-    # Past the span, the earliest hits expire and capacity returns gradually.
     assert window.allow(3, now + 10.2)
+
+
+def test_the_cost_window_does_not_drift_negative() -> None:
+    """Floats do not cancel exactly, and a budget that drifts down never refuses anything."""
+    from tankerline.api.limits import _CostWindow
+
+    window = _CostWindow(span_seconds=10.0)
+    now = 1000.0
+    for i in range(50):
+        window.charge(0.1, now + i * 0.01)
+    window._expire(now + 100)
+    assert window.total == 0.0, f"drifted to {window.total!r} after everything expired"
 
 
 def test_idle_clients_are_evicted_so_the_map_does_not_grow_forever() -> None:
@@ -210,7 +382,6 @@ def test_idle_clients_are_evicted_so_the_map_does_not_grow_forever() -> None:
 
     import time as _time
 
-    # Age every entry past the eviction horizon without sleeping for an hour.
     aged = _time.monotonic() - (Budgets.IDLE_EVICTION_SECONDS + 1)
     budgets._seen = {k: aged for k in budgets._seen}
     budgets.check("ip:198.51.100.2", is_plan=False)
@@ -230,58 +401,41 @@ def test_a_forwarded_header_cannot_reset_a_clients_counters(monkeypatch) -> None
 # -------------------------------------------------------------------- published
 
 
-def test_meta_publishes_the_limits_a_client_is_held_to(monkeypatch) -> None:
-    client = _app(monkeypatch, TANKERLINE_RATE_PER_MINUTE=7, TANKERLINE_PLANS_PER_HOUR=11)
+def test_meta_publishes_every_ceiling_a_caller_is_held_to(monkeypatch) -> None:
+    client = _app(
+        monkeypatch,
+        TANKERLINE_RATE_PER_MINUTE=7,
+        TANKERLINE_PLANS_PER_HOUR=11,
+        TANKERLINE_GLOBAL_RATE_PER_MINUTE=13,
+        TANKERLINE_GLOBAL_SOLVE_SECONDS_PER_HOUR=17,
+    )
     limits = client.get("/api/meta").json()["limits"]
-    assert limits["requests_per_minute"] == 7
-    assert limits["plan_solves_per_hour"] == 11
-    assert "loopback" in limits["auth"]
+    assert limits["requests_per_minute_per_client"] == 7
+    assert limits["plan_solves_per_hour_per_client"] == 11
+    assert limits["requests_per_minute_all_clients"] == 13
+    assert limits["plan_seconds_per_hour_all_clients"] == 17
+    assert limits["auth"] == "public, read-only"
+    # A caller should learn what a refusal will look like without having to earn one.
+    assert "429" in limits["on_per_client_limit"]
+    assert "503" in limits["on_global_limit"]
 
 
 @pytest.mark.parametrize("value", ["0", "-5", "not-a-number", ""])
 def test_a_nonsense_limit_falls_back_to_the_default_rather_than_disabling_the_guard(
     monkeypatch, value
 ) -> None:
-    """`TANKERLINE_RATE_PER_MINUTE=0` must not mean "unlimited".
-
-    Read straight off `Limits`, not through HTTP: the value being tested is resolved there,
-    and routing four cases through `/api/meta` cost thirty seconds to re-test the web stack.
-    """
-    monkeypatch.setenv("TANKERLINE_RATE_PER_MINUTE", value)
+    """`TANKERLINE_RATE_PER_MINUTE=0` must not mean "unlimited"."""
+    _env(monkeypatch, TANKERLINE_RATE_PER_MINUTE=value)
     assert Limits.from_env().per_minute == 60
 
 
-# ------------------------------------------------------- the page's board picker
-
-
-def test_the_board_picker_offers_exactly_the_committed_boards() -> None:
-    """A picker offering a board with no situation file sends a reader to a missing page.
-
-    app.js carries the list because the page is zero-dependency and does no templating.
-    That is fine as long as something fails when the two drift, which is this.
-    """
-    import re
-    import sys
-    from pathlib import Path
-
-    root = Path(__file__).resolve().parents[1]
-    sys.path.insert(0, str(root / "scripts"))
-    from write_situations import SEEDS
-
-    source = (root / "src" / "tankerline" / "api" / "static" / "app.js").read_text(encoding="utf-8")
-    block = re.search(r"const BOARDS = \[(.*?)\];", source, re.S)
-    assert block, "app.js no longer declares a BOARDS list"
-    offered = [int(m) for m in re.findall(r"seed:\s*(\d+)", block.group(1))]
-
-    assert offered == list(SEEDS), (
-        f"the page offers {offered} and scripts/write_situations.py writes {list(SEEDS)}; "
-        "a board in the picker with no docs/seed<N>_situation.txt is a dead end"
-    )
-
-    for seed in offered:
-        assert (root / "docs" / f"seed{seed}_situation.txt").exists(), (
-            f"the picker offers seed {seed} with no committed situation file"
-        )
+@pytest.mark.parametrize("value", ["maybe", "2", ""])
+def test_a_nonsense_auth_flag_leaves_the_service_public_rather_than_half_configured(
+    monkeypatch, value
+) -> None:
+    """An unparseable flag must resolve to a state somebody chose, not to a half-state."""
+    _env(monkeypatch, TANKERLINE_REQUIRE_AUTH=value)
+    assert Limits.from_env().require_auth is False
 
 
 # ------------------------------------------------------------ the shape of the guard
@@ -320,8 +474,6 @@ def test_the_sop_corpus_is_warmed_at_startup_not_by_the_first_visitor() -> None:
     Before this, that cost landed on whoever loaded the page first. The lifespan pays it
     while nothing is waiting, so a running server answers meta immediately.
     """
-    from tankerline.api.app import create_app
-
     app = create_app()
     services = app.state.services
     assert not services._retriever_tried, "the corpus is built before startup even runs"
@@ -329,4 +481,37 @@ def test_the_sop_corpus_is_warmed_at_startup_not_by_the_first_visitor() -> None:
     with TestClient(app):  # entering the context manager runs the lifespan
         assert services._retriever_tried, (
             "startup did not touch the SOP corpus, so the first request still pays for it"
+        )
+
+
+# ------------------------------------------------------- the page's board picker
+
+
+def test_the_board_picker_offers_exactly_the_committed_boards() -> None:
+    """A picker offering a board with no situation file sends a reader to a missing page.
+
+    app.js carries the list because the page is zero-dependency and does no templating.
+    That is fine as long as something fails when the two drift, which is this.
+    """
+    import re
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    sys.path.insert(0, str(root / "scripts"))
+    from write_situations import SEEDS
+
+    source = (root / "src" / "tankerline" / "api" / "static" / "app.js").read_text(encoding="utf-8")
+    block = re.search(r"const BOARDS = \[(.*?)\];", source, re.S)
+    assert block, "app.js no longer declares a BOARDS list"
+    offered = [int(m) for m in re.findall(r"seed:\s*(\d+)", block.group(1))]
+
+    assert offered == list(SEEDS), (
+        f"the page offers {offered} and scripts/write_situations.py writes {list(SEEDS)}; "
+        "a board in the picker with no docs/seed<N>_situation.txt is a dead end"
+    )
+
+    for seed in offered:
+        assert (root / "docs" / f"seed{seed}_situation.txt").exists(), (
+            f"the picker offers seed {seed} with no committed situation file"
         )

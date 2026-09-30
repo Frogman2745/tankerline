@@ -268,79 +268,82 @@ they like. Three guards run before any request reaches a route, in
 [`api/limits.py`](src/tankerline/api/limits.py), with no new runtime dependency — the
 container contract forbids one, so the counters are standard-library and in-process.
 
-**Secure when unconfigured.** With no `TANKERLINE_API_TOKEN` set, the API answers loopback
-clients only and tells anyone else to set one. Forgetting to configure the token produces a
-service nobody outside the host can use, rather than an open one. With a token set, every
-`/api/*` route except `/api/health` requires `Authorization: Bearer <token>`, compared in
-constant time.
+**Read-only endpoints are public, and the budgets carry the posture.** That is a decision,
+not a default. The guard first shipped requiring a bearer token or loopback, which made the
+page unusable on any public deployment: it calls the API from the visitor's browser, so the
+only options were to ship the token in JavaScript — which is not a token — or to accept that
+the page was decoration. Every route here is a pure computation over synthetic data that
+reaches nothing: no ordering integration, no notification, no persistence, no approval
+endpoint. The exposure is CPU, and CPU is what the budgets bound.
 
-**In a container the token is effectively mandatory, and the CI job is how that was
-learned.** "Loopback" inside a container is the *container*, not the host. The Dockerfile's
-own `HEALTHCHECK` reaches the service on `127.0.0.1` and passes; anything from outside
-arrives over the bridge gateway and is not loopback. The container smoke test failed on its
-first run for exactly this reason, and the container's log is the clearest statement of the
-rule:
+**The token path still works and is re-enablable by configuration.** Set
+`TANKERLINE_REQUIRE_AUTH=1` with a `TANKERLINE_API_TOKEN` and every `/api/` route except
+`/api/health` needs `Authorization: Bearer <token>` again, compared in constant time, with
+no code change. Asking for auth without a token **refuses to start** rather than falling
+back to public — a service that believes itself closed while being open is worse than either
+honest state.
+
+**A write endpoint would keep the token whatever the mode.** `WRITE_PATHS` is empty today,
+and that is a claim rather than an oversight: none of the six routes has an effect outside
+the process, and `/plan` and `/parse` are POSTs because they carry a body. A test enumerates
+the router and fails if a route appears in neither list, so a future write endpoint cannot
+inherit public access by being forgotten.
+
+### Two tiers, and the status code says which one you hit
+
+| | Per client | All clients | Env var |
+|---|---|---|---|
+| Requests per minute | **60** | **600** | `TANKERLINE_RATE_PER_MINUTE`, `TANKERLINE_GLOBAL_RATE_PER_MINUTE` |
+| Plan solves per hour | **120** | — | `TANKERLINE_PLANS_PER_HOUR` |
+| Plan **seconds** per hour | — | **600** | `TANKERLINE_GLOBAL_SOLVE_SECONDS_PER_HOUR` |
+| Request body | **64 KiB** | — | `TANKERLINE_MAX_BODY_BYTES` |
+
+A per-client limit bounds one caller and says nothing about a thousand of them, which is the
+whole difference between a private service and a public one — hence the global tier. The
+global plan budget is denominated in **seconds of work, not solves**, because a solve is not
+a fixed unit: a six-fire board costs several times a three-fire one, and counting solves
+would advertise a bound the next scenario generator could quietly multiply. It is charged
+after each request with the time it actually took, not reserved up front against a guess.
+
+**Hitting a per-client limit returns `429` with `Retry-After`.** You asked for too much;
+slow down.
+
+**Hitting a global limit returns `503` with `Retry-After`.** You did nothing wrong and
+slowing down will not help — the instance is saturated. Collapsing both into 429 would tell
+a well-behaved caller to throttle itself when throttling changes nothing. The global check
+runs *first*, so a well-behaved client is not charged its own allowance to discover that
+somebody else filled the service.
+
+**Running out of planning time does not take the page down.** The solve budget gates
+`/api/plan` only; `/api/meta`, `/api/scenario`, the SOP lookup and every static asset keep
+serving.
+
+### The maximum that can be consumed
+
+Measured over the 120-scenario corpus on this machine, p50 solve **13.5 ms**, worst
+**31.4 ms**:
 
 ```
-127.0.0.1:47108   GET  /api/health   200 OK
-172.17.0.1:40126  POST /api/plan     401 Unauthorized
+ONE CLIENT, per hour        ALL CLIENTS TOGETHER, per hour
+  3,600 requests              36,000 requests
+    120 plan solves              600 s of planning  <- the hard ceiling
+    3.8 s of planning          ~19,000 solves at the worst observed solve
+    225 MiB ingress              2.2 GiB ingress
 ```
 
-So a containerised deployment with no token is not merely restricted — it is unreachable.
-That is the safe direction to fail in, and it is a surprise worth stating rather than
-letting someone meet it during a deploy. CI now runs the container with a token and sends
-the bearer header, which also means the authenticated path is exercised end to end.
+600 seconds of planning per hour is **17% of one core-hour**. The request rate alone would
+permit roughly 1,130 seconds if every request were a plan, so the seconds budget is the
+binding constraint rather than decoration.
 
-| | Default | Env var |
-|---|---|---|
-| Requests per minute, per client | **60** | `TANKERLINE_RATE_PER_MINUTE` |
-| Plan solves per hour, per client | **120** | `TANKERLINE_PLANS_PER_HOUR` |
-| Request body | **64 KiB** | `TANKERLINE_MAX_BODY_BYTES` |
-
-The plan budget is separate from the request rate on purpose: reading the page cannot
-exhaust the expensive path, and hammering the solver cannot lock a reader out of `/api/meta`.
 Windows are **rolling, not fixed buckets** — a fixed bucket lets a client spend a full
 allowance either side of the boundary, which is twice the advertised rate at that moment.
 `X-Forwarded-For` is deliberately not trusted for client identity; honouring a
 caller-supplied header would make the limit optional.
 
-### Unresolved: the page and the token cannot both be public
-
-**As built, the demo page does not work on a public deployment, and that is a decision
-nobody has made rather than a bug.** The page calls `/api/plan`, `/api/meta` and
-`/api/sop/search` from the visitor's browser. Two of the three possible postures fail:
-
-| Posture | Result |
-|---|---|
-| Deploy with no token | The API answers loopback only. In a container that is the container, so the page's calls are refused. |
-| Deploy with a token in the page | The token ships to every visitor in JavaScript, which is not a token. |
-| Deploy with a token, page unused | The API works for credentialed callers; the page is decoration. |
-
-The third is what exists today, and it is the right default for something carrying a NOT FOR
-OPERATIONAL USE banner. If the page is meant to be publicly usable, the honest form is to
-drop auth on the read-only endpoints and let the **rate limit and request budget** carry the
-whole security posture — defensible for a solver over synthetic data that reaches nothing,
-but a different decision with a different risk, and one for the project owner to take rather
-than for this to be quietly arranged by a default.
-
-### The maximum a single client can consume
-
-Measured over the 120-scenario corpus on this machine, worst observed solve **36.0 ms**
-(p50 15.3, p95 27.8):
-
-```
-CPU        120 solves/hour x 36.0 ms worst case  =  4.3 seconds per hour
-Requests   60/minute                             =  3,600 per hour
-Ingress    60/minute x 64 KiB                    =  3.75 MiB per minute
-```
-
-`/api/health` is exempt from all three so an orchestrator can probe a service it holds no
-credential for; it runs no solver and returns no scenario data.
-
-**The counters live in one process's memory.** That is correct for the single-container
-deployment described here and **wrong behind a multi-replica load balancer**, where each
-replica would enforce its own share of the limit. Anything multi-replica needs a shared
-store, and this is said here rather than discovered later.
+**The counters live in one process's memory.** Correct for the single-container deployment
+described here and **wrong behind a multi-replica load balancer**, where each replica would
+enforce its own share. Anything multi-replica needs a shared store, and this is said here
+rather than discovered later.
 
 ### When the SOP corpus is absent
 
