@@ -18,6 +18,7 @@ not be present, and its absence must degrade the service rather than prevent it 
 from __future__ import annotations
 
 import logging
+import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -27,6 +28,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from tankerline import __version__
+from tankerline.api.limits import Budgets, GuardMiddleware, Limits
 from tankerline.config.parameters import OpsParameters
 from tankerline.config.rules import RuleSet
 from tankerline.domain.provenance import SourceCatalog
@@ -88,6 +90,20 @@ def create_app() -> FastAPI:
             __version__,
             placeholders,
         )
+        # WARM THE SOP CORPUS BEFORE SERVING. Building the index takes about eight seconds
+        # with the documents present, and `/api/meta` reads one boolean off it --
+        # `sop_corpus_available` -- which was enough to make the FIRST VISITOR to the page
+        # wait those eight seconds on a metadata call. Paying it during startup moves the
+        # cost to where nobody is waiting on it, and a container that gates traffic on
+        # startup will not route until it is done. Absent documents still just log and
+        # continue, so this cannot stop the service coming up.
+        started = time.perf_counter()
+        retriever = services.retriever
+        logger.info(
+            "SOP corpus %s in %.1fs",
+            "ready" if retriever is not None else "unavailable",
+            time.perf_counter() - started,
+        )
         yield
 
     app = FastAPI(
@@ -105,6 +121,16 @@ def create_app() -> FastAPI:
     )
 
     app.state.services = services
+
+    # Auth, rate limit and request budget, before anything reaches a route. Secure when
+    # unconfigured: with no TANKERLINE_API_TOKEN the API answers loopback only, so a deploy
+    # that forgets to set one is unusable from outside rather than open.
+    limits = Limits.from_env()
+    budgets = Budgets(limits)
+    app.state.limits = limits
+    # Exposed so a test can drive the clock rather than wait on one.
+    app.state.budgets = budgets
+    app.add_middleware(GuardMiddleware, limits=limits, budgets=budgets)
 
     from tankerline.api.routes import router
 

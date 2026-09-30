@@ -114,6 +114,19 @@ label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color:
 label.checkbox { flex-direction: row; align-items: center; gap: 8px; color: var(--text); }
 .hint { color: var(--muted); font-size: 12px; font-weight: 400; text-transform: none; letter-spacing: 0; }
 
+/* The board picker shares the inputs' styling. A default-styled select renders light on
+   this dark panel, which reads as a broken control rather than a deliberate one. */
+select {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  color: var(--text);
+  border-radius: 7px;
+  padding: 10px 12px;
+  min-height: var(--touch);
+  font: inherit;
+  max-width: 320px;
+}
+
 input[type="text"], input[type="number"] {
   background: var(--bg);
   border: 1px solid var(--line);
@@ -129,7 +142,7 @@ input[type="number"] { width: 130px; }
 
 /* Focus is visible on everything focusable, not only inputs. Removing an outline
    without replacing it strands keyboard users. */
-:is(input, button, a, [tabindex]):focus-visible {
+:is(input, select, button, a, [tabindex]):focus-visible {
   outline: 2px solid var(--optimized);
   outline-offset: 2px;
   border-radius: 6px;

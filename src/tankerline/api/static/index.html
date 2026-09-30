@@ -33,6 +33,14 @@
 <main>
   <section class="controls" aria-label="Scenario controls">
     <div class="row">
+      <!--
+        The committed boards first. These are the scenarios an SME has judged from
+        docs/seed*_situation.txt, so they are the ones where the plan can be read against a
+        recorded human opinion rather than admired on its own.
+      -->
+      <label for="board">Board
+        <select id="board"></select>
+      </label>
       <label for="seed">Scenario seed
         <input id="seed" type="number" value="13" min="0" max="1000000">
       </label>
@@ -81,6 +89,17 @@
     <div class="panel">
       <h2>Action items &amp; unmet demand</h2>
       <div id="actions"></div>
+    </div>
+  </section>
+
+  <section class="layout">
+    <div class="panel">
+      <h2>Held aircraft <span class="hint">committed, not flying &mdash; and why</span></h2>
+      <div id="held"></div>
+    </div>
+    <div class="panel">
+      <h2>Supervision rules <span class="hint">every evaluation, with its page</span></h2>
+      <div id="rules"></div>
     </div>
   </section>
 

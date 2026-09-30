@@ -29,6 +29,21 @@ const escapeHtml = (value) =>
 
 const empty = (message) => `<p class="empty">${escapeHtml(message)}</p>`;
 const round = (n) => (Math.round(Number(n) * 10) / 10).toLocaleString();
+//: Local wall clock, which is what the scenario times already are. Deliberately not
+//: reformatted through Date(): these are naive local times and a timezone conversion
+//: would silently shift every arrival on the page.
+const clock = (iso) => (iso ? String(iso).slice(11, 16) : "-");
+
+//: The scenarios with a committed situation board in docs/, in the order they were judged.
+//: Kept in step with scripts/write_situations.py by a test -- a picker offering a board that
+//: does not exist would send a reader to a file they cannot read.
+const BOARDS = [
+  { seed: 13, label: "13 - 18:00, an hour to cutoff" },
+  { seed: 118, label: "118 - protected tanker, no wind report" },
+  { seed: 141, label: "141 - six fires, three supervisors" },
+  { seed: 109, label: "109 - resource rich, nothing scarce" },
+  { seed: 100, label: "100 - judged blind by the SME" },
+];
 
 let lastScenario = null;
 
@@ -115,6 +130,35 @@ function renderMap(scenario, result) {
     );
   }
 
+  // AIRCRAFT, drawn where they actually are rather than implied by a line. An aircraft
+  // already over an incident and one sitting at a base look identical otherwise, and the
+  // difference is the whole of the No Divert story.
+  const held = new Set(result.optimized_plan.held_aircraft.map((h) => h.aircraft_id));
+  const flying = new Set(result.optimized_plan.assignments.map((a) => a.aircraft_id));
+  const seen = {};
+  for (const a of scenario.aircraft) {
+    const anchor = byId[a.current_location_id || a.home_base_id];
+    if (!anchor) continue;
+    // Fan out aircraft sharing a location so they do not stack into one dot.
+    const key = a.current_location_id || a.home_base_id;
+    const n = (seen[key] = (seen[key] || 0) + 1) - 1;
+    const angle = (n * 2.39996);
+    const r = n === 0 ? 0 : 7 + n * 1.4;
+    const x = anchor.x + Math.cos(angle) * r;
+    const y = anchor.y + Math.sin(angle) * r;
+    const state = held.has(a.aircraft_id) ? "held"
+      : flying.has(a.aircraft_id) ? "assigned" : "idle";
+    const fill = state === "held" ? "#e0a92b" : state === "assigned" ? "#2ec4b6" : "#7a8699";
+    svg.push(
+      `<path d="M ${(x).toFixed(1)} ${(y - 4).toFixed(1)} L ${(x + 3.6).toFixed(1)} ` +
+      `${(y + 3).toFixed(1)} L ${(x - 3.6).toFixed(1)} ${(y + 3).toFixed(1)} Z" ` +
+      `fill="${fill}" opacity="${state === "idle" ? 0.55 : 0.95}">` +
+      `<title>${escapeHtml(a.aircraft_id)} ${escapeHtml(a.aircraft_category)} - ` +
+      `${state}${a.assigned_incident_id ? `, committed to ${escapeHtml(a.assigned_incident_id)}` : ""}` +
+      `</title></path>`
+    );
+  }
+
   for (const i of incidents) {
     const p = byId[i.id];
     const count = result.optimized_plan.assignments.filter((a) => a.incident_id === i.id).length;
@@ -165,11 +209,14 @@ function renderAssignments(data) {
   if (!rows.length) { $("assignments").innerHTML = empty("No aircraft assigned."); return; }
   $("assignments").innerHTML =
     `<div class="table-scroll"><table><thead><tr><th>Aircraft</th><th>Incident</th><th class="num">nm</th>` +
+    `<th>Departs</th><th>On scene</th>` +
     `<th class="num">Sorties</th><th class="num">Gallons</th><th>Reload</th></tr></thead><tbody>` +
     rows.map((a) =>
       `<tr><td class="mono">${escapeHtml(a.aircraft_id)}${a.is_divert ? ' <span class="tag warn">divert</span>' : ""}</td>` +
       `<td class="mono">${escapeHtml(a.incident_id)}</td>` +
       `<td class="num">${round(a.distance_nm)}</td>` +
+      `<td class="mono">${escapeHtml(clock(a.estimated_departure_at))}</td>` +
+      `<td class="mono">${escapeHtml(clock(a.estimated_arrival_at))}</td>` +
       `<td class="num">${a.sorties_in_window}</td>` +
       `<td class="num">${round(a.deliverable_gallons)}</td>` +
       `<td class="mono">${escapeHtml(a.refill_site_id ?? "-")}</td></tr>`
@@ -231,6 +278,48 @@ function renderActions(data) {
   }
 
   $("actions").innerHTML = parts.join("") || empty("Nothing outstanding.");
+}
+
+function renderHeld(data) {
+  const rows = data.result.optimized_plan.held_aircraft;
+  if (!rows.length) {
+    $("held").innerHTML = empty("No aircraft is committed without flying.");
+    return;
+  }
+  $("held").innerHTML = rows.map((h) =>
+    `<div class="citation" style="border-left-color:var(--warn)">` +
+    `<div class="src">${escapeHtml(h.aircraft_id)} &mdash; ${escapeHtml(h.incident_id)}</div>` +
+    `<div class="text">${escapeHtml(h.reason)}</div>` +
+    (h.unmet_rule_ids && h.unmet_rule_ids.length
+      ? `<div class="reason">blocked by ${h.unmet_rule_ids.map(escapeHtml).join(", ")}</div>`
+      : `<div class="reason">no supervision rule is blocking this one</div>`) +
+    `</div>`
+  ).join("");
+}
+
+function renderRules(data) {
+  const rows = data.result.optimized_plan.rule_evaluations;
+  if (!rows.length) {
+    // NOT the same as "all clear". A plan with no evaluations is a plan where supervision
+    // was never checked, which is the most dangerous output this system can emit.
+    $("rules").innerHTML = empty(
+      "No supervision rule was evaluated for this plan. That is not the same as compliant."
+    );
+    return;
+  }
+  const fired = rows.filter((r) => r.status !== "NOT_TRIGGERED");
+  const body = (fired.length ? fired : rows).map((r) => {
+    const cls = r.status === "SATISFIED" ? "ok" : r.status === "NOT_TRIGGERED" ? "muted" : "warn";
+    return `<tr><td class="mono">${escapeHtml(r.incident_id)}</td>` +
+      `<td class="mono">${escapeHtml(r.rule_id)}</td>` +
+      `<td><span class="tag ${cls}">${escapeHtml(r.status)}</span></td>` +
+      `<td class="mono">${escapeHtml(r.citation.source_id)} p.${escapeHtml(r.citation.page)}</td></tr>`;
+  }).join("");
+  $("rules").innerHTML =
+    `<p class="reason">${fired.length} of ${rows.length} evaluations triggered. ` +
+    `Every row carries the page it came from.</p>` +
+    `<div class="table-scroll"><table><thead><tr><th>Incident</th><th>Rule</th>` +
+    `<th>Status</th><th>Source</th></tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
 function renderProvenance(data) {
@@ -296,6 +385,8 @@ async function runPlan() {
     renderAssignments(data);
     renderDeviations(data);
     renderActions(data);
+    renderHeld(data);
+    renderRules(data);
     renderProvenance(data);
     renderMap(lastScenario, data.result);
   } catch (error) {
@@ -324,12 +415,45 @@ async function runSopSearch() {
       `<div class="text">${escapeHtml(r.text.slice(0, 420))}${r.text.length > 420 ? "&hellip;" : ""}</div></div>`
     ).join("");
   } catch (error) {
-    $("sop-results").innerHTML = empty(error.message);
+    // THE CORPUS MAY SIMPLY NOT BE THERE. `scripts/fetch_sources.py` downloads the public
+    // PDFs and they are not in the repository, so a fresh clone or a container built
+    // without them answers 503 here. Saying "failed" would read as a broken tool; this is
+    // a missing input with a one-line fix, and every other panel on the page still works.
+    const missing = /not loaded|fetch_sources/i.test(error.message || "");
+    $("sop-results").innerHTML = missing
+      ? `<div class="citation" style="border-left-color:var(--warn)">` +
+        `<div class="src">SOP corpus not loaded</div>` +
+        `<div class="text">${escapeHtml(error.message)}</div>` +
+        `<div class="reason">Citation lookup is unavailable until the public source ` +
+        `documents are fetched. Planning, supervision rules and every other panel on this ` +
+        `page are unaffected &mdash; they read the ruleset and parameters, not the PDFs.` +
+        `</div></div>`
+      : empty(error.message);
   } finally {
     button.disabled = false;
   }
 }
 
+function initBoards() {
+  const select = $("board");
+  select.innerHTML =
+    `<option value="">custom seed</option>` +
+    BOARDS.map((b) => `<option value="${b.seed}">${escapeHtml(b.label)}</option>`).join("");
+  select.value = String(BOARDS[0].seed);
+  $("seed").value = String(BOARDS[0].seed);
+  select.addEventListener("change", () => {
+    if (!select.value) return;
+    $("seed").value = select.value;
+    runPlan();
+  });
+  // Typing a seed by hand drops the picker back to "custom", so the two never disagree.
+  $("seed").addEventListener("input", () => {
+    const match = BOARDS.some((b) => String(b.seed) === $("seed").value);
+    select.value = match ? $("seed").value : "";
+  });
+}
+
+initBoards();
 $("plan-btn").addEventListener("click", runPlan);
 $("sop-btn").addEventListener("click", runSopSearch);
 $("message").addEventListener("keydown", (e) => { if (e.key === "Enter") runPlan(); });

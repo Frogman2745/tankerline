@@ -18,3 +18,6 @@ data/sop/*.pdf
 # Scratch directory for scripts/verify_container_contract.py. The script removes it on
 # exit, but --keep leaves it behind for inspection.
 .container-check/
+
+# Local dev-server config. Machine-specific interpreter path, so it is not shared.
+.claude/

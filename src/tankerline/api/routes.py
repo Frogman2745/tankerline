@@ -100,8 +100,11 @@ async def meta(request: Request) -> MetaResponse:
 
     provider = PatternProvider()
 
+    limits = getattr(request.app.state, "limits", None)
+
     return MetaResponse(
         version=__version__,
+        limits=limits.describe() if limits is not None else {},
         ops_parameters_digest=digest_of_file(DEFAULT_PARAMETERS_PATH),
         supervision_rules_digest=digest_of_file(DEFAULT_RULES_PATH),
         source_catalog_digest=digest_of_file(DEFAULT_CATALOG_PATH),

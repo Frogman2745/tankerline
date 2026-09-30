@@ -202,6 +202,10 @@ class MetaResponse(BaseModel):
     supervision_rules: int
     policy_profile: str
 
+    #: What a single client may consume from this instance. Published rather than left to
+    #: be discovered by hitting 429: a caller that knows the budget can stay inside it.
+    limits: dict = {}
+
     sources: tuple[SourceSummary, ...] = ()
     sop_corpus_available: bool = False
     llm_provider_available: bool = False

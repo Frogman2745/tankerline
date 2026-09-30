@@ -261,6 +261,64 @@ FAA so it is not committed; the resulting `data/sites/faa_coordinates.json` (16 
 
 ---
 
+## Before this is exposed
+
+An allocator behind an open HTTP endpoint is a CPU-bound solver anyone can run as often as
+they like. Three guards run before any request reaches a route, in
+[`api/limits.py`](src/tankerline/api/limits.py), with no new runtime dependency — the
+container contract forbids one, so the counters are standard-library and in-process.
+
+**Secure when unconfigured.** With no `TANKERLINE_API_TOKEN` set, the API answers loopback
+clients only and tells anyone else to set one. Forgetting to configure the token produces a
+service nobody outside the host can use, rather than an open one. With a token set, every
+`/api/*` route except `/api/health` requires `Authorization: Bearer <token>`, compared in
+constant time.
+
+| | Default | Env var |
+|---|---|---|
+| Requests per minute, per client | **60** | `TANKERLINE_RATE_PER_MINUTE` |
+| Plan solves per hour, per client | **120** | `TANKERLINE_PLANS_PER_HOUR` |
+| Request body | **64 KiB** | `TANKERLINE_MAX_BODY_BYTES` |
+
+The plan budget is separate from the request rate on purpose: reading the page cannot
+exhaust the expensive path, and hammering the solver cannot lock a reader out of `/api/meta`.
+Windows are **rolling, not fixed buckets** — a fixed bucket lets a client spend a full
+allowance either side of the boundary, which is twice the advertised rate at that moment.
+`X-Forwarded-For` is deliberately not trusted for client identity; honouring a
+caller-supplied header would make the limit optional.
+
+### The maximum a single client can consume
+
+Measured over the 120-scenario corpus on this machine, worst observed solve **36.0 ms**
+(p50 15.3, p95 27.8):
+
+```
+CPU        120 solves/hour x 36.0 ms worst case  =  4.3 seconds per hour
+Requests   60/minute                             =  3,600 per hour
+Ingress    60/minute x 64 KiB                    =  3.75 MiB per minute
+```
+
+`/api/health` is exempt from all three so an orchestrator can probe a service it holds no
+credential for; it runs no solver and returns no scenario data.
+
+**The counters live in one process's memory.** That is correct for the single-container
+deployment described here and **wrong behind a multi-replica load balancer**, where each
+replica would enforce its own share of the limit. Anything multi-replica needs a shared
+store, and this is said here rather than discovered later.
+
+### When the SOP corpus is absent
+
+The public source PDFs are fetched by `python scripts/fetch_sources.py` and are **not** in
+the repository, so a fresh clone or a container built without them has no corpus. The
+service starts anyway — the retriever is built lazily and its absence degrades one endpoint
+rather than preventing startup.
+
+`/api/sop/search` answers **503** with the command that fixes it. The page catches that
+specific failure and renders it as a missing input rather than an error: the SOP panel
+explains that citation lookup is unavailable and that **planning, supervision rules,
+deviations, held aircraft and provenance are unaffected**, because those read the ruleset
+and parameters rather than the PDFs. Everything else on the page keeps working.
+
 ## Measured results
 
 Every number here is printed by a command in this repository. The command is named beside
