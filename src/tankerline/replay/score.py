@@ -172,11 +172,36 @@ def score_judgment(
                 return Outcome.AGREED, "not assigned here"
 
             condition = judgment.unless
-            evaluations = [
-                e
-                for e in plan.rule_evaluations
-                if e.rule_id == condition.rule_id and e.incident_id == incident_id
-            ]
+            here = [e for e in plan.rule_evaluations if e.incident_id == incident_id]
+
+            if condition.rule_id is None:
+                # EVERY REQUIREMENT TRIGGERED HERE. Same evaluations the compliance check
+                # reads. A rule that did not trigger imposes no requirement, so it cannot be
+                # unsatisfied -- but if NOTHING was evaluated at all then supervision was
+                # never checked at this incident, and "all satisfied" would be a claim about
+                # a check that never ran.
+                if not here:
+                    return (
+                        Outcome.UNSCOREABLE,
+                        "assigned here, and no supervision rule was evaluated at this "
+                        "incident at all, so whether every requirement is satisfied cannot "
+                        "be determined",
+                    )
+                triggered = [e for e in here if e.status is not RequirementStatus.NOT_TRIGGERED]
+                unsatisfied = [e for e in triggered if e.status is not RequirementStatus.SATISFIED]
+                if not triggered:
+                    return (
+                        Outcome.AGREED,
+                        "assigned here; no supervision requirement triggered at this "
+                        "incident, so there is none to leave unsatisfied",
+                    )
+                if unsatisfied:
+                    names = ", ".join(f"{e.rule_id}={e.status.value}" for e in unsatisfied)
+                    return Outcome.DISAGREED, f"assigned here; unsatisfied: {names}"
+                names = ", ".join(e.rule_id for e in triggered)
+                return Outcome.AGREED, f"assigned here; all satisfied: {names}"
+
+            evaluations = [e for e in here if e.rule_id == condition.rule_id]
             if not evaluations:
                 return (
                     Outcome.UNSCOREABLE,

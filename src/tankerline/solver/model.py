@@ -32,6 +32,7 @@ from tankerline.domain.plan import (
 from tankerline.domain.supervision import RuleEvaluation
 from tankerline.solver.context import (
     SolveContext,
+    commitments_without_capacity,
     plan_compliance,
     unreported_wind_action_items,
 )
@@ -407,6 +408,12 @@ def _extract_plan(
     unmet = _unmet_demand(ctx, assignments)
 
     held_aircraft, held_items = _held(ctx, built, solver)
+    # A No Divert commitment the model cannot act on. Deterministic rather than read from a
+    # solver value, because the pair has no variable -- which is exactly why it used to be
+    # reported nowhere at all.
+    stranded, stranded_items = commitments_without_capacity(ctx)
+    held_aircraft = list(held_aircraft) + stranded
+    held_items = list(held_items) + stranded_items
     action_items = (
         list(action_items)
         + held_items

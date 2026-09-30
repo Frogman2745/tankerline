@@ -145,11 +145,36 @@ def test_a_gallons_cap_saturates_rather_than_bounding_the_count(params, ruleset,
 
 @pytest.mark.parametrize("seed", [2, 8, 19])
 def test_order_required_rules_never_block_a_plan(seed, params, ruleset, catalog) -> None:
-    """CA_CISRM_2026 p.88: operations continue while an ordered resource is en route."""
+    """CA_CISRM_2026 p.88: operations continue while an ordered resource is en route.
+
+    THE CITATION CHECK USED TO SAY every action item cites CA_CISRM_2026, and that was only
+    true while every action item came from a supervision rule. Two do not: WIND_NOT_REPORTED
+    and COMMITMENT_WITHOUT_CAPACITY are statements about the MODEL's own reach -- no
+    observation was filed, an IC commitment cannot be acted on -- and citing a policy page
+    for either would attribute a claim to a document that does not make it.
+
+    So the check partitions instead of flattening, which is stronger than what it replaced:
+    a policy-derived item must cite the policy, and a model-level item must cite
+    MODEL_ASSUMPTION and may never borrow a policy source.
+    """
+    from tankerline.solver.context import (
+        COMMITMENT_WITHOUT_CAPACITY_RULE_ID,
+        WIND_NOT_REPORTED_RULE_ID,
+    )
+
+    model_level = {WIND_NOT_REPORTED_RULE_ID, COMMITMENT_WITHOUT_CAPACITY_RULE_ID}
     result = run_allocation(generate_scenario(seed), params, ruleset, catalog)
     for item in result.optimized_plan.action_items:
         assert item.severity is Severity.ORDER_REQUIRED
-        assert item.citation.source_id == "CA_CISRM_2026"
+        if item.rule_id in model_level:
+            assert item.citation.source_id == "MODEL_ASSUMPTION", (
+                f"{item.rule_id} is a statement about this model and cites "
+                f"{item.citation.source_id!r}, which claims policy authority it does not have"
+            )
+        else:
+            assert item.citation.source_id == "CA_CISRM_2026", (
+                f"{item.rule_id} comes from the supervision ruleset and must cite it"
+            )
     # Action items coexist with a real plan rather than preventing one.
     if result.optimized_plan.action_items:
         assert result.optimized_plan.assignments

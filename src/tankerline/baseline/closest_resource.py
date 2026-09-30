@@ -34,7 +34,12 @@ from tankerline.domain.plan import (
     SupervisionAssignment,
     UnmetDemand,
 )
-from tankerline.solver.context import SolveContext, plan_compliance, unreported_wind_action_items
+from tankerline.solver.context import (
+    SolveContext,
+    commitments_without_capacity,
+    plan_compliance,
+    unreported_wind_action_items,
+)
 from tankerline.solver.rule_report import evaluate_rules_against_plan
 from tankerline.solver.trigger_eval import rule_fires_for
 
@@ -389,6 +394,9 @@ def build_baseline_plan(
 
     evaluations, action_items = evaluate_rules_against_plan(ctx, chosen, supervisors)
     unmet = _unmet(ctx, chosen)
+    # Same finding, same words, both engines: a No Divert commitment with no productive pair
+    # is held with a reason rather than omitted.
+    _stranded, _stranded_items = commitments_without_capacity(ctx)
 
     return AssignmentPlan(
         plan_label=plan_label,
@@ -399,9 +407,11 @@ def build_baseline_plan(
         assignments=tuple(chosen),
         supervision_assignments=tuple(supervisors),
         unmet_demand=tuple(unmet),
-        held_aircraft=tuple(held),
+        held_aircraft=tuple(list(held) + _stranded),
         action_items=tuple(
-            list(action_items) + unreported_wind_action_items(ctx, {a.incident_id for a in chosen})
+            list(action_items)
+            + _stranded_items
+            + unreported_wind_action_items(ctx, {a.incident_id for a in chosen})
         ),
         rule_evaluations=tuple(evaluations),
         assumption_flags=tuple(

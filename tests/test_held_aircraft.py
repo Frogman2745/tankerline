@@ -233,3 +233,143 @@ def test_no_scenario_dies_for_want_of_one_supervisor(params, ruleset) -> None:
         f"seeds {died} still return no lawful plan for the whole board when one protected "
         "aircraft loses its supervisor"
     )
+
+
+# ------------------------------------ a commitment the model cannot act on
+#
+# Found by an SME judging seed 100 blind. They wrote "keep AC-009 in place"; the scoring
+# said the plan disagreed. It had not diverted the aircraft -- it had no representation for
+# it at all. SYN-AC-009 is a water-only helicopter under an IC No Divert on a fire
+# requesting retardant, so no productive pair exists, no decision variable is created, and
+# `flying + held == 1` has nothing to attach to. The solver blocked it from going elsewhere
+# and then said nothing: not assigned, not held, no action item.
+
+STRANDED_SEED = 100
+STRANDED_AIRCRAFT = "SYN-AC-009"
+STRANDED_INCIDENT = "SYN-INC-04"
+
+
+@pytest.fixture(scope="module")
+def stranded():
+    return generate_scenario(STRANDED_SEED)
+
+
+def test_the_fixture_really_has_a_commitment_with_no_productive_pair(stranded, params, ruleset):
+    """Vacuity guard. Everything below is meaningless if the scenario stopped having one."""
+    from tankerline.solver.context import build_context
+
+    incident = stranded.incident(STRANDED_INCIDENT)
+    assert STRANDED_AIRCRAFT in incident.no_divert_aircraft_ids
+    aircraft = stranded.aircraft_by_id(STRANDED_AIRCRAFT)
+    assert aircraft.assigned_incident_id == STRANDED_INCIDENT
+
+    ctx = build_context(stranded, params, ruleset)
+    capacity = ctx.capacity(STRANDED_AIRCRAFT, STRANDED_INCIDENT)
+    assert capacity is None or not capacity.is_productive, (
+        "the commitment is productive now, so this aircraft is handled by the solver's own "
+        "held variable and these tests cover nothing"
+    )
+
+
+@pytest.mark.parametrize("engine", ["optimized_plan", "baseline_plan"])
+def test_a_commitment_with_no_productive_pair_is_never_silent(
+    engine, stranded, params, ruleset
+) -> None:
+    """Held, with a reason, in BOTH engines. The defect was silence, not a wrong answer."""
+    plan = getattr(run_allocation(stranded, params, ruleset), engine)
+
+    held = [h for h in plan.held_aircraft if h.aircraft_id == STRANDED_AIRCRAFT]
+    assert len(held) == 1, (
+        f"{STRANDED_AIRCRAFT} is under an IC No Divert and appears {len(held)} times in "
+        "held_aircraft; a dispatcher cannot see a commitment the plan does not mention"
+    )
+    assert held[0].incident_id == STRANDED_INCIDENT
+    reason = held[0].reason
+    assert STRANDED_AIRCRAFT in reason and STRANDED_INCIDENT in reason
+    assert "cannot fly the mission" in reason, f"the reason does not say why: {reason!r}"
+
+    assert not any(a.aircraft_id == STRANDED_AIRCRAFT for a in plan.assignments), (
+        "held and assigned at once"
+    )
+
+
+@pytest.mark.parametrize("engine", ["optimized_plan", "baseline_plan"])
+def test_the_action_item_names_the_aircraft_the_incident_and_the_reason(
+    engine, stranded, params, ruleset
+) -> None:
+    from tankerline.solver.context import COMMITMENT_WITHOUT_CAPACITY_RULE_ID
+
+    plan = getattr(run_allocation(stranded, params, ruleset), engine)
+    items = [i for i in plan.action_items if i.rule_id == COMMITMENT_WITHOUT_CAPACITY_RULE_ID]
+    assert len(items) == 1, "exactly one item for the one stranded commitment"
+    item = items[0]
+    assert item.incident_id == STRANDED_INCIDENT
+    assert STRANDED_AIRCRAFT in item.text
+    assert STRANDED_INCIDENT in item.text
+    # The reason has to be the real one, not a generic phrase.
+    assert "cannot deliver" in item.text or "cannot work this incident" in item.text
+
+
+def test_a_stranded_commitment_claims_no_blocking_supervision_rule(
+    stranded, params, ruleset
+) -> None:
+    """This aircraft is not held for want of a supervisor, so it must not say it is.
+
+    The other held path fills `unmet_rule_ids` with the hard supervision rules that could
+    not be satisfied. Copying that here would tell a dispatcher to order supervision that
+    would change nothing -- the aircraft cannot deliver the requested material at all.
+    """
+    plan = run_allocation(stranded, params, ruleset).optimized_plan
+    held = next(h for h in plan.held_aircraft if h.aircraft_id == STRANDED_AIRCRAFT)
+    assert held.unmet_rule_ids == ()
+
+
+def test_no_no_divert_commitment_anywhere_in_the_corpus_goes_unreported(params, ruleset) -> None:
+    """The property, over the whole corpus rather than one board.
+
+    Every aircraft under an IC No Divert on the incident it is already committed to must
+    appear in the plan as assigned OR as held. Never neither.
+    """
+    from tankerline.generator.synthetic import generate_scenario as gen
+
+    checked = 0
+    missing: list[str] = []
+    for seed in range(120):
+        scenario = gen(seed)
+        result = run_allocation(scenario, params, ruleset)
+        for engine in ("optimized_plan", "baseline_plan"):
+            plan = getattr(result, engine)
+            assigned = {a.aircraft_id for a in plan.assignments}
+            held = {h.aircraft_id for h in plan.held_aircraft}
+            for incident in scenario.incidents:
+                for aircraft_id in incident.no_divert_aircraft_ids:
+                    try:
+                        aircraft = scenario.aircraft_by_id(aircraft_id)
+                    except KeyError:
+                        continue
+                    if aircraft.assigned_incident_id != incident.incident_id:
+                        continue
+                    checked += 1
+                    if aircraft_id not in assigned and aircraft_id not in held:
+                        missing.append(f"seed {seed} {engine} {aircraft_id}")
+
+    assert checked >= 20, (
+        f"only {checked} No Divert commitments across the corpus; this test would pass "
+        "vacuously on a corpus without them"
+    )
+    assert not missing, (
+        "these IC commitments appear in neither assignments nor held_aircraft, so the plan "
+        "is silent about them:\n  " + "\n  ".join(missing[:10])
+    )
+
+
+def test_an_aircraft_is_never_held_twice(params, ruleset) -> None:
+    """Two held paths now exist, and they must not both claim the same aircraft."""
+    from tankerline.generator.synthetic import generate_scenario as gen
+
+    for seed in range(60):
+        result = run_allocation(gen(seed), params, ruleset)
+        for engine in ("optimized_plan", "baseline_plan"):
+            plan = getattr(result, engine)
+            ids = [h.aircraft_id for h in plan.held_aircraft]
+            assert len(ids) == len(set(ids)), f"seed {seed} {engine} holds {ids} with a duplicate"

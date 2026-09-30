@@ -142,7 +142,19 @@ class ConditionKind(StrEnum):
     because it looks more careful.
     """
 
-    #: The named supervision rule is SATISFIED at the incident in question.
+    #: Supervision is SATISFIED at the incident in question.
+    #:
+    #: TWO FORMS, and the second was added after the first picked an outcome by itself. With
+    #: a `rule_id` it means that named rule is SATISFIED. With `rule_id` left None it means
+    #: EVERY supervision requirement triggered at this incident is satisfied, read from the
+    #: same per-incident rule evaluations the compliance check runs.
+    #:
+    #: The named form alone was not enough. An SME wrote that a Level 2 SEAT should be "a
+    #: supervised option, not an independent initial-attack assignment", and that scored
+    #: AGREED under CA_NOT_IA_RATED and CA_GENERAL_THREE_PLUS and DISAGREED under
+    #: CA_LEVEL_2_SEAT -- on the same plan, because only the first two were triggered at the
+    #: fire the aircraft went to. An expert saying "supervised" does not name a rule, so
+    #: requiring one made the encoder pick the verdict.
     SUPERVISION_SATISFIED = "SUPERVISION_SATISFIED"
 
 
@@ -160,10 +172,24 @@ class Condition(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     kind: ConditionKind
-    rule_id: str
+
+    #: The rule this exception names, or None for "every requirement triggered here".
+    rule_id: str | None = None
+
+    @model_validator(mode="after")
+    def _a_named_rule_is_actually_named(self) -> Condition:
+        """Blank is not the same as absent, and would read as the all-requirements form."""
+        if self.rule_id is not None and not self.rule_id.strip():
+            raise ValueError(
+                "Condition.rule_id is blank; omit it to mean every supervision requirement "
+                "at the incident, or name a rule. An empty string silently becomes the "
+                "broader form while looking like a specific one."
+            )
+        return self
 
     def describe(self) -> str:
-        return f"{self.kind.value}({self.rule_id})"
+        named = self.rule_id if self.rule_id is not None else "every requirement here"
+        return f"{self.kind.value}({named})"
 
 
 class JudgmentKind(StrEnum):

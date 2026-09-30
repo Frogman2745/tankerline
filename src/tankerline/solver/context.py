@@ -25,7 +25,7 @@ from tankerline.domain.enums import (
     wing_type_of,
 )
 from tankerline.domain.incident import DemandCap, Incident
-from tankerline.domain.plan import ActionItem
+from tankerline.domain.plan import ActionItem, HeldAircraft
 from tankerline.domain.provenance import Citation
 from tankerline.domain.scenario import Scenario
 from tankerline.domain.site import Site
@@ -466,6 +466,89 @@ def unreported_wind_action_items(
             )
         )
     return items
+
+
+#: An IC commitment the model cannot act on. Not a policy rule -- a statement about this
+#: model's own reach, which is why the citation is MODEL_ASSUMPTION rather than the CISRM.
+COMMITMENT_WITHOUT_CAPACITY_RULE_ID = "COMMITMENT_WITHOUT_CAPACITY"
+
+
+def commitments_without_capacity(
+    ctx: SolveContext,
+) -> tuple[list[HeldAircraft], list[ActionItem]]:
+    """No Divert aircraft that cannot deliver to the incident they are committed to.
+
+    FOUND BY AN SME JUDGING SEED 100 BLIND. They wrote "keep AC-009 in place"; scoring said
+    the plan disagreed. It had not diverted the aircraft -- it had no representation for it
+    at all. SYN-AC-009 is a water-only helicopter under an IC No Divert on a fire requesting
+    retardant, so no productive pair exists, no decision variable is created, and the
+    `flying + held == 1` commitment has nothing to attach to. The solver correctly blocked it
+    from going anywhere else and then said NOTHING: not assigned, not held, no action item.
+
+    A dispatcher reading that plan could not tell the aircraft existed. That is the same
+    false-assurance shape as unreported wind reading as wind-compliant, and the answer is the
+    same one: the plan says what it cannot do, rather than omitting it.
+
+    Held is the honest state. The aircraft IS committed and IS unavailable to everything
+    else -- both already enforced -- and it delivers nothing. `unmet_demand` already carries
+    the resulting shortfall. What was missing was the aircraft's own row and the reason.
+
+    Deterministic, not solver-derived: with no variable there is nothing to read a value
+    from, so this walks the commitments directly. Both engines call it for that reason.
+    """
+    held: list[HeldAircraft] = []
+    items: list[ActionItem] = []
+
+    for incident in ctx.scenario.incidents:
+        for aircraft_id in incident.no_divert_aircraft_ids:
+            try:
+                state = ctx.state(aircraft_id)
+            except KeyError:
+                # Not an allocatable aircraft at all. Nothing to say about a commitment to
+                # an aircraft this scenario does not offer.
+                continue
+            if state.current_assignment != incident.incident_id:
+                continue
+            capacity = ctx.capacity(aircraft_id, incident.incident_id)
+            if capacity is not None and capacity.is_productive:
+                # A variable exists, so the solver decides flying vs held and `_held`
+                # reports it. Reporting it here too would double-count the aircraft.
+                continue
+
+            detail = (capacity.detail if capacity is not None else "").strip()
+            why = detail or "no productive assignment to this incident could be derived"
+            reason = (
+                f"{aircraft_id} is under an IC No Divert on {incident.incident_id} and is "
+                f"held there, but it cannot fly the mission this incident requests: {why}. "
+                f"It is committed, unavailable to every other incident, and delivering "
+                f"nothing."
+            )
+            held.append(
+                HeldAircraft(
+                    aircraft_id=aircraft_id,
+                    incident_id=incident.incident_id,
+                    reason=reason,
+                    # No supervision rule is blocking this one. Claiming one would be wrong.
+                    unmet_rule_ids=(),
+                )
+            )
+            items.append(
+                ActionItem(
+                    incident_id=incident.incident_id,
+                    rule_id=COMMITMENT_WITHOUT_CAPACITY_RULE_ID,
+                    text=(
+                        f"Resolve the commitment of {aircraft_id} to "
+                        f"{incident.incident_id} with the IC. The aircraft is held under "
+                        f"No Divert and cannot work this incident as requested: {why}. "
+                        f"This plan counts no gallons from it. Either release it, change "
+                        f"what the incident is asking for, or confirm it stays committed "
+                        f"and unproductive."
+                    ),
+                    severity=Severity.ORDER_REQUIRED,
+                    citation=Citation(source_id="MODEL_ASSUMPTION", page=""),
+                )
+            )
+    return held, items
 
 
 def build_context(

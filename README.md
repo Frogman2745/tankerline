@@ -615,6 +615,39 @@ authorship; and `test_replay_eval.py` asserts all of it. A contributor cannot ma
 README claim expert validation by adding data alone — they would have to delete tests that
 say, in their docstrings, why they exist.
 
+### Where the expert goes beyond what the chart requires
+
+Seed 100's INC-03 reports **29 kt sustained** and the plan sends **two multi-engine
+airtankers there with no supervisor overhead**. Nothing is violated. `CA_GENERAL_THREE_PLUS`
+needs three tactical aircraft and there are two; `CA_WEATHER_COMPLEXITY` did not trigger;
+29 kt is under the 35 kt multi-engine limit and only the 25 kt single-engine limit excludes
+anything. Every encoded rule is satisfied, and the encoded rules are the CISRM's.
+
+The SME's judgment was different: *"Refuse any fixed-wing drop at INC-03 before a Lead
+assessment... The 29-kt sustained wind does not automatically mean a drop is impossible, but
+it does mean the drop is not authorized until evaluated."* They wanted a lead-plane go/no-go
+on wind direction against the proposed drop path, turbulence, escape options and retardant
+drift — none of which is a number in any table here.
+
+**This is not a defect in the ruleset, and it is not a gap the ruleset can close.** The
+chart says when supervision is *required*. The expert is describing when it is *warranted*,
+which is a judgment the chart does not attempt to make and this model has no representation
+for. Encoding a wind threshold for "get a Lead to look at it first" would mean inventing
+an operational number, which this project does not do.
+
+What it costs, measured over the 120-scenario corpus:
+
+```
+270 fires worked.
+ 28 of them at 20 kt or more with NO supervisor overhead and NO supervision
+    requirement triggered at all.  Worst: 33 kt, two aircraft, nobody overhead.
+```
+
+Those 28 are all compliant. A dispatcher who shares the expert's standard would want a look
+at every one of them, and the plan gives them no signal to look. The honest position is that
+this is the boundary of what a rules engine built from a published chart can express, and
+that the expert's standard is the stricter one.
+
 ### Defects found and fixed, each with the test that pins it
 
 **Everything in this section is fixed.** It was previously headed "failure modes", which

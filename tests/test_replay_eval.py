@@ -16,6 +16,8 @@ from tankerline.domain.enums import AircraftCategory, SupervisionRole
 from tankerline.generator.synthetic import generate_scenario
 from tankerline.replay.case import (
     Authorship,
+    Condition,
+    ConditionKind,
     DraftingMethod,
     Judgment,
     JudgmentKind,
@@ -1500,3 +1502,239 @@ def test_an_alternative_scope_cannot_ride_on_another_kind():
             minimum_aircraft=1,
             alternative_aircraft_categories=(AircraftCategory.VLAT,),
         )
+
+
+# ---------------------------------- SUPERVISION_SATISFIED without a named rule
+#
+# The named form made the ENCODER pick the verdict. An SME wrote that a Level 2 SEAT should
+# be "a supervised option, not an independent initial-attack assignment", and that scored
+# AGREED under CA_NOT_IA_RATED and DISAGREED under CA_LEVEL_2_SEAT on the same plan, because
+# only the first was triggered at the fire the aircraft went to. An expert saying
+# "supervised" does not name a rule.
+
+ALL_REQUIREMENTS = Condition(kind=ConditionKind.SUPERVISION_SATISFIED)
+
+
+def test_the_unnamed_form_describes_itself_as_every_requirement():
+    assert "every requirement" in ALL_REQUIREMENTS.describe()
+
+
+def test_a_blank_rule_id_is_refused_rather_than_read_as_the_broader_form():
+    with pytest.raises(ValueError, match="blank"):
+        Condition(kind=ConditionKind.SUPERVISION_SATISFIED, rule_id="   ")
+
+
+def test_every_requirement_satisfied_lets_the_exception_apply(seed109):
+    """Assigned, and every triggered requirement at that incident is satisfied."""
+    from tankerline.domain.enums import RequirementStatus
+
+    scenario, result = seed109
+    plan = result.optimized_plan
+    worked = [
+        i.incident_id
+        for i in scenario.incidents
+        if plan.assignments_for(i.incident_id)
+        and [
+            e
+            for e in plan.rule_evaluations
+            if e.incident_id == i.incident_id and e.status is RequirementStatus.SATISFIED
+        ]
+        and not [
+            e
+            for e in plan.rule_evaluations
+            if e.incident_id == i.incident_id
+            and e.status not in (RequirementStatus.SATISFIED, RequirementStatus.NOT_TRIGGERED)
+        ]
+    ]
+    assert worked, "no incident has a satisfied-and-nothing-else profile; test is vacuous"
+    incident_id = worked[0]
+    aircraft_id = plan.assignments_for(incident_id)[0].aircraft_id
+
+    outcome, observed = score_judgment(
+        judgment(
+            JudgmentKind.AIRCRAFT_NOT_ASSIGNED_TO,
+            aircraft_id=aircraft_id,
+            incident_id=incident_id,
+            unless=ALL_REQUIREMENTS,
+        ),
+        scenario,
+        result,
+    )
+    assert outcome is Outcome.AGREED
+    assert "all satisfied" in observed
+
+
+def test_nothing_triggered_is_reported_as_nothing_to_satisfy(seed141):
+    """A rule that did not trigger imposes no requirement, so it cannot be unsatisfied.
+
+    Reported in words rather than silently, because "the exception applied" and "there was
+    no requirement in the first place" are very different things for a reader to see. This
+    is the shape of the INC-03 finding: a fire worked in 29 kt with nobody overhead and no
+    rule asking for anybody.
+    """
+    from tankerline.domain.enums import RequirementStatus
+
+    scenario, result = seed141
+    plan = result.optimized_plan
+    bare = [
+        i.incident_id
+        for i in scenario.incidents
+        if plan.assignments_for(i.incident_id)
+        and not [
+            e
+            for e in plan.rule_evaluations
+            if e.incident_id == i.incident_id and e.status is not RequirementStatus.NOT_TRIGGERED
+        ]
+    ]
+    if not bare:
+        pytest.skip("no worked incident on this board triggers nothing")
+    incident_id = bare[0]
+    aircraft_id = plan.assignments_for(incident_id)[0].aircraft_id
+
+    outcome, observed = score_judgment(
+        judgment(
+            JudgmentKind.AIRCRAFT_NOT_ASSIGNED_TO,
+            aircraft_id=aircraft_id,
+            incident_id=incident_id,
+            unless=ALL_REQUIREMENTS,
+        ),
+        scenario,
+        result,
+    )
+    assert outcome is Outcome.AGREED
+    assert "no supervision requirement triggered" in observed
+
+
+def _plan_with_evaluations(scenario, evaluations):
+    """A one-assignment plan carrying exactly the rule evaluations given.
+
+    Hand-built rather than solved, because the cases below -- a triggered-but-unsatisfied
+    requirement, and no evaluation at all -- are states the generated corpus does not
+    reliably produce, and a test that skips when it cannot find one covers nothing.
+    """
+    from tankerline.domain.enums import SolverStatus
+    from tankerline.domain.plan import (
+        AllocationResult,
+        Assignment,
+        AssignmentPlan,
+        ValidationReport,
+    )
+
+    incident_id = scenario.incidents[0].incident_id
+    aircraft_id = scenario.aircraft[0].aircraft_id
+    plan = AssignmentPlan(
+        plan_label="fixture",
+        scenario_id=scenario.scenario_id,
+        decision_time=scenario.decision_time,
+        solver_status=SolverStatus.OPTIMAL,
+        assignments=(
+            Assignment(
+                aircraft_id=aircraft_id,
+                incident_id=incident_id,
+                distance_nm=10.0,
+                estimated_departure_at=scenario.decision_time,
+                estimated_arrival_at=scenario.decision_time,
+                sorties_in_window=1,
+                deliverable_gallons=1000.0,
+            ),
+        ),
+        rule_evaluations=tuple(evaluations),
+    )
+    empty = ValidationReport(plan_label="fixture")
+    result = AllocationResult(
+        scenario_id=scenario.scenario_id,
+        decision_time=scenario.decision_time,
+        baseline_plan=plan,
+        optimized_plan=plan,
+        baseline_validation=empty,
+        optimized_validation=empty,
+    )
+    return aircraft_id, incident_id, result
+
+
+def test_an_unsatisfied_requirement_names_which_one():
+    """The disagreement has to say which requirement failed, or it is not actionable."""
+    from tankerline.domain.enums import RequirementStatus, Severity
+    from tankerline.domain.provenance import Citation
+    from tankerline.domain.supervision import RuleEvaluation
+
+    scenario = generate_scenario(141)
+    incident_id = scenario.incidents[0].incident_id
+    citation = Citation(source_id="CA_CISRM_2026", page="89-90")
+    aircraft_id, incident_id, result = _plan_with_evaluations(
+        scenario,
+        [
+            RuleEvaluation(
+                rule_id="CA_GENERAL_THREE_PLUS",
+                incident_id=incident_id,
+                severity=Severity.OVERHEAD_REQUIRED,
+                status=RequirementStatus.SATISFIED,
+                citation=citation,
+            ),
+            RuleEvaluation(
+                rule_id="CA_MAFFS",
+                incident_id=incident_id,
+                severity=Severity.OVERHEAD_REQUIRED,
+                status=RequirementStatus.REQUIRED_ON_SCENE,
+                citation=citation,
+            ),
+        ],
+    )
+
+    outcome, observed = score_judgment(
+        judgment(
+            JudgmentKind.AIRCRAFT_NOT_ASSIGNED_TO,
+            aircraft_id=aircraft_id,
+            incident_id=incident_id,
+            unless=ALL_REQUIREMENTS,
+        ),
+        scenario,
+        result,
+    )
+    assert outcome is Outcome.DISAGREED
+    assert "CA_MAFFS" in observed, f"the failing rule is not named: {observed!r}"
+    assert "CA_GENERAL_THREE_PLUS" not in observed, "a satisfied rule is reported as failing"
+
+
+def test_no_evaluation_at_all_is_unscoreable_not_an_agreement():
+    """Supervision never checked is not supervision satisfied.
+
+    The same distinction plan_compliance makes: unchecked is not clean. Returning AGREED here
+    would let a scenario with supervision switched off satisfy every conditional refusal an
+    expert writes.
+    """
+    scenario = generate_scenario(141)
+    aircraft_id, incident_id, result = _plan_with_evaluations(scenario, [])
+
+    outcome, observed = score_judgment(
+        judgment(
+            JudgmentKind.AIRCRAFT_NOT_ASSIGNED_TO,
+            aircraft_id=aircraft_id,
+            incident_id=incident_id,
+            unless=ALL_REQUIREMENTS,
+        ),
+        scenario,
+        result,
+    )
+    assert outcome is Outcome.UNSCOREABLE
+    assert "no supervision rule was evaluated" in observed
+
+
+def test_the_level_2_seat_judgment_now_has_one_answer_instead_of_two():
+    """The judgment that forced this form onto the vocabulary.
+
+    Under CA_LEVEL_2_SEAT it scored DISAGREED and under CA_NOT_IA_RATED it scored AGREED, on
+    the same plan. The encoded form must depend on neither choice.
+    """
+    shipped = [
+        j
+        for case in load_cases()
+        if case.id == "sme-seed100-unanchored"
+        for j in case.judgments
+        if j.aircraft_id == "SYN-AC-004"
+    ]
+    assert len(shipped) == 1, "the Level 2 SEAT judgment is not in the shipped set"
+    assert shipped[0].unless is not None
+    assert shipped[0].unless.rule_id is None, (
+        "the Level 2 SEAT judgment names a rule again, which picks its own verdict"
+    )
