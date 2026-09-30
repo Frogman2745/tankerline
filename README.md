@@ -274,6 +274,23 @@ service nobody outside the host can use, rather than an open one. With a token s
 `/api/*` route except `/api/health` requires `Authorization: Bearer <token>`, compared in
 constant time.
 
+**In a container the token is effectively mandatory, and the CI job is how that was
+learned.** "Loopback" inside a container is the *container*, not the host. The Dockerfile's
+own `HEALTHCHECK` reaches the service on `127.0.0.1` and passes; anything from outside
+arrives over the bridge gateway and is not loopback. The container smoke test failed on its
+first run for exactly this reason, and the container's log is the clearest statement of the
+rule:
+
+```
+127.0.0.1:47108   GET  /api/health   200 OK
+172.17.0.1:40126  POST /api/plan     401 Unauthorized
+```
+
+So a containerised deployment with no token is not merely restricted — it is unreachable.
+That is the safe direction to fail in, and it is a surprise worth stating rather than
+letting someone meet it during a deploy. CI now runs the container with a token and sends
+the bearer header, which also means the authenticated path is exercised end to end.
+
 | | Default | Env var |
 |---|---|---|
 | Requests per minute, per client | **60** | `TANKERLINE_RATE_PER_MINUTE` |

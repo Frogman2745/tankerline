@@ -19,6 +19,9 @@ on:
 env:
   IMAGE: tankerline:ci
   PORT: "8010"
+  # Not a secret: it lives for one CI run, against a container holding
+  # synthetic data that reaches nothing. A real deployment sets its own.
+  API_TOKEN: "ci-smoke-test-token"
 
 jobs:
   test:
@@ -91,10 +94,17 @@ jobs:
       # dropped -- not from a permissive ad-hoc container that proves less.
       - name: Run under the compose security settings
         run: |
+          # A TOKEN IS MANDATORY FOR A CONTAINER, and this job is how that was learned.
+          # With none set the API answers loopback only, and "loopback" inside a container
+          # is the container: the healthcheck reaches it on 127.0.0.1 and passes, while
+          # anything from the host arrives over the bridge gateway (172.17.0.1) and is
+          # refused. The first run of this step returned 401 for exactly that reason.
+          # Setting one here also makes CI exercise the authenticated path end to end.
           docker run -d --name tankerline \
             --read-only --tmpfs /tmp \
             --security-opt no-new-privileges:true \
             --cap-drop ALL \
+            -e TANKERLINE_API_TOKEN="$API_TOKEN" \
             -p "${PORT}:${PORT}" \
             "$IMAGE"
 
@@ -137,6 +147,7 @@ jobs:
           set -euo pipefail
           code=$(curl -s -o /tmp/plan.json -w '%{http_code}' \
             -X POST "http://127.0.0.1:${PORT}/api/plan" \
+            -H "authorization: Bearer $API_TOKEN" \
             -H 'content-type: application/json' -d '{"seed": 13}')
           [ "$code" = "200" ] || { echo "::error::/api/plan returned $code"; cat /tmp/plan.json; exit 1; }
           python - <<'PY'
