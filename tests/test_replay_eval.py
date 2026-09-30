@@ -1379,16 +1379,35 @@ def test_a_relay_flag_with_nothing_relayed_is_refused():
         )
 
 
-def test_the_shipped_relayed_judgment_is_recorded_as_relayed():
-    """Seed 109 judgment 3: endorsed by the expert, worded by somebody else."""
+def test_every_relayed_judgment_is_kept_out_of_the_expert_bucket():
+    """A relay is evidence of what the expert ENDORSES, not of how they reason.
+
+    THIS TEST PINNED A COUNT OF 1 and had to be rewritten, which is worth recording. It
+    asserted that exactly one judgment in the whole set carried sme_quote_relayed, true when
+    the unreported-wind endorsement was the only one. The seed 100 board then arrived with
+    ten more, and the test failed for growth rather than for a defect. A count is the wrong
+    thing to assert about a set that is meant to grow; the INVARIANT is what matters.
+    """
     relayed = [j for case in load_cases() for j in case.judgments if j.sme_quote_relayed]
-    assert len(relayed) == 1, "expected exactly the unreported-wind endorsement"
-    judgment = relayed[0]
-    assert judgment.review_status is ReviewStatus.SME_APPROVED
-    assert judgment.author is not Authorship.SME, (
-        "a relayed rationale must never be recorded as the expert's own authorship"
-    )
-    assert "committing blind" in (judgment.sme_quote or "")
+    assert relayed, "nothing is marked relayed, so this test proves nothing"
+    for judgment in relayed:
+        assert judgment.author is not Authorship.SME, (
+            "a relayed rationale must never be recorded as the expert's own authorship: "
+            "that is the combination that would feed the headline with somebody else's words"
+        )
+        assert (judgment.sme_quote or "").strip(), "relayed with nothing recorded to relay"
+
+
+def test_the_unreported_wind_endorsement_is_still_recorded_as_relayed():
+    """The specific judgment the relay flag was added for."""
+    matches = [
+        j
+        for case in load_cases()
+        for j in case.judgments
+        if j.sme_quote_relayed and "committing blind" in (j.sme_quote or "")
+    ]
+    assert len(matches) == 1, "the unreported-wind endorsement is no longer recorded"
+    assert matches[0].review_status is ReviewStatus.SME_APPROVED
 
 
 # ----------------------------------------------------------------- ambiguous scope

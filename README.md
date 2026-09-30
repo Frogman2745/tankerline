@@ -68,7 +68,7 @@ just becomes harder to talk to.
 | Plan latency, p50 / p95 *(4 incidents, 10 aircraft)* | **6.7 ms / 14.5 ms** |
 | Model calls per plan | **at most 1**, never during solving |
 | Unestablished parameters that change a plan | **48 of 67 swept**; top mover is the *conservative* OV-10 endurance default at 70% &mdash; it outranks both published figures, because everything without a named airframe borrows it |
-| **Expert replay: agreement with SME judgment** | **not measured &mdash; no SME has authored a case** *(and counts, not percentages, below 10 scenarios)* |
+| **Expert replay: agreement with SME judgment** | **agrees on 1 of 3 judgments, 1 scenario** *(counts, not percentages, below 10 scenarios &mdash; 1 scenario is a start, not a result)* |
 
 **The parsing accuracy figure above was produced by a deterministic keyword stub, not by a
 language model.** No Anthropic API key was available, so no model has been run against the
@@ -82,11 +82,12 @@ questions about how a SEAT recovers after its last drop, and the ten placeholder
 that most often change the plan. Both are domain judgments, not engineering work.
 
 **The expert replay eval has a harness and no expert.** Phase 4 specifies scenario
-replays scored against SME judgment. The harness is built, tested and running; the
-judgments in it were written by this codebase's author, who is not a wildfire aviation
-SME. The code treats that as a first-class distinction rather than a caveat: engineer-
-and SME-authored judgments score into separate buckets that are never summed, and the
-report prints `NOT YET MEASURED` where the headline percentage would go. See
+replays scored against SME judgment. The harness is built, tested and running, and as of
+2026-09-29 it has **three judgments written by a wildfire aviation SME on one scenario, of
+which the plan matches one**. That is a start and not a result, and the report says so
+rather than printing a percentage. Most judgments in the file are still the codebase
+author's, or an assistant's wording the SME endorsed; the code treats those as first-class
+distinctions rather than caveats, scoring them into buckets that are never summed. See
 [Measured results](#measured-results).
 
 ---
@@ -327,7 +328,7 @@ published rate card would be inventing a number this README is not entitled to.
 | Source documents match their checksums | `python scripts/fetch_sources.py --check` | 2 of 2 verified, **and re-verified on every CI run** |
 | DATA_SPEC conformance | `python scripts/check_data_spec.py` | [98/98 fields; 1 open conflict](docs/GAP_ANALYSIS.md) |
 | Container build and run | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | **green** &mdash; [run 36219844113](https://github.com/Frogman2745/tankerline/actions/runs/36219844113) |
-| **Expert replay** | `python scripts/eval_replay.py` | **NOT YET MEASURED** |
+| **Expert replay** | `python scripts/eval_replay.py` | **1 of 3 SME judgments, 1 scenario** |
 
 ### Expert replay
 
@@ -336,13 +337,20 @@ python scripts/eval_replay.py
 ```
 
 ```
-SME         0 judgments    agreement with operational judgment
-          not yet measured
+SME         3 judgments    agreement with operational judgment
+          agrees on 1 of 3 judgments, 1 scenario
 
-ENGINEER    6 judgments    harness only -- written by the codebase author, who is not an SME
-          agrees on 5 of 6 judgments, 4 scenarios
+ENGINEER   14 judgments    harness only -- written by the codebase author, who is not an SME
+          agrees on 14 of 14 judgments, 3 scenarios
 
-HEADLINE: expert agreement is NOT YET MEASURED.
+SME_VIA_ASSISTANT  27 judgments    SME_REVIEWED_ASSISTED_JUDGMENTS -- expert APPROVED an
+          assistant's wording rather than writing it; weaker evidence than SME and
+          deliberately not counted in the headline
+          agrees on 19 of 26 judgments, 4 scenarios
+          1 excluded as SCOPE AMBIGUOUS (two readings, awaiting the expert)
+
+HEADLINE: expert agrees on 1 of 3 judgments, 1 scenario.
+No percentage is shown: 1 scenario is a start, not a result. Counts until there are 10.
 ```
 
 That output is the deliverable, not a placeholder for one. A replay case is a scenario
@@ -579,19 +587,33 @@ not by a dispatcher.** It is a plausible-sounding starting point for what radio 
 looks like, and it needs SME review before any accuracy figure derived from it means
 much.
 
-### Expert agreement is not measured, and the harness is not a substitute
+### Expert agreement is measured on one scenario, which is not validation
 
-Phase 4 asks for replays scored against SME judgment. The scoring is built and the
-judgments are not: every case in `evals/data/expert_replays.jsonl` was written by this
-codebase's author. The engineer bucket reads 83.3% and means nothing about operational
-soundness.
+Phase 4 asks for replays scored against SME judgment. There are now **three SME-authored
+judgments on one scenario, and the plan matches one of them.** Read that as the smallest
+possible amount of evidence rather than as a score. Nothing about one board generalises, the
+engineer bucket's 14 of 14 means nothing about operational soundness, and the report refuses
+to print a percentage until there are ten scenarios.
 
-This is enforced rather than disclaimed. `ReplayReport.expert_agreement_rate` returns
-`None` rather than a default when no expert has judged anything; `format_report` prints
-`NOT YET MEASURED` where the percentage would go; `--fail-under` refuses to fall back to
-the engineer bucket; and `test_replay_eval.py` asserts all three. A future contributor
-cannot make this README claim expert validation by adding data alone — they would have to
-delete a test that says, in its docstring, why it exists.
+**The one scenario was judged blind, which is the only reason it counts at all.** Seed 100
+was chosen on scenario properties alone — `generate_scenario` and never `run_allocation` —
+and the SME wrote their judgment from `docs/seed100_situation.txt` before any plan was run,
+described or hinted at. `describe` prints the situation and never the plan for this reason:
+an expert shown the answer first is anchored to it, and an anchored judgment measures
+nothing.
+
+**Most of the file is still not that.** Of the judgments in
+`evals/data/expert_replays.jsonl`, fourteen are the codebase author's and twenty-seven are
+assistant wording the SME endorsed or has not yet adopted. Those score into their own
+buckets and are never summed with the SME's.
+
+This is enforced rather than disclaimed. `ReplayReport.expert_agreement_rate` returns `None`
+rather than a default when no expert has judged anything; `--fail-under` refuses to fall
+back to the engineer bucket; a rationale credited to the SME is rejected unless a recorded
+message containing it is stored beside it; a relayed quote cannot be recorded as their
+authorship; and `test_replay_eval.py` asserts all of it. A contributor cannot make this
+README claim expert validation by adding data alone — they would have to delete tests that
+say, in their docstrings, why they exist.
 
 ### Defects found and fixed, each with the test that pins it
 
