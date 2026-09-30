@@ -493,6 +493,18 @@ class DeviationReason(StrEnum):
     DUTY_OR_DAYLIGHT_LIMIT = "DUTY_OR_DAYLIGHT_LIMIT"
     DEMAND_CAP_REACHED = "DEMAND_CAP_REACHED"
     ORDER_TYPE_MATCH = "ORDER_TYPE_MATCH"
+
+    #: The aircraft the baseline put here are working other incidents instead.
+    #:
+    #: WEAKER THAN HIGHER_VALUE_AT_RISK_ELSEWHERE ON PURPOSE. That one claims a cause --
+    #: the optimizer preferred a more valuable fire -- and is only used when the value
+    #: scores bear it out. This one claims only what was observed: the aircraft went
+    #: somewhere, and here is where. On a board where the optimizer redistributes across
+    #: fires of equal or lower value, no causal rung fits and the answer used to be
+    #: UNEXPLAINED, which told a reader nothing they could act on. Naming the destinations
+    #: is a fact they can evaluate.
+    REDEPLOYED_ACROSS_INCIDENTS = "REDEPLOYED_ACROSS_INCIDENTS"
+
     UNEXPLAINED = "UNEXPLAINED"
 
 

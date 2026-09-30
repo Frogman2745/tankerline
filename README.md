@@ -304,6 +304,25 @@ allowance either side of the boundary, which is twice the advertised rate at tha
 `X-Forwarded-For` is deliberately not trusted for client identity; honouring a
 caller-supplied header would make the limit optional.
 
+### Unresolved: the page and the token cannot both be public
+
+**As built, the demo page does not work on a public deployment, and that is a decision
+nobody has made rather than a bug.** The page calls `/api/plan`, `/api/meta` and
+`/api/sop/search` from the visitor's browser. Two of the three possible postures fail:
+
+| Posture | Result |
+|---|---|
+| Deploy with no token | The API answers loopback only. In a container that is the container, so the page's calls are refused. |
+| Deploy with a token in the page | The token ships to every visitor in JavaScript, which is not a token. |
+| Deploy with a token, page unused | The API works for credentialed callers; the page is decoration. |
+
+The third is what exists today, and it is the right default for something carrying a NOT FOR
+OPERATIONAL USE banner. If the page is meant to be publicly usable, the honest form is to
+drop auth on the read-only endpoints and let the **rate limit and request budget** carry the
+whole security posture — defensible for a solver over synthetic data that reaches nothing,
+but a different decision with a different risk, and one for the project owner to take rather
+than for this to be quietly arranged by a default.
+
 ### The maximum a single client can consume
 
 Measured over the 120-scenario corpus on this machine, worst observed solve **36.0 ms**
@@ -1067,8 +1086,15 @@ beside the code that actually enforces them.
 
 ### Known rough edges
 
-- Deviation reasons are inferred heuristically. `UNEXPLAINED` is a real outcome, and
-  preferred to asserting a cause the evidence does not support.
+- Deviation reasons are inferred heuristically, and the ladder claims a *cause* only when
+  the evidence supports one. `UNEXPLAINED` was 36 of 171 deviations across the corpus --
+  21%, and three of the four on the board an SME judged -- which is honest and useless to
+  read. Two rungs now report the observation those cases share: the aircraft went to, or
+  came from, other fires, named. That is **0 of 171 unexplained**, with the causal rungs
+  still outranking the observational one 111 to 36 and a test that fails if it starts
+  swallowing them. `UNEXPLAINED` itself is no longer reachable through `build_deviations`
+  and is kept as a fallback for a future rung that stops matching; a test exercises the
+  branch so it cannot rot unnoticed.
 - The SEAT sunset+30 deadline never binds in day operations, because the official cutoff
   is always earlier. It is enforced and independently checked, but the sweep exercises it
   only through night-authorised incidents.

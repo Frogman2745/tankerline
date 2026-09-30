@@ -167,8 +167,11 @@ jobs:
       - name: Serve the UI and its assets
         run: |
           set -euo pipefail
+          # The token goes on every path. It is ignored for the page and its assets,
+          # which are open, and required for /api/meta, which is not -- and sending it
+          # everywhere keeps this loop from encoding which is which.
           for path in / /static/app.js /static/style.css /api/health /api/meta; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}${path}")
+            code=$(curl -s -o /dev/null -w '%{http_code}' -H "authorization: Bearer $API_TOKEN" "http://127.0.0.1:${PORT}${path}")
             [ "$code" = "200" ] || { echo "::error::$path returned $code"; exit 1; }
             echo "200 $path"
           done
@@ -177,7 +180,10 @@ jobs:
         run: |
           # Built with FETCH_SOP=false, so this must be a clean 503 and the plan endpoint
           # above must still have worked.
+          # Authenticated, or the guard answers 401 before routing ever reaches the
+          # SOP endpoint and this step would assert the wrong thing entirely.
           code=$(curl -s -o /dev/null -w '%{http_code}' \
+            -H "authorization: Bearer $API_TOKEN" \
             "http://127.0.0.1:${PORT}/api/sop/search?q=supervision")
           echo "sop search returned $code"
           [ "$code" = "503" ] || { echo "::error::expected 503 without the corpus, got $code"; exit 1; }

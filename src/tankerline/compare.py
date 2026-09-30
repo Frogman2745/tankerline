@@ -95,6 +95,41 @@ def _infer_reason(
                 "than the objective requires to justify committing it",
             )
 
+    # Everything above claims a CAUSE. This claims only an observation: the aircraft the
+    # baseline put here are working other fires. It is the last rung before giving up, and
+    # it exists because "no single cause was isolated" was the answer for three of four
+    # deviations on seed 100 -- true, and useless to the reader looking at the page.
+    moved = [
+        (aircraft_id, _incident_of(optimized, aircraft_id))
+        for aircraft_id in removed
+        if _incident_of(optimized, aircraft_id) is not None
+    ]
+    arrived = [
+        (aircraft_id, _incident_of(baseline, aircraft_id))
+        for aircraft_id in added
+        if _incident_of(baseline, aircraft_id) is not None
+    ]
+    if arrived and not moved:
+        # The mirror of the rung below. An incident the baseline left empty and the
+        # optimizer worked has nothing REMOVED to explain, so every causal rung above it
+        # misses and the answer was UNEXPLAINED -- seed 100's INC-03, which the baseline
+        # skipped entirely and the optimizer gave two tankers.
+        where = ", ".join(f"{a} from {f}" for a, f in sorted(arrived))
+        return (
+            DeviationReason.REDEPLOYED_ACROSS_INCIDENTS,
+            f"the baseline worked this incident with {len(baseline.assignments_for(incident_id))} "
+            f"aircraft and the optimizer drew capacity here from elsewhere: {where}",
+        )
+
+    if moved:
+        where = ", ".join(f"{aircraft_id} to {to}" for aircraft_id, to in sorted(moved))
+        return (
+            DeviationReason.REDEPLOYED_ACROSS_INCIDENTS,
+            f"the aircraft the baseline sent here are working other incidents: {where}. "
+            f"No value-at-risk ordering explains it -- this incident scores {value_here} "
+            "and the destinations do not all score higher",
+        )
+
     return (
         DeviationReason.UNEXPLAINED,
         "the two plans differ here and no single cause was isolated",
