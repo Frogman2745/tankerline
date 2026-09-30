@@ -27,7 +27,15 @@ from tankerline.replay.describe import describe
 #:      tests/test_replay_cases_are_rule_derived.py to detect a transcribed case.
 #: 109  16:00, three fires, twelve aircraft, five supervisors, wind grounds nothing. The
 #:      resource-RICH contrast: what the model does when nothing is scarce.
-SEEDS = (13, 118, 141, 109)
+#: 100  14:00, five fires, twelve aircraft, three supervisors. Chosen for an UNANCHORED
+#:      judgment session, so this note stays to scenario facts and says nothing about the
+#:      plan -- the other entries above were written after their boards had been judged, and
+#:      the same freedom would void this one. Every fire reports a wind figure, none is
+#:      night-authorized, none is congested/WUI, and all five have GOOD visibility, so no
+#:      secondary gate stands in front of the allocation question. Priority does not track
+#:      capacity: three fires share priority 2 with caps of 4,000, 20,000 and 12,000, and
+#:      the priority 4 fire absorbs 12,000.
+SEEDS = (13, 118, 141, 109, 100)
 
 
 def main() -> int:

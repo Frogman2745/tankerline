@@ -683,13 +683,17 @@ def _situation_seeds():
 
 @pytest.mark.parametrize("seed", _situation_seeds())
 def test_the_committed_situation_files_match_what_describe_prints(seed):
-    """Two boards are checked into docs/ for an SME to judge from.
+    """Boards are checked into docs/ for an SME to judge from, one per seed in SEEDS.
 
     A text file generated once and committed is a claim about current behaviour that
-    nothing keeps true. These two exist so the judgments can be written away from a
-    terminal, which means a drift between file and code would have an expert reasoning
-    about a scenario the model no longer produces -- and their judgment would be recorded
-    as a disagreement about operations.
+    nothing keeps true. They exist so the judgments can be written away from a terminal,
+    which means a drift between file and code would have an expert reasoning about a
+    scenario the model no longer produces -- and their judgment would be recorded as a
+    disagreement about operations.
+
+    The count is not written down here on purpose. This docstring said "two boards" while
+    four were committed, which is the same stale-claim failure the README count test exists
+    to catch; the parametrisation reads SEEDS, so it cannot drift again.
 
     Regenerate with `python scripts/write_situations.py`. Edit the code, not the files.
     """
