@@ -52,6 +52,15 @@ ENV PYTHONUNBUFFERED=1 \
 EXPOSE 8010
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8010/api/health', timeout=4).status==200 else 1)"
+    CMD python -c "import os,urllib.request,sys; p=os.environ.get('PORT','8010'); sys.exit(0 if urllib.request.urlopen(f'http://127.0.0.1:{p}/api/health', timeout=4).status==200 else 1)"
 
-CMD ["uvicorn", "tankerline.api.app:app", "--host", "0.0.0.0", "--port", "8010"]
+# PORT IS HONOURED, WITH 8010 AS THE DEFAULT. Cloud Run, Render and most
+# container hosts inject $PORT and expect the process to bind it; a hardcoded
+# port means the platform's health check never connects and the deploy fails
+# with no useful message. The default keeps docker-compose and the CI
+# container job working unchanged.
+#
+# `exec` so uvicorn is PID 1 and receives SIGTERM directly, which is what makes
+# a platform's rolling restart graceful rather than a kill after the grace
+# period.
+CMD ["sh", "-c", "exec uvicorn tankerline.api.app:app --host 0.0.0.0 --port ${PORT:-8010}"]

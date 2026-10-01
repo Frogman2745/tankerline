@@ -144,10 +144,45 @@ def test_bytecode_writing_is_disabled(dockerfile: str) -> None:
 
 
 def test_the_exposed_port_matches_the_command(dockerfile: str) -> None:
+    """EXPOSE, the default in CMD, and compose must all name the same port.
+
+    THE CMD IS NO LONGER A LITERAL and this test had to learn why. Cloud Run, Render and
+    most container hosts inject $PORT and expect the process to bind it; binding a hardcoded
+    port means the platform's health check never connects and the deploy fails with nothing
+    useful in the log. So the command is `--port ${PORT:-8010}`.
+
+    That makes the contract two things rather than one: the DEFAULT must still agree with
+    EXPOSE and with compose, which is what keeps `docker run -p 8010:8010` and the CI
+    container job working; and the command must still be overridable, or the whole point of
+    the change is lost. Both are asserted.
+    """
     exposed = re.search(r"^EXPOSE (\d+)", dockerfile, re.MULTILINE)
-    assert exposed
-    assert f'"--port", "{exposed.group(1)}"' in dockerfile
-    assert exposed.group(1) in COMPOSE.read_text(encoding="utf-8")
+    assert exposed, "the Dockerfile no longer declares a port"
+    port = exposed.group(1)
+
+    default = re.search(r"--port \$\{PORT:-(\d+)\}", dockerfile)
+    assert default, (
+        "the command no longer takes its port from $PORT with a default; a hardcoded port "
+        "cannot be deployed to a host that injects one"
+    )
+    assert default.group(1) == port, (
+        f"EXPOSE says {port} and the command defaults to {default.group(1)}; "
+        "docker run -p and the CI container job both assume they agree"
+    )
+    assert port in COMPOSE.read_text(encoding="utf-8")
+
+
+def test_the_healthcheck_follows_the_port_the_service_is_actually_on(dockerfile: str) -> None:
+    """A healthcheck pinned to 8010 reports unhealthy forever on a host that injects $PORT.
+
+    Worse than a failed deploy, because the container is serving perfectly well and the
+    platform kills it anyway for failing a probe aimed at the wrong port.
+    """
+    healthcheck = dockerfile.split("HEALTHCHECK", 1)[1].split("CMD [", 1)[0]
+    assert "PORT" in healthcheck, (
+        "the healthcheck does not read $PORT, so it probes a port the service may not be on"
+    )
+    assert "/api/health" in healthcheck, "the healthcheck no longer probes the health route"
 
 
 def test_the_verification_script_is_present_and_documented() -> None:

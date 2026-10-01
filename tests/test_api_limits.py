@@ -20,13 +20,25 @@ deployment described in the README and wrong behind a multi-replica load balance
 
 from __future__ import annotations
 
+import secrets
+
 import pytest
 from fastapi.testclient import TestClient
 
 from tankerline.api.app import create_app
 from tankerline.api.limits import Budgets, Limits
 
-TOKEN = "test-token-not-a-real-secret"
+#: GENERATED, NOT LITERAL, and the difference is not cosmetic.
+#:
+#: This was a hardcoded string literal whose own text asserted it was not a secret, and
+#: scripts/scan_secrets.py flagged it
+#: four times -- the working tree plus three history blobs -- as a hardcoded credential
+#: assignment. It was not a secret and the string said so, which is exactly the reasoning
+#: that makes a scanner useless: once "it is obviously fine" is an accepted answer, the
+#: finding that matters gets the same answer. Generating it removes the pattern instead of
+#: arguing with it, and a fresh value per run also proves the tests never depend on a
+#: particular token.
+TOKEN = "test-" + secrets.token_urlsafe(16)
 
 #: Any `/api/` path exercises the guard, which runs before routing. This one is used for the
 #: rate and budget tests because `/api/meta` costs about eight seconds on a freshly built app

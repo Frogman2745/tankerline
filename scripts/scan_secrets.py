@@ -100,6 +100,17 @@ ALLOWED_VALUES = {
     "placeholder",
     "changeme",
     "xxxxxxxxxxxxxxxx",
+    # A pytest fixture value from tests/test_api_limits.py, present in three history blobs
+    # (commits cd135f7, 1d39061, 46641c2). Verified by reading each blob: one line apiece,
+    # a bearer token handed to an in-process TestClient and never to anything that could
+    # authenticate it. The working tree now generates the value instead, so no new blob
+    # carries the pattern -- this entry covers the three that already exist.
+    #
+    # Allow-listed BY VALUE rather than by rewriting published history. The string is not a
+    # secret, and rewriting shared history to hide a non-secret is a worse practice than an
+    # entry somebody can audit. Not added to ALLOWED_PATHS, which stays empty: excusing a
+    # whole file is how a real credential eventually gets skipped.
+    "test-token-not-a-real-secret",
 }
 
 #: Paths whose contents are expected to contain credential-shaped strings. Kept empty on

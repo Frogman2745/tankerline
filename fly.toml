@@ -1,0 +1,59 @@
+# Fly.io deployment for Tankerline.
+#
+#     fly launch --no-deploy --copy-config --name tankerline
+#     fly deploy
+#
+# Chosen defaults and why:
+#
+#   auto_stop_machines  the demo is idle almost all the time, and a machine that stops when
+#                       nothing is talking to it is the difference between roughly nothing a
+#                       month and a bill for a server nobody visited. The cost of stopping is
+#                       a cold start on the next visit, which for a portfolio page is the
+#                       right trade.
+#
+#   min_machines_running = 0   scale to zero. See above.
+#
+#   memory 1gb          ortools, numpy and pandas together do not fit comfortably in 512 MB.
+#                       This is the smallest size that does not risk an OOM kill mid-solve.
+#
+# NO SECRETS ARE NEEDED. The service runs public and read-only by design; the rate limit and
+# request budget carry the posture. To make it private instead:
+#
+#     fly secrets set TANKERLINE_REQUIRE_AUTH=1 TANKERLINE_API_TOKEN="$(openssl rand -hex 32)"
+#
+# which restores bearer auth on every /api route except /api/health, with no code change.
+
+app = "tankerline"
+primary_region = "sjc"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  # The app defaults to 8010; Fly sets PORT and the container honours it.
+  PORT = "8080"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [http_service.concurrency]
+    type = "requests"
+    # Well under the 600/min global ceiling the service enforces for itself. Fly queueing
+    # ahead of the app is kinder than the app answering 503, and the app's own limit is
+    # still the thing that bounds CPU.
+    soft_limit = 20
+    hard_limit = 40
+
+[[http_service.checks]]
+  path = "/api/health"
+  interval = "30s"
+  timeout = "5s"
+  grace_period = "20s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"

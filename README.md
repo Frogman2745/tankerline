@@ -345,6 +345,16 @@ described here and **wrong behind a multi-replica load balancer**, where each re
 enforce its own share. Anything multi-replica needs a shared store, and this is said here
 rather than discovered later.
 
+### Deploying
+
+Not deployed yet. [docs/DEPLOY.md](docs/DEPLOY.md) has the prepared configuration, the
+platform comparison with idle costs, and the exact commands. `fly.toml` and `render.yaml`
+are in the repository; Cloud Run needs no file. All three are scale-to-zero or free at idle,
+which is the right shape for a page nobody is visiting most of the time.
+
+There is deliberately **no deploy workflow and no cloud credential in any GitHub secret**: a
+repository that can deploy itself is a repository whose compromise reaches production.
+
 ### When the SOP corpus is absent
 
 The public source PDFs are fetched by `python scripts/fetch_sources.py` and are **not** in
@@ -421,7 +431,7 @@ published rate card would be inventing a number this README is not entitled to.
 | SOP citation, page@5 / MRR / support@5 | `python scripts/eval_sop_retrieval.py --retriever all --precedence both` | 100% / 0.873 / 100% |
 | Container contract, no daemon | `python scripts/verify_container_contract.py` | all checks pass |
 | Placeholder sensitivity | `python scripts/sensitivity_sweep.py --seeds 50` | [52 of 78 move a plan](docs/SENSITIVITY.md) |
-| Secret scan, tree and full history | `python scripts/scan_secrets.py` | 0 findings across 216 blobs |
+| Secret scan, tree and full history | `python scripts/scan_secrets.py` | 0 findings across 515 blobs |
 | Source documents match their checksums | `python scripts/fetch_sources.py --check` | 2 of 2 verified, **and re-verified on every CI run** |
 | DATA_SPEC conformance | `python scripts/check_data_spec.py` | [98/98 fields; 1 open conflict](docs/GAP_ANALYSIS.md) |
 | Container build and run | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | **green** &mdash; [run 36219844113](https://github.com/Frogman2745/tankerline/actions/runs/36219844113) |

@@ -1,0 +1,39 @@
+# Render blueprint for Tankerline.
+#
+#     Render dashboard -> New -> Blueprint -> point at this repository
+#
+# The free plan spins the service down after about fifteen minutes of inactivity and spins
+# it back up on the next request, which costs a cold start of roughly thirty seconds. For a
+# portfolio demo that is usually the right trade; `plan: starter` removes it for $7/month.
+#
+# NO SECRETS ARE NEEDED. The service runs public and read-only by design. To make it private
+# instead, add in the dashboard:
+#
+#     TANKERLINE_REQUIRE_AUTH = 1
+#     TANKERLINE_API_TOKEN    = <generated>
+#
+# which restores bearer auth on every /api route except /api/health, with no code change.
+
+services:
+  - type: web
+    name: tankerline
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    region: oregon
+    healthCheckPath: /api/health
+    envVars:
+      # Render injects PORT; the container honours it and defaults to 8010 without it.
+      - key: PORT
+        value: 10000
+      # The shipped defaults are already the right order of magnitude -- see the README's
+      # "Two tiers" table -- and are repeated here so the deployed posture is visible in the
+      # blueprint rather than only in code.
+      - key: TANKERLINE_RATE_PER_MINUTE
+        value: 60
+      - key: TANKERLINE_PLANS_PER_HOUR
+        value: 120
+      - key: TANKERLINE_GLOBAL_RATE_PER_MINUTE
+        value: 600
+      - key: TANKERLINE_GLOBAL_SOLVE_SECONDS_PER_HOUR
+        value: 600
