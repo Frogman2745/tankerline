@@ -515,3 +515,60 @@ def test_the_board_picker_offers_exactly_the_committed_boards() -> None:
         assert (root / "docs" / f"seed{seed}_situation.txt").exists(), (
             f"the picker offers seed {seed} with no committed situation file"
         )
+
+
+# ----------------------------------------------------------------- the phone layout
+
+
+def test_the_grid_lets_its_tracks_shrink_so_a_wide_table_scrolls_instead() -> None:
+    """A static proxy for something that was measured in a real 375px viewport.
+
+    `table { min-width: 460px }` is deliberate -- eight columns of assignment do not read
+    on a phone -- and `.table-scroll` exists to scroll it. But a grid item defaults to
+    `min-width: auto` and refuses to shrink below its content, so that 460px propagated out
+    to the shared track and THE WHOLE PAGE scrolled sideways: 599px of content in a 375px
+    viewport, dragging the schematic map along at 585px even though it contains no table.
+
+    This asserts the rule that fixes it still exists. It is a proxy, not a measurement --
+    only a browser at 375px can confirm the layout, and that is where the defect was found
+    and the fix verified. What this catches is somebody deleting the rule.
+    """
+    from pathlib import Path
+
+    css = (
+        Path(__file__).resolve().parents[1] / "src" / "tankerline" / "api" / "static" / "style.css"
+    ).read_text(encoding="utf-8")
+
+    assert "min-width: 460px" in css, (
+        "the table no longer sets a min-width, so the rule below may be unnecessary -- "
+        "re-measure at 375px before deleting either"
+    )
+    assert ".layout > *, .panel { min-width: 0; }" in css, (
+        "the grid tracks can no longer shrink below their content, which puts the wide "
+        "assignment table back into the page width and scrolls the whole page sideways "
+        "on a phone"
+    )
+    assert ".table-scroll { overflow-x: auto;" in css, "the wide table has nothing to scroll inside"
+
+
+def test_the_banner_is_the_first_thing_in_the_document() -> None:
+    """It cannot be above the fold if something else is above it.
+
+    Position was measured in a real 375x812 viewport -- top 0, bottom 120, fully visible
+    without scrolling. This pins the structural half so a later edit cannot push a header,
+    a nav or a cookie bar in front of it.
+    """
+    from pathlib import Path
+
+    html = (
+        Path(__file__).resolve().parents[1] / "src" / "tankerline" / "api" / "static" / "index.html"
+    ).read_text(encoding="utf-8")
+
+    body = html.split("<body>", 1)[1]
+    banner = body.index('class="banner"')
+    for tag in ("<header", "<main", "<nav", "<section"):
+        if tag in body:
+            assert body.index(tag) > banner, (
+                f"{tag} appears before the NOT FOR OPERATIONAL USE banner, which is the one "
+                "thing that has to be read before anything else"
+            )

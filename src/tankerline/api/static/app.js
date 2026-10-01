@@ -33,6 +33,11 @@ const round = (n) => (Math.round(Number(n) * 10) / 10).toLocaleString();
 //: reformatted through Date(): these are naive local times and a timezone conversion
 //: would silently shift every arrival on the page.
 const clock = (iso) => (iso ? String(iso).slice(11, 16) : "-");
+//: A source and its page, or just the source. MODEL_ASSUMPTION has no page, and
+//: rendering "p." with nothing after it reads as a value that failed to load rather
+//: than as a source that legitimately has no page to cite.
+const cite = (c) =>
+  escapeHtml(c.source_id) + (c.page ? ` p.${escapeHtml(c.page)}` : "");
 
 //: The scenarios with a committed situation board in docs/, in the order they were judged.
 //: Kept in step with scripts/write_situations.py by a test -- a picker offering a board that
@@ -260,8 +265,7 @@ function renderActions(data) {
   if (items.length) {
     parts.push(`<h3 class="hint">Order (never blocks the plan)</h3>`);
     parts.push(items.map((a) =>
-      `<div class="citation"><div class="src">${escapeHtml(a.citation.source_id)} ` +
-      `p.${escapeHtml(a.citation.page)}</div>` +
+      `<div class="citation"><div class="src">${cite(a.citation)}</div>` +
       `<div class="text">${escapeHtml(a.text)}</div></div>`).join(""));
   }
 
@@ -313,7 +317,7 @@ function renderRules(data) {
     return `<tr><td class="mono">${escapeHtml(r.incident_id)}</td>` +
       `<td class="mono">${escapeHtml(r.rule_id)}</td>` +
       `<td><span class="tag ${cls}">${escapeHtml(r.status)}</span></td>` +
-      `<td class="mono">${escapeHtml(r.citation.source_id)} p.${escapeHtml(r.citation.page)}</td></tr>`;
+      `<td class="mono">${cite(r.citation)}</td></tr>`;
   }).join("");
   $("rules").innerHTML =
     `<p class="reason">${fired.length} of ${rows.length} evaluations triggered. ` +

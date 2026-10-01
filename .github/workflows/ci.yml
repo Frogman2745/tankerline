@@ -172,6 +172,64 @@ jobs:
             echo "200 $path"
           done
 
+      - name: The page's own calls work against the container with no token
+        run: |
+          set -euo pipefail
+          # EXACTLY WHAT app.js REQUESTS, in the order it requests it, with no
+          # Authorization header. This is the deployed shape: if any of these needs a
+          # credential the page is decoration, which is the failure the public
+          # read-only posture exists to prevent. Checked here rather than in the unit
+          # tests because the thing under test is the CONTAINER, reached from outside
+          # it -- where 'loopback' does not apply.
+          fail=0
+          check() {  # method path expected
+            if [ "$1" = POST ]; then
+              code=$(curl -s -o /tmp/r.json -w '%{http_code}' -X POST \
+                "http://127.0.0.1:${PORT}$2" \
+                -H 'content-type: application/json' -d "$4")
+            else
+              code=$(curl -s -o /tmp/r.json -w '%{http_code}' "http://127.0.0.1:${PORT}$2")
+            fi
+            if [ "$code" = "$3" ]; then
+              echo "ok   $code $1 $2"
+            else
+              echo "::error::$1 $2 returned $code, expected $3"; cat /tmp/r.json; fail=1
+            fi
+          }
+          check GET  /api/meta        200
+          check GET  /api/scenario/13 200
+          check GET  /api/scenario/100 200
+          check POST /api/plan        200 '{"seed": 100}'
+          check POST /api/parse       200 '{"seed": 13, "message": "hold SYN-AC-000"}'
+          [ "$fail" = 0 ] || exit 1
+
+          # And the plan the PAGE renders has the panels the page has sections for.
+          curl -s -X POST "http://127.0.0.1:${PORT}/api/plan" \
+            -H 'content-type: application/json' -d '{"seed": 100}' > /tmp/plan.json
+          python - <<'PY'
+          import json, sys
+          plan = json.load(open('/tmp/plan.json'))['result']
+          optimized = plan['optimized_plan']
+          missing = []
+          if not optimized['assignments']:
+              missing.append('assignments')
+          if not optimized['held_aircraft']:
+              missing.append('held_aircraft')
+          if not optimized['action_items']:
+              missing.append('action_items')
+          if not optimized['rule_evaluations']:
+              missing.append('rule_evaluations')
+          if not plan['deviations']:
+              missing.append('deviations')
+          for deviation in plan['deviations']:
+              if deviation['reason'] == 'UNEXPLAINED':
+                  missing.append(f"deviation {deviation['incident_id']} explains nothing")
+          if missing:
+              sys.exit('seed 100 from the container is missing: ' + ', '.join(missing))
+          print(f"{len(optimized['assignments'])} assignments, "
+                f"{len(optimized['held_aircraft'])} held, "
+                f"{len(plan['deviations'])} deviations, all explained")
+          PY
       - name: A missing SOP corpus degrades one endpoint rather than the service
         run: |
           # Built with FETCH_SOP=false, so this must be a clean 503 and the plan endpoint

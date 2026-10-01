@@ -95,6 +95,15 @@ main {
 
 .layout { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+
+/* A grid item defaults to min-width:auto, so it refuses to shrink below its content's
+   min-content width. The plan table sets min-width:460px on purpose -- eight columns of
+   assignment do not read at 375px -- and .table-scroll exists to scroll it. Without this,
+   that 460px propagated out to the shared grid track instead of scrolling inside it, and
+   the WHOLE PAGE scrolled sideways on a phone: 599px of content in a 375px viewport, with
+   the schematic map dragged along at 585px even though it has no table in it.
+   Measured in a real 375px viewport, not inferred. */
+.layout > *, .panel { min-width: 0; }
 @media (max-width: 600px) {
   main { padding: 12px 14px 32px; }
   .row { gap: 10px; }
