@@ -21,16 +21,18 @@
   </svg>
   <strong>NOT FOR OPERATIONAL USE</strong>
   <span>Portfolio, training and after-action analysis. Every plan is a proposal for a
-  qualified human to evaluate. Operational parameters are unverified placeholders.</span>
+  qualified human to evaluate.<span class="detail"> Operational parameters are unverified
+  placeholders.</span></span>
+  <span class="live">Live demo &middot; scale-to-zero</span>
 </div>
 
-<header>
-  <h1>Tankerline</h1>
+<header class="shell">
+  <h1>Tanker<span class="mark">line</span></h1>
   <p class="tagline">Initial-attack aerial resource allocation &mdash; a deterministic
   solver proposes, a human decides.</p>
 </header>
 
-<main>
+<main class="shell">
   <section class="controls" aria-label="Scenario controls">
     <div class="row">
       <!--
@@ -41,8 +43,8 @@
       <label for="board">Board
         <select id="board"></select>
       </label>
-      <label for="seed">Scenario seed
-        <input id="seed" type="number" value="13" min="0" max="1000000">
+      <label for="seed">Seed
+        <input id="seed" type="number" value="100" min="0" max="1000000">
       </label>
       <label class="checkbox" for="real-bases">
         <input id="real-bases" type="checkbox">
@@ -63,19 +65,22 @@
 
   <section class="layout">
     <div class="panel map-panel">
-      <h2>Allocation <span class="hint">schematic, not a basemap</span></h2>
+      <h2>Allocation <span class="hint">schematic of who goes where &mdash; not a basemap</span></h2>
       <div id="map"></div>
       <div class="legend">
-        <span><i class="dot incident"></i> incident</span>
-        <span><i class="dot base"></i> airtanker / reload base</span>
+        <span><i class="dot incident"></i> incident, sized by demand</span>
+        <span><i class="dot base"></i> airtanker base</span>
         <span><i class="dot support"></i> dip site / helibase</span>
-        <span><i class="line optimized"></i> optimized</span>
+        <span><i class="tri assigned"></i> aircraft assigned</span>
+        <span><i class="tri held"></i> held</span>
+        <span><i class="tri idle"></i> unassigned</span>
+        <span><i class="line"></i> optimized</span>
         <span><i class="line baseline"></i> baseline only</span>
       </div>
     </div>
 
     <div class="panel">
-      <h2>Plan</h2>
+      <h2>Plan <span class="hint">the solver proposes; nothing here is approved</span></h2>
       <div id="plan-summary"></div>
       <div id="assignments"></div>
     </div>
@@ -120,11 +125,14 @@
   </section>
 </main>
 
-<footer>
+<footer class="shell">
   <p>Public sources and synthetic data only. No internal agency material.
+  Every assignment is produced by a deterministic CP-SAT solver, never by a language model.
   <a href="/docs">API documentation</a></p>
 </footer>
 
+<!-- The basemap is a committed static asset, not a runtime fetch: see scripts/fetch_basemap.py. -->
+<script src="/static/basemap.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

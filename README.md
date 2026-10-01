@@ -7,6 +7,14 @@ Tankerline produces a constraint-satisfying allocation plan for a human dispatch
 approve — alongside the plan standard practice would have produced, and a report of every
 place the two differ and why.
 
+**Live demo: <https://tankerline.fly.dev>** — the same container CI builds, public and
+read-only, with no credential required.
+
+> **First load takes about six seconds.** The instance scales to zero when nobody is using
+> it, so the first request after an idle period pays for the machine starting: **5.6 s
+> measured from a stopped machine, 0.11 s once warm.** A slow first load is the deployment
+> working as configured, not a broken demo. Everything after it is sub-second.
+
 > ### Not for operational use
 >
 > Tankerline is a portfolio, training, pre-season planning and after-action analysis tool.

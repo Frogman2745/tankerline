@@ -368,18 +368,40 @@ def _css(client) -> str:
     return client.get("/static/style.css").text
 
 
+#: The LIGHTEST surface any of these sit on. Panels are a gradient from --surface-2 down to
+#: --surface-1, so the top of that gradient is the worst case and the only honest one to
+#: measure against. Testing the darker end would pass colours that fail where they are read.
+PANEL_TOP = "#161c25"
+
+
 @pytest.mark.parametrize(
     ("name", "foreground"),
     [
-        ("--text", "#e6edf3"),
-        ("--muted", "#8b9bb0"),
+        ("--text", "#eef3f8"),
+        ("--text-2", "#aab7c7"),
+        ("--text-3", "#7b8a9e"),
         ("--baseline", "#8b95a6"),
-        ("--optimized", "#2ec4b6"),
+        ("--cat-opt", "#2bb892"),
+        ("--cat-air", "#3987e5"),
+        ("--cat-fire", "#e8663a"),
+        ("--cat-held", "#c98500"),
+        ("--good", "#22c55e"),
+        ("--warning", "#fab219"),
+        ("--serious", "#ec835a"),
+        ("--critical", "#e65b5a"),
     ],
 )
 def test_text_colours_meet_wcag_aa_on_panels(client, name, foreground) -> None:
-    """4.5:1 against the panel background. --baseline previously measured 4.40."""
-    assert contrast_ratio(foreground, "#1a212b") >= 4.5, f"{name} fails AA"
+    """4.5:1 against the lightest panel surface.
+
+    Two of these have been caught failing and fixed rather than excused: --baseline
+    measured 4.40 as #7a8699, and --critical measured 4.48 as #e2504f. Both were lightened.
+    A colour that carries meaning on this page -- and every colour here does -- has to be
+    legible to read that meaning.
+    """
+    assert contrast_ratio(foreground, PANEL_TOP) >= 4.5, (
+        f"{name} is {contrast_ratio(foreground, PANEL_TOP):.2f}:1 on {PANEL_TOP}, under AA"
+    )
     assert foreground in _css(client), f"{name} is no longer {foreground} in the stylesheet"
 
 
@@ -419,5 +441,12 @@ def test_the_page_declares_a_viewport(client) -> None:
 
 
 def test_the_layout_has_mobile_breakpoints(client) -> None:
+    """One breakpoint collapses the two-column grid, one adapts the page for a phone.
+
+    The widths moved with a redesign; what matters is that both still exist. Measured
+    behaviour at 375px -- no horizontal scroll, banner fully visible without scrolling --
+    is verified in a real viewport, not inferred from the stylesheet.
+    """
     css = _css(client)
-    assert "max-width: 900px" in css and "max-width: 600px" in css
+    assert "max-width: 1080px" in css, "the two-column layout no longer collapses"
+    assert "max-width: 640px" in css, "there is no phone breakpoint"

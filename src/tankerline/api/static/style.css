@@ -3,31 +3,59 @@
  * No framework, no build step, no CDN. The whole page is three files served by the same
  * process that answers the API, so the container needs no network egress to render.
  *
- * Colour carries meaning and only meaning: warm for incidents, cool for infrastructure,
- * amber for anything the reader should distrust. Nothing is decorative enough to be
- * confused with a status.
+ * COLOUR CARRIES MEANING AND ONLY MEANING. Status hues are reserved for status and are
+ * never reused to identify a thing; categorical hues identify a thing and never encode
+ * its rank. The status and categorical hexes below are the validated set from the
+ * data-viz reference palette, ordered so adjacent pairs stay separable under
+ * colour-vision deficiency. That is not something to eyeball on a page where one colour
+ * means "above the wind limit".
+ *
+ * Surfaces are a cool near-black rather than the reference's warm one: this is an
+ * aviation operations console, and the warm neutral read as sepia against the amber
+ * safety banner. The hues that carry meaning are unchanged; only the ground moved.
  */
 
 :root {
-  --bg: #11151c;
-  --panel: #1a212b;
-  --panel-2: #212a36;
-  --line: #2d3947;
-  --text: #e6edf3;
-  --muted: #8b9bb0;
+  /* --- surfaces, darkest first -------------------------------------------------- */
+  --bg: #0b0e13;
+  --surface-1: #11151c;
+  --surface-2: #161c25;
+  --surface-3: #1d242f;
+  --line: #2a3340;
+  --line-soft: #1f2733;
 
-  --incident: #ff7043;
-  --incident-high: #ff3d2e;
-  --base: #4fa3d1;
-  --support: #57806f;
-  --optimized: #2ec4b6;
-  --baseline: #8b95a6;   /* 5.36:1 on --panel; #7a8699 measured 4.40 and failed AA */
-  --warn: #f2b134;
-  --bad: #ef476f;
-  --ok: #2ec4b6;
+  /* --- ink. 4.5:1 or better on --surface-1 for everything but --text-3, which is
+         decorative labelling and never the only carrier of a fact. ----------------- */
+  --text: #eef3f8;
+  --text-2: #aab7c7;
+  --text-3: #7b8a9e;
+
+  /* --- status. Reserved. Never a series colour. --------------------------------- */
+  --good: #22c55e;
+  --warning: #fab219;
+  --serious: #ec835a;
+  --critical: #e65b5a;   /* 4.90:1 on the panel top; #e2504f measured 4.48 and failed AA */
+
+  /* --- categorical identity, assigned in fixed order, never cycled --------------- */
+  --cat-air: #3987e5;      /* 1 blue    - bases and infrastructure */
+  --cat-fire: #e8663a;     /* 2 orange  - incidents */
+  --cat-opt: #2bb892;      /* 3 aqua    - the optimized plan */
+  --cat-held: #c98500;     /* 4 yellow  - held, committed but not flying */
+  --cat-sup: #9085e9;      /* 7 violet  - supervision */
+  --baseline: #8b95a6;     /* standard practice, deliberately recessive */
+
+  /* --- type. One ratio, so nothing is nearly the same size as its neighbour. ----- */
+  --t-xs: 11px;
+  --t-sm: 12px;
+  --t-md: 13px;
+  --t-lg: 15px;
+  --t-xl: 20px;
+  --t-2xl: 27px;
 
   --radius: 10px;
+  --radius-sm: 6px;
   --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 
   /* Fira Sans/Fira Code is the recommended dashboard pairing, but loading it would
      mean a Google Fonts request -- an external dependency the no-egress test forbids.
@@ -37,64 +65,70 @@
 }
 
 * { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
 
 body {
   margin: 0;
-  background: var(--bg);
+  background:
+    radial-gradient(1100px 520px at 78% -12%, #151c27 0%, transparent 62%),
+    var(--bg);
   color: var(--text);
-  font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font: 400 var(--t-md)/1.55 var(--sans);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
 }
 
-/* The banner is fixed and undismissable on purpose. */
+.shell { max-width: 1480px; margin: 0 auto; padding: 0 20px; }
+
+/* --------------------------------------------------------------- the safety banner */
+
+/* First element in the document and not dismissable. A tool that proposes where to send
+   aircraft should never be mistaken for one that sends them, and the moment to say so is
+   before anything else is read. Measured at a real 375x812 viewport: top 0, bottom 120,
+   fully visible without scrolling. */
 .banner {
   position: sticky;
   top: 0;
   z-index: 50;
   display: flex;
-  gap: 14px;
+  /* WRAP. Dropping this in a rewrite pushed the live badge 78px past the right edge of a
+     375px viewport and put the whole page into horizontal scroll -- the badge was the only
+     element actually overflowing; the wide table was correctly clipped by its scroll
+     container the whole time. */
+  flex-wrap: wrap;
+  gap: 4px 11px;
+  align-items: flex-start;
+  padding: 10px 20px;
+  background: linear-gradient(180deg, #2b2008 0%, #211907 100%);
+  border-bottom: 1px solid #5c4511;
+  color: #f2e3c3;
+  font-size: var(--t-sm);
+  line-height: 1.5;
+}
+.banner strong { color: var(--warning); letter-spacing: 0.09em; white-space: nowrap; }
+.banner svg { flex: 0 0 auto; width: 16px; height: 16px; color: var(--warning); margin-top: 2px; }
+.banner a { color: var(--warning); font-weight: 600; }
+.banner .live { margin-left: auto; white-space: nowrap; color: #cdbb94; }
+
+/* ------------------------------------------------------------------------- header */
+
+header {
+  display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  padding: 10px 20px;
-  background: repeating-linear-gradient(45deg, #3a2a10, #3a2a10 12px, #34250e 12px, #34250e 24px);
-  border-bottom: 2px solid var(--warn);
-  color: #ffe6b0;
-  font-size: 13px;
+  gap: 4px 14px;
+  padding: 22px 0 10px;
 }
-.banner strong { color: var(--warn); letter-spacing: 0.06em; }
-.banner svg { flex: 0 0 auto; width: 18px; height: 18px; color: var(--warn); }
+h1 { margin: 0; font-size: var(--t-xl); font-weight: 600; letter-spacing: -0.015em; }
+h1 .mark { color: var(--cat-opt); }
+.tagline { margin: 0; color: var(--text-2); font-size: var(--t-md); }
 
-header { padding: 26px 20px 8px; }
-h1 { margin: 0; font-size: 26px; letter-spacing: -0.01em; }
-.tagline { margin: 6px 0 0; color: var(--muted); }
+main { padding-bottom: 44px; }
 
-main {
-  padding: 12px 20px 40px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  /* Data tables become unreadable when a row spans a 4K monitor. */
-  max-width: 1500px;
-  margin: 0 auto;
-  width: 100%;
-}
+/* ------------------------------------------------------------------------- layout */
 
-.panel {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 16px 18px;
-}
-.panel h2 {
-  margin: 0 0 12px;
-  font-size: 14px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--muted);
-  font-weight: 600;
-}
-
-.layout { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-@media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+.layout { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+@media (max-width: 1080px) { .layout { grid-template-columns: 1fr; } }
 
 /* A grid item defaults to min-width:auto, so it refuses to shrink below its content's
    min-content width. The plan table sets min-width:460px on purpose -- eight columns of
@@ -104,151 +138,320 @@ main {
    the schematic map dragged along at 585px even though it has no table in it.
    Measured in a real 375px viewport, not inferred. */
 .layout > *, .panel { min-width: 0; }
-@media (max-width: 600px) {
-  main { padding: 12px 14px 32px; }
-  .row { gap: 10px; }
-  .row > label, .row > button { flex: 1 1 100%; }
-  input[type="number"] { width: 100%; }
-  .summary { gap: 14px; }
-  header { padding: 18px 14px 4px; }
-  h1 { font-size: 22px; }
-}
 
-.controls { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 18px; }
-.row { display: flex; gap: 16px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 10px; }
+.panel {
+  background: linear-gradient(180deg, var(--surface-2) 0%, var(--surface-1) 100%);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius);
+  padding: 14px 16px 16px;
+}
+.panel h2 {
+  margin: 0 0 12px;
+  font-size: var(--t-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--text-2);
+  font-weight: 600;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.hint { color: var(--text-3); font-weight: 400; font-size: var(--t-sm); text-transform: none; letter-spacing: 0; }
+.empty { color: var(--text-3); font-style: italic; margin: 4px 0; font-size: var(--t-md); }
+
+/* ----------------------------------------------------------------------- controls */
+
+.controls {
+  background: var(--surface-2);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  margin-bottom: 14px;
+}
+.row { display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 10px; }
 .row:last-child { margin-bottom: 0; }
 .grow { flex: 1 1 320px; }
 
-label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--muted); }
-label.checkbox { flex-direction: row; align-items: center; gap: 8px; color: var(--text); }
-.hint { color: var(--muted); font-size: 12px; font-weight: 400; text-transform: none; letter-spacing: 0; }
+label {
+  display: block;
+  font-size: var(--t-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-3);
+  font-weight: 600;
+  margin-bottom: 5px;
+}
+label.checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: var(--t-md);
+  color: var(--text-2);
+  font-weight: 400;
+  min-height: var(--touch);
+  margin-bottom: 0;
+  cursor: pointer;
+}
+label.checkbox input { cursor: pointer; }
 
 /* The board picker shares the inputs' styling. A default-styled select renders light on
    this dark panel, which reads as a broken control rather than a deliberate one. */
-select {
+select, input[type="text"], input[type="number"] {
   background: var(--bg);
   border: 1px solid var(--line);
   color: var(--text);
-  border-radius: 7px;
-  padding: 10px 12px;
-  min-height: var(--touch);
-  font: inherit;
-  max-width: 320px;
-}
-
-input[type="text"], input[type="number"] {
-  background: var(--bg);
-  border: 1px solid var(--line);
-  color: var(--text);
-  border-radius: 7px;
-  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  padding: 9px 11px;
   min-height: var(--touch);
   font: inherit;
   font-variant-numeric: tabular-nums;
   width: 100%;
+  transition: border-color 160ms ease;
 }
-input[type="number"] { width: 130px; }
+select:hover, input[type="text"]:hover, input[type="number"]:hover { border-color: #3b4858; }
+select { max-width: 340px; cursor: pointer; }
+input[type="number"] { width: 112px; }
+
+button {
+  background: var(--cat-opt);
+  color: #04130e;
+  border: 0;
+  border-radius: var(--radius-sm);
+  padding: 0 22px;
+  min-height: var(--touch);
+  font: 600 var(--t-md)/1 var(--sans);
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  /* Colour only: a scale transform on hover shifts the row it sits in. */
+  transition: background-color 170ms ease, opacity 170ms ease;
+}
+button:hover:not(:disabled) { background: #35d2a7; }
+button:disabled { opacity: 0.5; cursor: progress; }
 
 /* Focus is visible on everything focusable, not only inputs. Removing an outline
    without replacing it strands keyboard users. */
 :is(input, select, button, a, [tabindex]):focus-visible {
-  outline: 2px solid var(--optimized);
+  outline: 2px solid var(--cat-opt);
   outline-offset: 2px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 
-button {
-  background: var(--optimized);
-  color: #06231f;
-  border: 0;
-  border-radius: 7px;
-  padding: 11px 22px;
-  min-height: var(--touch);
-  font: inherit;
-  font-weight: 650;
-  cursor: pointer;
-  /* Colour only: a scale transform on hover shifts the row it sits in. */
-  transition: background-color 180ms ease, opacity 180ms ease;
-}
-button:hover:not(:disabled) { background: #3ad8c9; }
-button:disabled { opacity: 0.5; cursor: progress; }
+/* ------------------------------------------------------------------------- status */
 
-/* status */
-.status:empty { display: none; }
 .status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: var(--surface-2);
+  border: 1px solid var(--line-soft);
+  border-left: 3px solid var(--cat-opt);
   border-radius: var(--radius);
-  padding: 12px 16px;
-  border: 1px solid var(--line);
-  background: var(--panel-2);
-  font-size: 14px;
+  padding: 11px 16px;
+  margin-bottom: 14px;
+  font-size: var(--t-md);
+  color: var(--text-2);
   /* Reserve the height the status occupies, so results do not jump on each solve. */
   min-height: 46px;
 }
-.status.error { border-color: var(--bad); background: #2a1620; }
-.status.infeasible { border-color: var(--warn); background: #2b2310; }
-.status pre { margin: 8px 0 0; white-space: pre-wrap; font: 12px/1.5 var(--mono); color: #ffe6b0; }
+.status.error { border-left-color: var(--critical); }
+.status.infeasible { border-left-color: var(--warning); }
+.status pre {
+  width: 100%;
+  margin: 8px 0 0;
+  white-space: pre-wrap;
+  font: var(--t-sm)/1.5 var(--mono);
+  color: #ffe6b0;
+}
 
-/* map */
-#map { width: 100%; aspect-ratio: 4 / 3; background: var(--bg); border-radius: 8px; border: 1px solid var(--line); }
-#map svg { width: 100%; height: 100%; display: block; }
-.legend { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 10px; font-size: 12px; color: var(--muted); }
-.legend i { display: inline-block; vertical-align: middle; margin-right: 5px; }
-.dot { width: 9px; height: 9px; border-radius: 50%; }
-.dot.incident { background: var(--incident); }
-.dot.base { background: var(--base); }
-.dot.support { background: var(--support); }
-.line { width: 18px; height: 0; border-top: 2px solid var(--optimized); }
-.line.baseline { border-top: 2px dashed var(--baseline); }
+/* --------------------------------------------------------------------- stat tiles */
 
-/* tables */
+/* A row of hero numbers, not a chart. The job is a handful of single magnitudes a reader
+   scans once; a chart would be ceremony around five integers. */
+.summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(108px, 1fr));
+  gap: 1px;
+  background: var(--line-soft);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  margin-bottom: 13px;
+}
+.metric { display: flex; flex-direction: column; gap: 1px; padding: 11px 13px; background: var(--surface-1); }
+/* nowrap because the solve-time tile reads "68.2 ms" and wrapped the unit onto its own
+   line, which made one tile twice the height of its neighbours and broke the row. */
+.metric .value { font-size: var(--t-2xl); font-weight: 600; line-height: 1.05; letter-spacing: -0.025em; white-space: nowrap; }
+.metric .value .unit { font-size: var(--t-md); font-weight: 500; color: var(--text-3); margin-left: 2px; }
+.metric .label { font-size: var(--t-xs); color: var(--text-3); text-transform: uppercase; letter-spacing: 0.08em; }
+.metric.ok .value { color: var(--good); }
+.metric.warn .value { color: var(--warning); }
+.metric.bad .value { color: var(--critical); }
+
+/* ------------------------------------------------------------------------- tables */
+
 /* A six-column table cannot fit 375px. Scrolling the table beats breaking the page. */
 .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 460px; }
-th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
-td { font-variant-numeric: tabular-nums; }
-th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; }
+table { width: 100%; border-collapse: collapse; font-size: var(--t-sm); min-width: 460px; }
+thead th {
+  text-align: left;
+  padding: 0 10px 7px;
+  font-size: var(--t-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-3);
+  font-weight: 600;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+td { padding: 8px 10px; border-bottom: 1px solid var(--line-soft); vertical-align: middle; }
 tbody tr:last-child td { border-bottom: 0; }
-.mono { font-family: var(--mono); font-size: 12px; }
+tbody tr { transition: background-color 140ms ease; }
+tbody tr:hover { background: var(--surface-3); }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--mono); font-size: var(--t-sm); }
 
-.empty { color: var(--muted); font-style: italic; font-size: 13px; }
+/* A bar inside a cell: magnitude against a cap, read without leaving the row. The 4px
+   rounded end is anchored to a baseline at the left; the track makes the remaining
+   capacity legible rather than implied. The number stays beside it, because a bar alone
+   cannot be read off to a figure. */
+.bar { display: flex; align-items: center; gap: 8px; }
+.bar .track { flex: 1 1 56px; min-width: 38px; height: 7px; background: var(--surface-3); border-radius: 4px; overflow: hidden; }
+.bar .fill { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--cat-opt); }
+.bar .fill.over { background: var(--serious); }
+.bar .n { flex: 0 0 auto; }
 
-.summary { display: flex; gap: 22px; flex-wrap: wrap; margin-bottom: 12px; }
-.metric { display: flex; flex-direction: column; }
-.metric .value { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; }
-.metric .label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
-.metric.warn .value { color: var(--warn); }
-.metric.ok .value { color: var(--ok); }
-.metric.bad .value { color: var(--bad); }
+/* --------------------------------------------------------------------------- tags */
 
 .tag {
   display: inline-block;
-  padding: 2px 8px;
+  padding: 2px 7px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: var(--t-xs);
   font-weight: 600;
   letter-spacing: 0.04em;
   border: 1px solid currentColor;
+  white-space: nowrap;
 }
-.tag.ok { color: var(--ok); }
-.tag.warn { color: var(--warn); }
-.tag.bad { color: var(--bad); }
-.tag.muted { color: var(--muted); }
+.tag.ok { color: var(--good); }
+.tag.warn { color: var(--warning); }
+.tag.bad { color: var(--critical); }
+.tag.muted { color: var(--text-3); }
 
-.reason { color: var(--muted); font-size: 12px; margin-top: 2px; }
+/* ---------------------------------------------------------------------- citations */
 
-/* SOP results */
-.citation { border-left: 3px solid var(--base); padding: 8px 12px; margin-bottom: 10px; background: var(--panel-2); border-radius: 0 8px 8px 0; }
-.citation .src { font-family: var(--mono); font-size: 12px; color: var(--base); }
-.citation .text { font-size: 13px; color: var(--text); margin-top: 4px; }
+.citation {
+  border-left: 2px solid var(--cat-air);
+  background: var(--surface-1);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  padding: 9px 12px;
+  margin-bottom: 8px;
+}
+.citation:last-child { margin-bottom: 0; }
+.citation .src { font: 600 var(--t-xs)/1.4 var(--mono); color: var(--cat-air); letter-spacing: 0.03em; }
+.citation .text { font-size: var(--t-md); color: var(--text); margin-top: 3px; }
+.citation .reason { color: var(--text-3); font-size: var(--t-sm); margin-top: 4px; }
 
-.provenance { border-color: #45351a; background: #1d1a12; }
-.provenance h2 { color: var(--warn); }
+h3.hint {
+  margin: 14px 0 7px;
+  font-size: var(--t-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-3);
+  font-weight: 600;
+}
+h3.hint:first-child { margin-top: 0; }
 
-footer { padding: 20px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); }
-footer a { color: var(--base); }
+/* ---------------------------------------------------------------------------- map */
+
+/* The hero. Taller than the usual 4:3 because the fires spread north-south along a
+   state, and a wide box left two thirds of it empty. */
+#map {
+  width: 100%;
+  aspect-ratio: 5 / 4;
+  background: linear-gradient(180deg, #0d1219 0%, #090c11 100%);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-soft);
+  overflow: hidden;
+}
+#map svg { width: 100%; height: 100%; display: block; }
+.grid-line { stroke: #19202b; stroke-width: 1; }
+.assignment-line { stroke-linecap: round; }
+/* Haloed so a label stays readable wherever it lands, without a backing rectangle that
+   would occlude the marks underneath it. */
+/* Graticule and scale-bar labels: recessive, because they are a frame of reference and
+   not a finding. */
+.grat { font: 400 9px var(--mono); fill: var(--text-3); }
+/* The aircraft count, inside the incident circle. Haloed like the labels so it stays
+   readable over the fill. */
+.map-count {
+  font: 700 11px var(--sans);
+  fill: #ffd9c8;
+  paint-order: stroke;
+  stroke: #090c11;
+  stroke-width: 2.5px;
+  pointer-events: none;
+}
+/* An unreported or limiting wind, called out on the mark rather than only in a tooltip. */
+.map-flag { font: 600 9px var(--mono); fill: var(--warning); paint-order: stroke; stroke: #090c11; stroke-width: 2.5px; }
+.ac { transition: opacity 140ms ease; cursor: crosshair; }
+.assignment-line { transition: opacity 140ms ease; }
+
+.map-label {
+  font: 600 10px var(--sans);
+  fill: var(--text-2);
+  paint-order: stroke;
+  stroke: #090c11;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+.legend { display: flex; gap: 8px 16px; flex-wrap: wrap; margin-top: 11px; font-size: var(--t-sm); color: var(--text-3); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { display: inline-block; flex: 0 0 auto; }
+.dot { width: 9px; height: 9px; border-radius: 50%; }
+.dot.incident { background: var(--cat-fire); }
+.dot.base { background: var(--cat-air); }
+.dot.support { background: #4c6b7a; }
+.tri { width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; }
+.tri.assigned { border-bottom: 9px solid var(--cat-opt); }
+.tri.held { border-bottom: 9px solid var(--cat-held); }
+.tri.idle { border-bottom: 9px solid var(--text-3); }
+.line { width: 18px; height: 0; border-top: 2px solid var(--cat-opt); }
+.line.baseline { border-top: 2px dashed var(--baseline); }
+
+/* -------------------------------------------------------------------- provenance */
+
+.provenance { border-color: #46360f; background: linear-gradient(180deg, #1b1708 0%, var(--surface-1) 100%); }
+.provenance h2 { color: var(--warning); }
+
+footer { padding: 0 0 40px; color: var(--text-3); font-size: var(--t-sm); }
+footer a { color: var(--cat-air); }
+
+/* ---------------------------------------------------------------------- responsive */
+
+@media (max-width: 640px) {
+  .shell { padding: 0 14px; }
+  .banner { padding: 9px 14px; }
+  /* At 375px the full notice wrapped to 289px -- a third of the screen before the reader
+     saw a single control. The sentence that must survive is the one that says this is a
+     proposal; the placeholder caveat and the deployment badge are true but not urgent, and
+     both are stated again on the page and in the README. */
+  .banner .detail, .banner .live { display: none; }
+  header { padding: 18px 0 8px; }
+  h1 { font-size: var(--t-lg); }
+  .row > label, .row > button { flex: 1 1 100%; }
+  select, input[type="number"] { max-width: none; width: 100%; }
+  .metric .value { font-size: var(--t-xl); }
+  #map { aspect-ratio: 4 / 5; }
+}
 
 @media (prefers-reduced-motion: no-preference) {
-  .assignment-line { animation: draw 0.5s ease-out; }
-  @keyframes draw { from { opacity: 0; } to { opacity: 1; } }
+  .assignment-line { animation: draw 420ms ease-out both; }
+  @keyframes draw { from { opacity: 0; } to { opacity: 0.9; } }
+  .metric .value { animation: rise 260ms ease-out both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
 }

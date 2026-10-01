@@ -36,6 +36,25 @@ const clock = (iso) => (iso ? String(iso).slice(11, 16) : "-");
 //: A source and its page, or just the source. MODEL_ASSUMPTION has no page, and
 //: rendering "p." with nothing after it reads as a value that failed to load rather
 //: than as a source that legitimately has no page to cite.
+//: A horizontal bar for a magnitude against a cap. Returns the number BESIDE the bar,
+//: never instead of it: a bar communicates proportion and cannot be read off to a figure,
+//: and the figure is what a dispatcher writes down.
+//:
+//: `over` is its own colour because exceeding a fire's stated capacity is not "more of a
+//: good thing" -- it is the unpriced-overshoot defect the README names, and it should look
+//: different from filling the cap exactly.
+const bar = (value, cap) => {
+  const n = Number(value) || 0;
+  const c = Number(cap) || 0;
+  const pct = c > 0 ? Math.min(100, (n / c) * 100) : (n > 0 ? 100 : 0);
+  const over = c > 0 && n > c;
+  return (
+    `<span class="bar"><span class="track">` +
+    `<span class="fill${over ? " over" : ""}" style="width:${pct.toFixed(1)}%"></span>` +
+    `</span><span class="n">${round(n)}</span></span>`
+  );
+};
+
 const cite = (c) =>
   escapeHtml(c.source_id) + (c.page ? ` p.${escapeHtml(c.page)}` : "");
 
@@ -57,131 +76,347 @@ let lastScenario = null;
 /* An equirectangular projection with a fixed aspect. Honest about being a schematic:
  * at the scale of one GACC the distortion is small, and pretending otherwise would mean
  * shipping a projection library to draw thirty dots. */
-function project(points, width, height, pad = 34) {
+/* ------------------------------------------------------------------- projection */
+
+/* An equirectangular projection with a cosine-of-latitude correction on longitude.
+ *
+ * The previous version stretched each axis independently to fill the box, which meant the
+ * aspect ratio changed with every scenario and no distance on screen could be compared
+ * with any other. Here one nautical mile is the same number of pixels everywhere, so the
+ * scale bar below is honest and two legs that look equal are equal.
+ */
+function makeProjection(points, width, height, pad) {
   const lats = points.map((p) => p.lat);
   const lons = points.map((p) => p.lon);
   let [minLat, maxLat] = [Math.min(...lats), Math.max(...lats)];
   let [minLon, maxLon] = [Math.min(...lons), Math.max(...lons)];
 
   // Degenerate extent (everything on one line) would divide by zero.
-  if (maxLat - minLat < 1e-6) { minLat -= 0.5; maxLat += 0.5; }
-  if (maxLon - minLon < 1e-6) { minLon -= 0.5; maxLon += 0.5; }
+  if (maxLat - minLat < 1e-6) { minLat -= 0.4; maxLat += 0.4; }
+  if (maxLon - minLon < 1e-6) { minLon -= 0.4; maxLon += 0.4; }
 
-  return ({ lat, lon }) => ({
-    x: pad + ((lon - minLon) / (maxLon - minLon)) * (width - pad * 2),
+  // Breathing room so marks near the edge are not clipped by their own radius.
+  const padLat = (maxLat - minLat) * 0.12;
+  const padLon = (maxLon - minLon) * 0.12;
+  minLat -= padLat; maxLat += padLat;
+  minLon -= padLon; maxLon += padLon;
+
+  const midLat = (minLat + maxLat) / 2;
+  const kx = Math.cos((midLat * Math.PI) / 180);   // a degree of longitude is shorter here
+
+  const spanX = (maxLon - minLon) * kx;
+  const spanY = maxLat - minLat;
+  // ONE scale for both axes. This is what keeps the picture undistorted.
+  const scale = Math.min((width - pad * 2) / spanX, (height - pad * 2) / spanY);
+
+  const originX = pad + ((width - pad * 2) - spanX * scale) / 2;
+  const originY = pad + ((height - pad * 2) - spanY * scale) / 2;
+
+  const project = ({ lat, lon }) => ({
+    x: originX + (lon - minLon) * kx * scale,
     // Latitude increases northward; SVG y increases downward.
-    y: pad + ((maxLat - lat) / (maxLat - minLat)) * (height - pad * 2),
+    y: originY + (maxLat - lat) * scale,
   });
+  // 1 degree of latitude is 60 nautical miles, by definition.
+  project.pxPerNm = scale / 60;
+  project.bounds = { minLat, maxLat, minLon, maxLon };
+  return project;
 }
 
+/* ------------------------------------------------------------------------ glyphs */
+
+/* SHAPE CARRIES CATEGORY, COLOUR CARRIES STATE. They are independent facts -- a helicopter
+ * can be held and so can a VLAT -- so encoding both in one channel would make one of them
+ * unreadable. Shape is also the channel that survives colour-vision deficiency and a
+ * greyscale print.
+ */
+function aircraftGlyph(category, x, y) {
+  const c = String(category || "");
+  if (c === "HELICOPTER") {
+    // Rotor disc with a hub: unmistakable against the fixed-wing darts at 10px.
+    return (
+      `<g><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5" fill="none" ` +
+      `stroke="currentColor" stroke-width="1.4" opacity="0.85"/>` +
+      `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1.8" fill="currentColor"/></g>`
+    );
+  }
+  if (c === "SINGLE_ENGINE_AIRTANKER") {
+    return `<path d="M ${x} ${y - 4} L ${x + 3.2} ${y + 2.8} L ${x - 3.2} ${y + 2.8} Z" fill="currentColor"/>`;
+  }
+  if (c === "VLAT" || c === "MAFFS") {
+    // The heavies, drawn larger and swept: a reader should see the big iron at a glance.
+    return (
+      `<path d="M ${x} ${y - 6.4} L ${x + 5.6} ${y + 4.2} L ${x} ${y + 1.8} ` +
+      `L ${x - 5.6} ${y + 4.2} Z" fill="currentColor"/>`
+    );
+  }
+  if (c === "WATER_SCOOPER") {
+    return (
+      `<path d="M ${x} ${y - 5} L ${x + 4.6} ${y + 3.4} L ${x - 4.6} ${y + 3.4} Z" ` +
+      `fill="none" stroke="currentColor" stroke-width="1.6"/>`
+    );
+  }
+  // MULTI_ENGINE_AIRTANKER and anything new: the default dart.
+  return (
+    `<path d="M ${x} ${y - 5.2} L ${x + 4.4} ${y + 3.6} L ${x} ${y + 1.4} ` +
+    `L ${x - 4.4} ${y + 3.6} Z" fill="currentColor"/>`
+  );
+}
+
+/* ------------------------------------------------------------------------- the map */
+
 function renderMap(scenario, result) {
-  const W = 800, H = 600;
+  const W = 780, H = 660, PAD = 30;
+  const plan = result.optimized_plan;
+
   const incidents = scenario.incidents.map((i) => ({
     id: i.incident_id, name: i.incident_name, lat: i.latitude, lon: i.longitude,
     priority: i.incident_priority, night: i.night_ops_authorized,
+    wind: i.sustained_wind_knots,
+    cap: i.explicit_scenario_cap ? i.explicit_scenario_cap.value : null,
   }));
   const sites = scenario.sites
     .filter((s) => s.latitude !== null && s.longitude !== null)
-    .map((s) => ({
-      id: s.site_id, name: s.site_name, lat: s.latitude, lon: s.longitude,
-      type: s.site_type,
-    }));
+    .map((s) => ({ id: s.site_id, name: s.site_name, lat: s.latitude, lon: s.longitude, type: s.site_type }));
 
   const all = [...incidents, ...sites];
   if (!all.length) { $("map").innerHTML = empty("No positioned features."); return; }
 
-  const to = project(all, W, H);
-  const byId = Object.fromEntries([...incidents, ...sites].map((f) => [f.id, to(f)]));
-  const aircraftHome = {};
-  for (const a of scenario.aircraft) aircraftHome[a.aircraft_id] = a.current_location_id || a.home_base_id;
+  const to = makeProjection(all, W, H, PAD);
+  const byId = Object.fromEntries(all.map((f) => [f.id, to(f)]));
+  const where = {};
+  for (const a of scenario.aircraft) where[a.aircraft_id] = a.current_location_id || a.home_base_id;
 
-  const optimized = new Set();
-  const lines = [];
-  for (const a of result.optimized_plan.assignments) {
-    optimized.add(`${a.aircraft_id}->${a.incident_id}`);
-    lines.push({ ...a, kind: "optimized" });
-  }
-  for (const a of result.baseline_plan.assignments) {
-    if (!optimized.has(`${a.aircraft_id}->${a.incident_id}`)) lines.push({ ...a, kind: "baseline" });
-  }
+  const filled = {};
+  for (const u of plan.unmet_demand) filled[u.incident_id] = u.filled_value;
 
   const svg = [];
-  svg.push(`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Allocation schematic">`);
+  svg.push(
+    `<svg viewBox="0 0 ${W} ${H}" role="img" ` +
+    `aria-label="Schematic of aircraft assigned to incidents, with the California coastline for reference">`
+  );
 
-  // Assignment lines first, so markers sit above them.
-  for (const line of lines) {
-    const from = byId[aircraftHome[line.aircraft_id]];
-    const at = byId[line.incident_id];
+  /* --- the ground ----------------------------------------------------------------- */
+  // California, from the US Census boundary (see scripts/fetch_basemap.py). It is here so
+  // a reader can tell at a glance where in the state these fires are; it is not a basemap
+  // and carries no terrain, no roads and no airspace.
+  if (typeof BASEMAP !== "undefined") {
+    for (const ring of BASEMAP.rings) {
+      const d = ring.map(([lon, lat], i) => {
+        const p = to({ lat, lon });
+        return `${i ? "L" : "M"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`;
+      }).join(" ");
+      svg.push(`<path d="${d} Z" fill="#121922" stroke="#263142" stroke-width="1.2"/>`);
+    }
+  }
+
+  /* --- graticule, labelled in degrees --------------------------------------------- */
+  const b = to.bounds;
+  const step = (b.maxLat - b.minLat) > 5 ? 2 : 1;
+  for (let lat = Math.ceil(b.minLat / step) * step; lat <= b.maxLat; lat += step) {
+    const y = to({ lat, lon: b.minLon }).y;
+    svg.push(`<line class="grid-line" x1="0" y1="${y.toFixed(1)}" x2="${W}" y2="${y.toFixed(1)}"/>`);
+    svg.push(`<text class="grat" x="5" y="${(y - 3).toFixed(1)}">${lat}&#176;N</text>`);
+  }
+  for (let lon = Math.ceil(b.minLon / step) * step; lon <= b.maxLon; lon += step) {
+    const x = to({ lat: b.minLat, lon }).x;
+    svg.push(`<line class="grid-line" x1="${x.toFixed(1)}" y1="0" x2="${x.toFixed(1)}" y2="${H}"/>`);
+    svg.push(`<text class="grat" x="${(x + 4).toFixed(1)}" y="${H - 6}">${Math.abs(lon)}&#176;W</text>`);
+  }
+
+  /* --- routes --------------------------------------------------------------------- */
+  const optimizedKeys = new Set(plan.assignments.map((a) => `${a.aircraft_id}->${a.incident_id}`));
+  const routes = [
+    ...plan.assignments.map((a) => ({ ...a, kind: "optimized" })),
+    ...result.baseline_plan.assignments
+      .filter((a) => !optimizedKeys.has(`${a.aircraft_id}->${a.incident_id}`))
+      .map((a) => ({ ...a, kind: "baseline" })),
+  ];
+  for (const route of routes) {
+    const from = byId[where[route.aircraft_id]];
+    const at = byId[route.incident_id];
     if (!from || !at) continue;
-    const isOpt = line.kind === "optimized";
+    const isOpt = route.kind === "optimized";
     svg.push(
-      `<line class="assignment-line" x1="${from.x.toFixed(1)}" y1="${from.y.toFixed(1)}" ` +
+      `<line class="assignment-line" data-ac="${escapeHtml(route.aircraft_id)}" ` +
+      `x1="${from.x.toFixed(1)}" y1="${from.y.toFixed(1)}" ` +
       `x2="${at.x.toFixed(1)}" y2="${at.y.toFixed(1)}" ` +
-      `stroke="${isOpt ? "#2ec4b6" : "#7a8699"}" stroke-width="${isOpt ? 2 : 1.4}" ` +
-      `${isOpt ? "" : 'stroke-dasharray="5 4"'} opacity="${isOpt ? 0.85 : 0.5}">` +
-      `<title>${escapeHtml(line.aircraft_id)} to ${escapeHtml(line.incident_id)} ` +
-      `(${isOpt ? "optimized" : "baseline only"}), ${round(line.distance_nm)} nm, ` +
-      `${line.sorties_in_window} sorties</title></line>`
+      `stroke="${isOpt ? "#2bb892" : "#8b95a6"}" stroke-width="${isOpt ? 1.7 : 1.1}" ` +
+      `${isOpt ? "" : 'stroke-dasharray="5 5"'} opacity="${isOpt ? 0.8 : 0.38}">` +
+      `<title>${escapeHtml(route.aircraft_id)} to ${escapeHtml(route.incident_id)} ` +
+      `(${isOpt ? "optimized" : "baseline only"}), ${round(route.distance_nm)} nm, ` +
+      `${route.sorties_in_window} sortie(s), ${round(route.deliverable_gallons)} gal</title></line>`
     );
   }
 
+  /* --- supervision ---------------------------------------------------------------- */
+  // Half the model and it was not on the map at all. A fire with aircraft over it and no
+  // supervisor looks identical to one with a supervisor unless this is drawn.
+  const supPos = {};
+  for (const s of scenario.supervision_resources || []) {
+    const anchor = byId[s.current_location_id];
+    if (anchor) supPos[s.supervision_resource_id] = anchor;
+  }
+  for (const s of plan.supervision_assignments || []) {
+    const from = supPos[s.supervision_resource_id];
+    const at = byId[s.incident_id];
+    if (!from || !at) continue;
+    svg.push(
+      `<line x1="${from.x.toFixed(1)}" y1="${from.y.toFixed(1)}" x2="${at.x.toFixed(1)}" ` +
+      `y2="${at.y.toFixed(1)}" stroke="#9085e9" stroke-width="1.3" stroke-dasharray="2 4" ` +
+      `opacity="0.75"><title>${escapeHtml(s.supervision_resource_id)} supervising ` +
+      `${escapeHtml(s.incident_id)}</title></line>`
+    );
+  }
+
+  /* --- sites ---------------------------------------------------------------------- */
   for (const s of sites) {
     const p = byId[s.id];
     const support = !s.type.includes("AIRTANKER");
     svg.push(
-      `<rect x="${(p.x - 4).toFixed(1)}" y="${(p.y - 4).toFixed(1)}" width="8" height="8" rx="1.5" ` +
-      `fill="${support ? "#57806f" : "#4fa3d1"}" opacity="0.9">` +
+      `<rect x="${(p.x - 3.5).toFixed(1)}" y="${(p.y - 3.5).toFixed(1)}" width="7" height="7" ` +
+      `rx="1.5" fill="${support ? "#4c6b7a" : "#3987e5"}" opacity="0.95">` +
       `<title>${escapeHtml(s.name)} (${escapeHtml(s.type)})</title></rect>`
     );
   }
 
-  // AIRCRAFT, drawn where they actually are rather than implied by a line. An aircraft
-  // already over an incident and one sitting at a base look identical otherwise, and the
-  // difference is the whole of the No Divert story.
-  const held = new Set(result.optimized_plan.held_aircraft.map((h) => h.aircraft_id));
-  const flying = new Set(result.optimized_plan.assignments.map((a) => a.aircraft_id));
+  /* --- aircraft ------------------------------------------------------------------- */
+  const held = new Set(plan.held_aircraft.map((h) => h.aircraft_id));
+  const flying = new Set(plan.assignments.map((a) => a.aircraft_id));
   const seen = {};
   for (const a of scenario.aircraft) {
-    const anchor = byId[a.current_location_id || a.home_base_id];
+    const anchor = byId[where[a.aircraft_id]];
     if (!anchor) continue;
-    // Fan out aircraft sharing a location so they do not stack into one dot.
-    const key = a.current_location_id || a.home_base_id;
+    const key = where[a.aircraft_id];
     const n = (seen[key] = (seen[key] || 0) + 1) - 1;
-    const angle = (n * 2.39996);
-    const r = n === 0 ? 0 : 7 + n * 1.4;
+    const angle = n * 2.39996;            // golden angle: even spread, no clumping
+    const r = n === 0 ? 0 : 10 + n * 1.6;
     const x = anchor.x + Math.cos(angle) * r;
     const y = anchor.y + Math.sin(angle) * r;
-    const state = held.has(a.aircraft_id) ? "held"
-      : flying.has(a.aircraft_id) ? "assigned" : "idle";
-    const fill = state === "held" ? "#e0a92b" : state === "assigned" ? "#2ec4b6" : "#7a8699";
+    const state = held.has(a.aircraft_id) ? "held" : flying.has(a.aircraft_id) ? "assigned" : "idle";
+    const colour = state === "held" ? "#c98500" : state === "assigned" ? "#2bb892" : "#6c7b8f";
     svg.push(
-      `<path d="M ${(x).toFixed(1)} ${(y - 4).toFixed(1)} L ${(x + 3.6).toFixed(1)} ` +
-      `${(y + 3).toFixed(1)} L ${(x - 3.6).toFixed(1)} ${(y + 3).toFixed(1)} Z" ` +
-      `fill="${fill}" opacity="${state === "idle" ? 0.55 : 0.95}">` +
-      `<title>${escapeHtml(a.aircraft_id)} ${escapeHtml(a.aircraft_category)} - ` +
-      `${state}${a.assigned_incident_id ? `, committed to ${escapeHtml(a.assigned_incident_id)}` : ""}` +
-      `</title></path>`
+      `<g class="ac" data-ac="${escapeHtml(a.aircraft_id)}" color="${colour}" ` +
+      `opacity="${state === "idle" ? 0.55 : 1}">${aircraftGlyph(a.aircraft_category, x, y)}` +
+      `<title>${escapeHtml(a.aircraft_id)} &middot; ${escapeHtml(a.aircraft_category)} &middot; ` +
+      `${round(a.nominal_payload_gallons || 0)} gal &middot; ${state}` +
+      `${a.assigned_incident_id ? ` &middot; committed to ${escapeHtml(a.assigned_incident_id)}` : ""}` +
+      `</title></g>`
     );
   }
 
-  for (const i of incidents) {
-    const p = byId[i.id];
-    const count = result.optimized_plan.assignments.filter((a) => a.incident_id === i.id).length;
-    const fill = i.priority <= 1 ? "#ff3d2e" : "#ff7043";
+  /* --- supervisor marks ----------------------------------------------------------- */
+  for (const s of scenario.supervision_resources || []) {
+    const p = supPos[s.supervision_resource_id];
+    if (!p) continue;
     svg.push(
-      `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${6 + Math.min(count, 5) * 1.6}" ` +
-      `fill="${fill}" opacity="0.88">` +
-      `<title>${escapeHtml(i.name)} (${escapeHtml(i.id)}) priority ${i.priority}` +
-      `${i.night ? ", night ops authorised" : ""} - ${count} aircraft</title></circle>`
-    );
-    svg.push(
-      `<text x="${p.x.toFixed(1)}" y="${(p.y - 13).toFixed(1)}" text-anchor="middle" ` +
-      `fill="#e6edf3" font-size="11">${escapeHtml(i.name)}</text>`
+      `<path d="M ${(p.x).toFixed(1)} ${(p.y - 9).toFixed(1)} l 4 4 l -4 4 l -4 -4 Z" ` +
+      `fill="#9085e9" opacity="0.9"><title>${escapeHtml(s.supervision_resource_id)} ` +
+      `&middot; ${escapeHtml(s.supervision_role)}</title></path>`
     );
   }
+
+  /* --- incidents, last and largest ------------------------------------------------ */
+  const caps = incidents.map((i) => i.cap || 0).filter(Boolean);
+  const maxCap = caps.length ? Math.max(...caps) : 1;
+  for (const i of incidents) {
+    const p = byId[i.id];
+    const here = plan.assignments.filter((a) => a.incident_id === i.id);
+    // sqrt so AREA is proportional to demand, which is how a circle is actually read.
+    // Radius carries DEMAND, not priority: priority is an ordering, and mapping a rank to
+    // an area would invent a magnitude the data does not have. Priority rides on the ring.
+    const r = 8 + 15 * Math.sqrt((i.cap || 0) / maxCap);
+    const urgent = i.priority <= 2;
+    svg.push(
+      `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${r.toFixed(1)}" ` +
+      `fill="#e8663a" fill-opacity="${here.length ? 0.22 : 0.1}" ` +
+      `stroke="${urgent ? "#e8663a" : "#a8572f"}" stroke-width="${urgent ? 2 : 1.1}">` +
+      `<title>${escapeHtml(i.name)} (${escapeHtml(i.id)}) &middot; priority ${i.priority} &middot; ` +
+      `${i.cap ? round(i.cap) + " gal capacity" : "no stated cap"} &middot; ` +
+      `${i.wind === null ? "wind NOT REPORTED" : round(i.wind) + " kt"}` +
+      `${i.night ? " &middot; night ops authorised" : ""} &middot; ` +
+      `${here.length} aircraft, ${round(filled[i.id] || 0)} gal</title></circle>`
+    );
+
+    // How much of the cap this plan actually fills, as an arc on the rim. A number in the
+    // table says the same thing; on the map it is the difference between a fire that is
+    // covered and one that merely has aircraft pointed at it.
+    const share = i.cap ? Math.min(1, (filled[i.id] || 0) / i.cap) : 0;
+    if (share > 0) {
+      const a0 = -Math.PI / 2;
+      const a1 = a0 + share * Math.PI * 2;
+      const large = share > 0.5 ? 1 : 0;
+      const x0 = p.x + r * Math.cos(a0), y0 = p.y + r * Math.sin(a0);
+      const x1 = p.x + r * Math.cos(a1), y1 = p.y + r * Math.sin(a1);
+      svg.push(
+        share >= 0.999
+          ? `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${r.toFixed(1)}" ` +
+            `fill="none" stroke="#2bb892" stroke-width="2.6"/>`
+          : `<path d="M ${x0.toFixed(1)} ${y0.toFixed(1)} A ${r.toFixed(1)} ${r.toFixed(1)} 0 ` +
+            `${large} 1 ${x1.toFixed(1)} ${y1.toFixed(1)}" fill="none" stroke="#2bb892" ` +
+            `stroke-width="2.6" stroke-linecap="round"/>`
+      );
+    }
+
+    // Wind above the single-engine limit is the most common reason an aircraft cannot go,
+    // and an unreported figure is the thing the model is loudest about. Both belong here.
+    const flag = i.wind === null ? "no wind" : i.wind >= 25 ? `${Math.round(i.wind)} kt` : null;
+    if (flag) {
+      svg.push(
+        `<text class="map-flag" x="${p.x.toFixed(1)}" y="${(p.y + r + 13).toFixed(1)}" ` +
+        `text-anchor="middle">${flag}</text>`
+      );
+    }
+    if (here.length) {
+      svg.push(
+        `<text class="map-count" x="${p.x.toFixed(1)}" y="${(p.y + 4).toFixed(1)}" ` +
+        `text-anchor="middle">${here.length}</text>`
+      );
+    }
+    svg.push(
+      `<text class="map-label" x="${p.x.toFixed(1)}" y="${(p.y - r - 6).toFixed(1)}" ` +
+      `text-anchor="middle">${escapeHtml(i.id.replace("SYN-", ""))}</text>`
+    );
+  }
+
+  /* --- scale bar and north arrow -------------------------------------------------- */
+  // An honest scale is only possible because both axes share one projection scale.
+  const targets = [10, 20, 25, 50, 100, 200];
+  const nm = targets.find((n) => n * to.pxPerNm > 70) || targets[targets.length - 1];
+  const barPx = nm * to.pxPerNm;
+  const bx = W - barPx - 18, by = H - 20;
+  svg.push(
+    `<g opacity="0.85">` +
+    `<line x1="${bx.toFixed(1)}" y1="${by}" x2="${(bx + barPx).toFixed(1)}" y2="${by}" ` +
+    `stroke="#aab7c7" stroke-width="2"/>` +
+    `<line x1="${bx.toFixed(1)}" y1="${by - 4}" x2="${bx.toFixed(1)}" y2="${by + 4}" stroke="#aab7c7" stroke-width="2"/>` +
+    `<line x1="${(bx + barPx).toFixed(1)}" y1="${by - 4}" x2="${(bx + barPx).toFixed(1)}" y2="${by + 4}" ` +
+    `stroke="#aab7c7" stroke-width="2"/>` +
+    `<text class="grat" x="${(bx + barPx / 2).toFixed(1)}" y="${by - 7}" text-anchor="middle">${nm} nm</text></g>`
+  );
+  svg.push(
+    `<g opacity="0.75" transform="translate(${W - 26}, 30)">` +
+    `<path d="M 0 -12 L 4.5 6 L 0 2.5 L -4.5 6 Z" fill="#aab7c7"/>` +
+    `<text class="grat" x="0" y="18" text-anchor="middle">N</text></g>`
+  );
 
   svg.push("</svg>");
   $("map").innerHTML = svg.join("");
+
+  // Hovering an aircraft dims every route that is not its own, so a single tail can be
+  // followed through a board with nine of them.
+  const root = $("map");
+  root.querySelectorAll(".ac").forEach((g) => {
+    const id = g.getAttribute("data-ac");
+    g.addEventListener("mouseenter", () => {
+      root.querySelectorAll(".assignment-line").forEach((l) => {
+        l.style.opacity = l.getAttribute("data-ac") === id ? "1" : "0.08";
+      });
+    });
+    g.addEventListener("mouseleave", () => {
+      root.querySelectorAll(".assignment-line").forEach((l) => { l.style.opacity = ""; });
+    });
+  });
 }
 
 /* ------------------------------------------------------------------ panels */
@@ -198,12 +433,14 @@ function renderSummary(data) {
     ["deviations", data.result.deviations.length, ""],
     ["violations", data.result.optimized_validation.violations.length
       + data.result.baseline_validation.violations.length, clean ? "ok" : "bad"],
-    ["solve", `${data.solve_ms} ms`, ""],
+    ["solve", `${data.solve_ms}<span class="unit">ms</span>`, "", true],
   ];
 
   $("plan-summary").innerHTML =
-    `<div class="summary">${metrics.map(([label, value, cls]) =>
-      `<div class="metric ${cls}"><span class="value">${escapeHtml(value)}</span>` +
+    `<div class="summary">${metrics.map(([label, value, cls, raw]) =>
+      // `raw` is set only where this file builds the markup itself -- the solve tile's
+      // unit span. Everything else is still escaped; a value from the API never is.
+      `<div class="metric ${cls}"><span class="value">${raw ? value : escapeHtml(value)}</span>` +
       `<span class="label">${escapeHtml(label)}</span></div>`).join("")}</div>` +
     `<p class="reason"><span class="tag muted">${escapeHtml(data.approval.status)}</span> ` +
     `${escapeHtml(data.approval.note)}</p>`;
@@ -211,6 +448,12 @@ function renderSummary(data) {
 
 function renderAssignments(data) {
   const rows = data.result.optimized_plan.assignments;
+  // The cap each assignment is contributing toward, so the bar has a denominator that
+  // means something rather than scaling to the largest row on screen.
+  const capFor = {};
+  for (const u of data.result.optimized_plan.unmet_demand) {
+    capFor[u.incident_id] = u.demand_cap_value;
+  }
   if (!rows.length) { $("assignments").innerHTML = empty("No aircraft assigned."); return; }
   $("assignments").innerHTML =
     `<div class="table-scroll"><table><thead><tr><th>Aircraft</th><th>Incident</th><th class="num">nm</th>` +
@@ -223,7 +466,7 @@ function renderAssignments(data) {
       `<td class="mono">${escapeHtml(clock(a.estimated_departure_at))}</td>` +
       `<td class="mono">${escapeHtml(clock(a.estimated_arrival_at))}</td>` +
       `<td class="num">${a.sorties_in_window}</td>` +
-      `<td class="num">${round(a.deliverable_gallons)}</td>` +
+      `<td>${bar(a.deliverable_gallons, capFor[a.incident_id])}</td>` +
       `<td class="mono">${escapeHtml(a.refill_site_id ?? "-")}</td></tr>`
     ).join("") + "</tbody></table></div>";
 }
@@ -276,7 +519,7 @@ function renderActions(data) {
       `<th class="num">Cap</th><th class="num">Short</th></tr></thead><tbody>` +
       short.map((u) =>
         `<tr><td class="mono">${escapeHtml(u.incident_id)}</td>` +
-        `<td class="num">${round(u.filled_value)}</td>` +
+        `<td>${bar(u.filled_value, u.demand_cap_value)}</td>` +
         `<td class="num">${round(u.demand_cap_value)}</td>` +
         `<td class="num">${round(u.shortfall_value)}</td></tr>`).join("") + "</tbody></table></div>");
   }
@@ -443,8 +686,15 @@ function initBoards() {
   select.innerHTML =
     `<option value="">custom seed</option>` +
     BOARDS.map((b) => `<option value="${b.seed}">${escapeHtml(b.label)}</option>`).join("");
-  select.value = String(BOARDS[0].seed);
-  $("seed").value = String(BOARDS[0].seed);
+  // SEED 100, NOT 13. The page used to open on seed 13, which produces two assignments,
+  // zero deviations, an empty deviations panel and a nearly empty map -- a first
+  // impression of a tool that does nothing. Seed 100 is the board an SME judged blind:
+  // nine assignments, four explained deviations, a held aircraft, an action item and a
+  // populated schematic. Same code, same solver; the difference is entirely which board
+  // a visitor lands on.
+  const opening = BOARDS.find((b) => b.seed === 100) || BOARDS[0];
+  select.value = String(opening.seed);
+  $("seed").value = String(opening.seed);
   select.addEventListener("change", () => {
     if (!select.value) return;
     $("seed").value = select.value;
