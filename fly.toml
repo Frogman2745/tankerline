@@ -23,6 +23,10 @@
 #
 # which restores bearer auth on every /api route except /api/health, with no code change.
 
+# FLY APP NAMES ARE GLOBALLY UNIQUE ACROSS EVERY FLY USER, not just your account. If
+# `fly apps create tankerline` answers "Name has already been taken", pick another and
+# change it here too -- the name is also the hostname, so it becomes
+# https://<name>.fly.dev.
 app = "tankerline"
 primary_region = "sjc"
 
