@@ -400,6 +400,46 @@ function renderMap(scenario, result) {
     `<text class="grat" x="0" y="18" text-anchor="middle">N</text></g>`
   );
 
+  /* --- inset locator -------------------------------------------------------------- */
+  // The main view is fitted to the scenario, which means it shows a FRAGMENT of
+  // California -- measured at 722x839 against a 780x660 viewport on seed 100. A fragment
+  // of a coastline is not recognisable, so the outline was decoration rather than
+  // orientation. This draws the whole state small, with a box marking what the main view
+  // is showing: the standard cartographic answer, and the cheapest one, since it reuses
+  // the same ring at a different scale.
+  if (typeof BASEMAP !== "undefined" && BASEMAP.rings.length) {
+    const IW = 86, IH = 112, IX = 12, IY = H - IH - 12;
+    const pts = BASEMAP.rings[0];
+    const lons = pts.map((q) => q[0]), lats = pts.map((q) => q[1]);
+    const [lo0, lo1] = [Math.min(...lons), Math.max(...lons)];
+    const [la0, la1] = [Math.min(...lats), Math.max(...lats)];
+    const k = Math.cos(((la0 + la1) / 2 * Math.PI) / 180);
+    const s = Math.min((IW - 10) / ((lo1 - lo0) * k), (IH - 10) / (la1 - la0));
+    const ox = IX + (IW - (lo1 - lo0) * k * s) / 2;
+    const oy = IY + (IH - (la1 - la0) * s) / 2;
+    const at = (lon, lat) => [ox + (lon - lo0) * k * s, oy + (la1 - lat) * s];
+
+    const d = pts.map(([lon, lat], i) => {
+      const [x, y] = at(lon, lat);
+      return `${i ? "L" : "M"} ${x.toFixed(1)} ${y.toFixed(1)}`;
+    }).join(" ");
+
+    const [vx0, vy0] = at(b.minLon, b.maxLat);
+    const [vx1, vy1] = at(b.maxLon, b.minLat);
+
+    svg.push(
+      `<g opacity="0.92" aria-hidden="true">` +
+      `<rect x="${IX - 4}" y="${IY - 4}" width="${IW + 8}" height="${IH + 8}" rx="4" ` +
+      `fill="#0b0e13" fill-opacity="0.85" stroke="#2a3340" stroke-width="1"/>` +
+      `<path d="${d} Z" fill="#161c25" stroke="#3a4859" stroke-width="1"/>` +
+      `<rect x="${vx0.toFixed(1)}" y="${vy0.toFixed(1)}" ` +
+      `width="${Math.max(3, vx1 - vx0).toFixed(1)}" height="${Math.max(3, vy1 - vy0).toFixed(1)}" ` +
+      `fill="#e8663a" fill-opacity="0.22" stroke="#e8663a" stroke-width="1.3"/>` +
+      `<text class="grat" x="${IX + IW / 2}" y="${IY + IH + 9}" text-anchor="middle">this view</text>` +
+      `</g>`
+    );
+  }
+
   svg.push("</svg>");
   $("map").innerHTML = svg.join("");
 
