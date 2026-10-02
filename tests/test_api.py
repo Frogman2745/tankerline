@@ -11,6 +11,8 @@ context that surrounded it. The caveat has to be in the payload.
 
 from __future__ import annotations
 
+import re
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -341,8 +343,41 @@ def test_the_ui_has_no_external_dependencies(client) -> None:
 
 
 def test_static_assets_are_served(client) -> None:
-    for path in ("/static/app.js", "/static/style.css"):
+    for path in ("/static/app.js", "/static/style.css", "/static/fonts.css"):
         assert client.get(path).status_code == 200
+
+
+def test_no_stylesheet_fetches_anything_off_the_box(client) -> None:
+    """The page-level check above reads the HTML only, and the HTML is no longer the
+    whole story: it links a second stylesheet, and a stylesheet can pull a font or an
+    image from anywhere. What is forbidden is a FETCH, not a mention -- the generated
+    fonts.css records the Google Fonts URL it was built from, and that provenance note
+    is the reason the file can be audited at all.
+    """
+    for sheet in ("/static/style.css", "/static/fonts.css"):
+        css = client.get(sheet).text
+        assert "@import" not in css, f"{sheet} imports another stylesheet"
+        for scheme in ("url(http", "url('http", 'url("http', "url(//"):
+            assert scheme not in css, f"{sheet} fetches from an external origin"
+
+
+def test_every_bundled_font_file_resolves(client) -> None:
+    """A regenerated fonts.css pointing at a file nobody committed renders the whole page
+    in the fallback stack, which is exactly the thing the system stack was replaced to
+    stop -- and it fails silently, because a missing font is not an error.
+    """
+    css = client.get("/static/fonts.css").text
+    faces = re.findall(r"url\('([^']+)'\)", css)
+    assert len(faces) >= 7, f"expected a face per weight, found {len(faces)}"
+    for href in set(faces):
+        response = client.get(href)
+        assert response.status_code == 200, f"{href} is referenced but not served"
+        assert len(response.content) > 1000, f"{href} is served but empty"
+
+    # The SIL Open Font License requires its text to travel with the fonts.
+    licence = client.get("/static/fonts/LICENSE.txt")
+    assert licence.status_code == 200
+    assert "SIL OPEN FONT LICENSE" in licence.text.upper()
 
 
 # ------------------------------------------------------------------ UI accessibility
@@ -426,8 +461,39 @@ def test_wide_tables_scroll_rather_than_break_the_page(client) -> None:
 
 
 def test_reduced_motion_is_respected(client) -> None:
-    """Animation is opt-in: it only applies when motion is not reduced."""
-    assert "prefers-reduced-motion: no-preference" in _css(client)
+    """Animation is opt-in: EVERY animation sits inside the no-preference block.
+
+    Asserting the media query merely exists would pass a stylesheet that opened one and
+    then animated something outside it -- which is the likely regression, since a new
+    effect gets written where it is read rather than where the gate is. The schematic
+    now carries a dash that travels along each route forever, so an ungated animation
+    here is not a flourish a reader can ignore; it runs for as long as the page is open.
+    """
+    css = _css(client)
+    opener = "@media (prefers-reduced-motion: no-preference) {"
+    start = css.find(opener)
+    assert start != -1, "no reduced-motion gate in the stylesheet"
+
+    # Walk the braces to find where the gate closes.
+    depth, end = 0, None
+    for i in range(start + len(opener) - 1, len(css)):
+        if css[i] == "{":
+            depth += 1
+        elif css[i] == "}":
+            depth -= 1
+            if depth == 0:
+                end = i
+                break
+    assert end is not None, "the reduced-motion block is never closed"
+
+    for keyword in ("animation:", "animation-name:"):
+        offset = css.find(keyword)
+        while offset != -1:
+            assert start < offset < end, (
+                f"{keyword!r} at character {offset} is outside the reduced-motion gate; "
+                "it would run for a reader who has asked for less motion"
+            )
+            offset = css.find(keyword, offset + 1)
 
 
 def test_icons_are_svg_not_emoji(client) -> None:

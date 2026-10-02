@@ -51,16 +51,20 @@
   --t-lg: 15px;
   --t-xl: 20px;
   --t-2xl: 27px;
+  /* Display sizes. Their absence is why the page read flat: the largest thing on it was
+     a 27px integer, so nothing established a first place for the eye to land. */
+  --t-3xl: 34px;
+  --t-4xl: 46px;
 
   --radius: 10px;
   --radius-sm: 6px;
-  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
-  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-
-  /* Fira Sans/Fira Code is the recommended dashboard pairing, but loading it would
-     mean a Google Fonts request -- an external dependency the no-egress test forbids.
-     The system stack is the honest substitute; the numerics matter more than the
-     typeface here, so tabular figures are applied wherever digits are compared. */
+  /* IBM Plex, self-hosted -- see scripts/fetch_fonts.py. Drawn for technical interfaces,
+     and the mono belongs to the same family as the sans rather than being borrowed from
+     somewhere else, which matters on a page that sets tails, timestamps and gallon figures
+     in mono beside running prose. The system stacks remain as the fallback for the moment
+     before the file lands. */
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --touch: 44px;          /* minimum interactive target */
 }
 
@@ -70,8 +74,14 @@ html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0;
   background:
+    /* A 48px instrument grid at barely-there contrast. Not decoration for its own sake:
+       it gives the dark ground a scale and a texture, so the panels read as sitting on
+       something rather than floating on a void. */
+    repeating-linear-gradient(0deg, rgba(174, 201, 232, 0.022) 0 1px, transparent 1px 48px),
+    repeating-linear-gradient(90deg, rgba(174, 201, 232, 0.022) 0 1px, transparent 1px 48px),
     radial-gradient(1100px 520px at 78% -12%, #151c27 0%, transparent 62%),
     var(--bg);
+  background-attachment: fixed, fixed, scroll, scroll;
   color: var(--text);
   font: 400 var(--t-md)/1.55 var(--sans);
   font-variant-numeric: tabular-nums;
@@ -114,21 +124,62 @@ body {
 
 header {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   flex-wrap: wrap;
-  gap: 4px 14px;
-  padding: 22px 0 10px;
+  gap: 6px 20px;
+  padding: 26px 0 20px;
+  border-bottom: 1px solid var(--line-soft);
+  margin-bottom: 18px;
 }
-h1 { margin: 0; font-size: var(--t-xl); font-weight: 600; letter-spacing: -0.015em; }
-h1 .mark { color: var(--cat-opt); }
-.tagline { margin: 0; color: var(--text-2); font-size: var(--t-md); }
+
+/* The wordmark is set in the MONO, not the sans. A call sign is a technical string, and
+   setting it like one says what this is before a word of the tagline is read. */
+.wordmark {
+  font: 600 var(--t-2xl)/1 var(--mono);
+  letter-spacing: 0.15em;
+  display: flex;
+  align-items: center;
+}
+.wm-a { color: var(--text); }
+.wm-b { color: var(--cat-opt); }
+
+/* flex-basis 100% pushes the tagline onto its own row beneath the wordmark and the
+   placard, so it runs at its natural measure instead of being squeezed into whatever
+   the other two leave over. */
+.tagline { flex: 1 1 100%; margin: 2px 0 0; color: var(--text-2); font-size: var(--t-md); max-width: 86ch; }
+.tagline strong { color: var(--text); font-weight: 500; }
+
+/* Four facts, set like an instrument placard. They answer what a reader asks first --
+   what computes this, under whose rules, on what data, and who signs it off. */
+.facts { display: flex; gap: 0; margin: 0 0 0 auto; flex-wrap: wrap; }
+.facts > div {
+  padding: 0 14px;
+  border-left: 1px solid var(--line-soft);
+}
+.facts > div:first-child { border-left: 0; }
+.facts dt {
+  font: 600 var(--t-xs)/1.4 var(--sans);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--text-3);
+}
+.facts dd { margin: 1px 0 0; font: 500 var(--t-sm)/1.4 var(--mono); color: var(--text-2); }
 
 main { padding-bottom: 44px; }
 
 /* ------------------------------------------------------------------------- layout */
 
-.layout { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
-@media (max-width: 1080px) { .layout { grid-template-columns: 1fr; } }
+/* align-items: start, so a panel is as tall as what is in it. Stretching is the grid
+   default and it dragged the held-aircraft panel -- one card on a quiet board -- to the
+   height of the fifty-row supervision table beside it, leaving 300px of empty surface
+   that reads as content that failed to load. */
+.layout { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; align-items: start; }
+/* The schematic is the thing worth looking at, so it gets the larger share rather than an
+   even split with a table. */
+.layout.hero { grid-template-columns: 1.35fr 1fr; }
+@media (max-width: 1080px) {
+  .layout, .layout.hero { grid-template-columns: 1fr; }
+}
 
 /* A grid item defaults to min-width:auto, so it refuses to shrink below its content's
    min-content width. The plan table sets min-width:460px on purpose -- eight columns of
@@ -140,36 +191,120 @@ main { padding-bottom: 44px; }
 .layout > *, .panel { min-width: 0; }
 
 .panel {
+  position: relative;
   background: linear-gradient(180deg, var(--surface-2) 0%, var(--surface-1) 100%);
   border: 1px solid var(--line-soft);
   border-radius: var(--radius);
-  padding: 14px 16px 16px;
+  padding: 15px 17px 17px;
+  /* Depth, in one declaration. A hairline of light on the top edge and a soft drop is
+     most of the difference between a box drawn with a 1px border and a surface. */
+  box-shadow:
+    inset 0 1px 0 rgba(233, 243, 255, 0.04),
+    0 1px 2px rgba(0, 0, 0, 0.4),
+    0 14px 34px -18px rgba(0, 0, 0, 0.6);
 }
-.panel h2 {
-  margin: 0 0 12px;
-  font-size: var(--t-xs);
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  color: var(--text-2);
-  font-weight: 600;
+
+/* Each panel carries a 2px rule in the categorical colour its subject already uses on
+   the map and in the legend: incidents orange, the optimized plan aqua, held yellow,
+   supervision violet. The colour is doing the same job it does everywhere else on the
+   page, which is the only kind of decoration this palette allows. */
+.panel::before {
+  content: "";
+  position: absolute;
+  inset: -1px -1px auto;
+  height: 2px;
+  background: var(--accent, transparent);
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+.a-fire { --accent: var(--cat-fire); }
+.a-opt { --accent: var(--cat-opt); }
+.a-air { --accent: var(--cat-air); }
+.a-held { --accent: var(--cat-held); }
+.a-sup { --accent: var(--cat-sup); }
+.a-serious { --accent: var(--serious); }
+.a-warning { --accent: var(--warning); }
+
+/* A panel title is now a title: readable size, sentence case, full-strength ink, with
+   its qualifying hint on a line below instead of trailing off beside it. Eight panels
+   whose headings were all 11px uppercase grey gave the page no hierarchy at all --
+   every heading whispered, so none of them led. */
+.panel h3 {
+  margin: 0 0 13px;
+  padding-bottom: 11px;
+  border-bottom: 1px solid var(--line-soft);
+  font: 600 var(--t-lg)/1.3 var(--sans);
+  letter-spacing: -0.012em;
+  color: var(--text);
   display: flex;
-  align-items: baseline;
-  gap: 8px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 2px;
 }
 .hint { color: var(--text-3); font-weight: 400; font-size: var(--t-sm); text-transform: none; letter-spacing: 0; }
+
+/* ----------------------------------------------------------------- section heads */
+
+/* Numbered, ruled, and uppercase: the page is a sequence of findings, and saying so
+   out loud costs four headings. The micro-uppercase register is now reserved for
+   structure -- section heads, column heads, field labels -- rather than being the
+   only voice on the page. */
+.sec {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin: 26px 0 13px;
+  font: 600 var(--t-xs)/1 var(--sans);
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  color: var(--text-2);
+}
+.sec::after {
+  content: "";
+  flex: 1 1 auto;
+  height: 1px;
+  background: linear-gradient(90deg, var(--line) 0%, transparent 100%);
+}
+.sec .n {
+  flex: 0 0 auto;
+  font: 600 var(--t-xs)/1 var(--mono);
+  letter-spacing: 0.04em;
+  color: var(--cat-opt);
+  background: #0d1a17;
+  border: 1px solid #1e4a3f;
+  border-radius: 3px;
+  padding: 5px 6px;
+}
 .empty { color: var(--text-3); font-style: italic; margin: 4px 0; font-size: var(--t-md); }
 
 /* ----------------------------------------------------------------------- controls */
 
 .controls {
-  background: var(--surface-2);
-  border: 1px solid var(--line-soft);
+  position: relative;
+  background: linear-gradient(180deg, var(--surface-3) 0%, var(--surface-2) 100%);
+  border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 14px 16px;
   margin-bottom: 14px;
+  box-shadow: inset 0 1px 0 rgba(233, 243, 255, 0.05);
+}
+/* A label on the strip, so it reads as the console it is rather than a form that
+   happens to be sitting above the results. */
+.bar-label {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 7px 13px;
+  font: 600 var(--t-xs)/1 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  color: var(--text-3);
+  border-left: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  border-radius: 0 var(--radius) 0 var(--radius-sm);
+  background: rgba(11, 14, 19, 0.5);
+  pointer-events: none;
 }
 .row { display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 10px; }
+.controls .row:first-of-type { padding-right: 96px; }
 .row:last-child { margin-bottom: 0; }
 .grow { flex: 1 1 320px; }
 
@@ -282,6 +417,22 @@ button:disabled { opacity: 0.5; cursor: progress; }
   margin-bottom: 13px;
 }
 .metric { display: flex; flex-direction: column; gap: 1px; padding: 11px 13px; background: var(--surface-1); }
+
+/* The headline band: the same tiles, across the full measure, at display size. The
+   label sits ABOVE the figure here (column-reverse, so the markup order is untouched)
+   because at 46px the number is what the eye lands on and the label is what explains
+   what it landed on. */
+.headline { margin-bottom: 4px; }
+.headline .summary { border-radius: var(--radius); margin-bottom: 0; }
+.headline .metric {
+  flex-direction: column-reverse;
+  gap: 5px;
+  padding: 15px 18px 16px;
+  background: linear-gradient(180deg, var(--surface-2) 0%, var(--surface-1) 100%);
+}
+.headline .metric .value { font-size: var(--t-4xl); letter-spacing: -0.035em; }
+.headline .metric .value .unit { font-size: var(--t-lg); }
+.headline .reason { margin: 9px 0 0; color: var(--text-2); font-size: var(--t-md); }
 /* nowrap because the solve-time tile reads "68.2 ms" and wrapped the unit onto its own
    line, which made one tile twice the height of its neighbours and broke the row. */
 .metric .value { font-size: var(--t-2xl); font-weight: 600; line-height: 1.05; letter-spacing: -0.025em; white-space: nowrap; }
@@ -312,7 +463,7 @@ tbody tr:last-child td { border-bottom: 0; }
 tbody tr { transition: background-color 140ms ease; }
 tbody tr:hover { background: var(--surface-3); }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
-.mono { font-family: var(--mono); font-size: var(--t-sm); }
+.mono { font-family: var(--mono); font-size: var(--t-sm); letter-spacing: -0.01em; }
 
 /* A bar inside a cell: magnitude against a cap, read without leaving the row. The 4px
    rounded end is anchored to a baseline at the left; the track makes the remaining
@@ -354,8 +505,84 @@ tbody tr:hover { background: var(--surface-3); }
 .citation .src { font: 600 var(--t-xs)/1.4 var(--mono); color: var(--cat-air); letter-spacing: 0.03em; }
 .citation .text { font-size: var(--t-md); color: var(--text); margin-top: 3px; }
 .citation .reason { color: var(--text-3); font-size: var(--t-sm); margin-top: 4px; }
+/* The two cases where the accent is the finding. These were written as inline
+   border-left-color:var(--bad) and var(--warn) -- neither token exists, so both
+   declarations were invalid and both cards drew in the ordinary citation blue. */
+.citation.bad { border-left-color: var(--critical); }
+.citation.bad .src { color: var(--critical); }
+.citation.warn { border-left-color: var(--warning); }
+.citation.warn .src { color: var(--warning); }
 
-h3.hint {
+/* ---------------------------------------------------------------------- deviations */
+
+/* The page calls this panel the point of the tool, and it was rendering as the same
+   generic citation block used for SOP quotes. A deviation has four parts a reader wants
+   in a fixed place -- where, which rule, how much capacity moved, and which tails
+   swapped -- so each gets one. */
+.dev {
+  border: 1px solid var(--line-soft);
+  border-left: 2px solid var(--serious);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--surface-1);
+  padding: 10px 13px 11px;
+  margin-bottom: 9px;
+}
+.dev:last-child { margin-bottom: 0; }
+
+.dev-head { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.rank {
+  flex: 0 0 auto;
+  width: 19px;
+  height: 19px;
+  display: grid;
+  place-items: center;
+  border-radius: 3px;
+  background: var(--surface-3);
+  color: var(--text-3);
+  font: 600 var(--t-xs)/1 var(--mono);
+}
+.dev-where { color: var(--text); font-weight: 600; }
+.dev-why {
+  font: 600 var(--t-xs)/1.5 var(--mono);
+  letter-spacing: 0.05em;
+  color: var(--serious);
+  background: #27170f;
+  border: 1px solid #4a2c1c;
+  border-radius: 3px;
+  padding: 1px 6px;
+}
+/* Pushed to the end of the row, so the magnitudes line up down the stack of cards. */
+.dev-delta {
+  margin-left: auto;
+  font: 600 var(--t-md)/1 var(--mono);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.dev-delta .u { font-size: var(--t-xs); color: var(--text-3); margin-left: 3px; font-weight: 400; }
+.dev-text { margin: 7px 0 9px; font-size: var(--t-md); color: var(--text); }
+
+/* baseline tails on the left, optimized on the right, the arrow between them. The
+   aqua on the right is the same aqua the optimized routes use on the map. */
+.swap { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--t-sm); }
+.side { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.side-label {
+  font-size: var(--t-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-3);
+}
+.swap .arrow { color: var(--text-3); }
+.tail {
+  font: 500 var(--t-xs)/1.6 var(--mono);
+  color: var(--baseline);
+  background: var(--surface-3);
+  border-radius: 3px;
+  padding: 1px 5px;
+}
+.tail.none { font-style: italic; color: var(--text-3); background: none; padding: 1px 0; }
+.side.opt .tail { color: var(--cat-opt); background: #0e1f1a; }
+
+h4.hint {
   margin: 14px 0 7px;
   font-size: var(--t-xs);
   text-transform: uppercase;
@@ -363,7 +590,7 @@ h3.hint {
   color: var(--text-3);
   font-weight: 600;
 }
-h3.hint:first-child { margin-top: 0; }
+h4.hint:first-child { margin-top: 0; }
 
 /* ---------------------------------------------------------------------------- map */
 
@@ -372,9 +599,13 @@ h3.hint:first-child { margin-top: 0; }
 #map {
   width: 100%;
   aspect-ratio: 5 / 4;
-  background: linear-gradient(180deg, #0d1219 0%, #090c11 100%);
+  /* A vignette inside the frame: the marks sit near the middle of the fitted extent, so
+     darkening the corners pushes the eye there instead of to the empty edges. */
+  background:
+    radial-gradient(130% 100% at 50% 42%, #10161f 0%, #0a0e14 70%, #070a0e 100%);
   border-radius: var(--radius-sm);
-  border: 1px solid var(--line-soft);
+  border: 1px solid var(--line);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.5), inset 0 2px 14px rgba(0, 0, 0, 0.5);
   overflow: hidden;
 }
 #map svg { width: 100%; height: 100%; display: block; }
@@ -399,6 +630,11 @@ h3.hint:first-child { margin-top: 0; }
 .map-flag { font: 600 9px var(--mono); fill: var(--warning); paint-order: stroke; stroke: #090c11; stroke-width: 2.5px; }
 .ac { transition: opacity 140ms ease; cursor: crosshair; }
 .assignment-line { transition: opacity 140ms ease; }
+
+/* The travelling dash along each optimized route. It carries no information the solid
+   line underneath does not already carry, so it is simply absent unless the reader has
+   said motion is welcome -- no fallback needed, nothing is lost. */
+.flow { display: none; }
 
 .map-label {
   font: 600 10px var(--sans);
@@ -441,17 +677,36 @@ footer a { color: var(--cat-air); }
      proposal; the placeholder caveat and the deployment badge are true but not urgent, and
      both are stated again on the page and in the README. */
   .banner .detail, .banner .live { display: none; }
-  header { padding: 18px 0 8px; }
-  h1 { font-size: var(--t-lg); }
+  header { padding: 16px 0 12px; margin-bottom: 12px; }
+  .wordmark { font-size: var(--t-xl); }
+  .controls .row:first-of-type { padding-right: 0; }
+  .bar-label { display: none; }
+  /* The placard is supporting detail; at phone width the tagline earns the room. */
+  .facts { display: none; }
   .row > label, .row > button { flex: 1 1 100%; }
   select, input[type="number"] { max-width: none; width: 100%; }
   .metric .value { font-size: var(--t-xl); }
+  /* Display size still earns its keep on a phone, just one step down: two tiles across
+     a 375px viewport leave about 170px each, which 34px digits fit and 46px do not. */
+  /* Five tiles across an auto-fit grid left a sixth cell empty at phone width, which
+     reads as a missing figure rather than as a layout that ran out of tiles. Two columns
+     with the last tile spanning the row fills it deliberately. */
+  .headline .summary { grid-template-columns: repeat(2, 1fr); }
+  .headline .metric:last-child { grid-column: 1 / -1; }
+  .headline .metric { padding: 12px 14px 13px; }
+  .headline .metric .value { font-size: var(--t-3xl); }
+  .sec { margin: 20px 0 11px; letter-spacing: 0.12em; }
+  .panel h3 { font-size: var(--t-md); }
   #map { aspect-ratio: 4 / 5; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .assignment-line { animation: draw 420ms ease-out both; }
   @keyframes draw { from { opacity: 0; } to { opacity: 0.9; } }
+  /* Dashes travel from the aircraft's origin toward the fire, so the direction of the
+     movement the plan proposes is visible and not merely implied by a connecting line. */
+  .flow { display: block; animation: flow 1.5s linear infinite; }
+  @keyframes flow { to { stroke-dashoffset: -16; } }
   .metric .value { animation: rise 260ms ease-out both; }
   @keyframes rise { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
 }

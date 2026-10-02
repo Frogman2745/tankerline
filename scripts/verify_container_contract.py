@@ -106,11 +106,25 @@ def main(argv: list[str] | None = None) -> int:
         # 2. packaged assets ----------------------------------------------------------
         print("\n[2/6] checking packaged assets")
         names = zipfile.ZipFile(wheel).namelist()
-        for asset in ("index.html", "app.js", "style.css"):
+        for asset in ("index.html", "app.js", "style.css", "fonts.css", "basemap.js"):
             check.assert_that(
                 any(n.endswith(f"static/{asset}") for n in names),
                 f"{asset} is inside the wheel",
             )
+
+        # The webfonts are the asset most likely to be dropped by a packaging change and
+        # the least likely to be noticed when they are: a missing font raises nothing, the
+        # browser quietly falls back to the system stack, and the page looks the way it
+        # looked before anyone bothered. hatchling includes non-Python files under a
+        # package by default, and "by default" is a thing that changes.
+        woff2 = [n for n in names if n.endswith(".woff2")]
+        check.assert_that(
+            len(woff2) >= 4, f"the webfonts are inside the wheel ({len(woff2)} files)"
+        )
+        check.assert_that(
+            any(n.endswith("static/fonts/LICENSE.txt") for n in names),
+            "the SIL Open Font License travels with them, as the OFL requires",
+        )
 
         # 3. clean install ------------------------------------------------------------
         print("\n[3/6] installing into a clean environment")
@@ -152,6 +166,8 @@ def main(argv: list[str] | None = None) -> int:
             "    'ui': c.get('/').status_code,\n"
             "    'js': c.get('/static/app.js').status_code,\n"
             "    'css': c.get('/static/style.css').status_code,\n"
+            "    'fonts': c.get('/static/fonts.css').status_code,\n"
+            "    'woff2': c.get('/static/fonts/ibm-plex-sans-400.woff2').status_code,\n"
             "    'plan': c.post('/api/plan', json={'seed': 13}).status_code,\n"
             "    'assignments': len(plan['result']['optimized_plan']['assignments']),\n"
             "    'approval': plan['approval']['status'],\n"
@@ -168,7 +184,7 @@ def main(argv: list[str] | None = None) -> int:
         import json
 
         payload = json.loads(result.stdout.strip().splitlines()[-1])
-        for name in ("health", "meta", "ui", "js", "css", "plan"):
+        for name in ("health", "meta", "ui", "js", "css", "fonts", "woff2", "plan"):
             check.assert_that(payload[name] == 200, f"{name} responds 200")
         check.assert_that(payload["assignments"] > 0, "a plan is produced from this layout")
         check.assert_that(payload["approval"] == "PENDING_HUMAN_APPROVAL", "approval stays pending")

@@ -196,6 +196,33 @@ function renderMap(scenario, result) {
     `aria-label="Schematic of aircraft assigned to incidents, with the California coastline for reference">`
   );
 
+  /* --- defs ----------------------------------------------------------------------- */
+  // Glow is applied to a GROUP, not to each element: one filter region per colour instead
+  // of one per line, which keeps a board of nine routes and six fires cheap to paint.
+  // The filter region has to be enlarged or the blur is clipped at each element's own box.
+  svg.push(
+    `<defs>` +
+    `<filter id="g-opt" x="-60%" y="-60%" width="220%" height="220%">` +
+    `<feGaussianBlur stdDeviation="2.6" result="b"/>` +
+    `<feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>` +
+    `</filter>` +
+    `<filter id="g-fire" x="-80%" y="-80%" width="260%" height="260%">` +
+    `<feGaussianBlur stdDeviation="4" result="b"/>` +
+    `<feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>` +
+    `</filter>` +
+    `<filter id="g-coast" x="-20%" y="-20%" width="140%" height="140%">` +
+    `<feGaussianBlur stdDeviation="3.5" result="b"/>` +
+    `<feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>` +
+    `</filter>` +
+    // The fire's fill falls off from the centre, so a large incident does not read as a
+    // flat disc the size of a county.
+    `<radialGradient id="fire-fill">` +
+    `<stop offset="0%" stop-color="#ff8a5c" stop-opacity="0.5"/>` +
+    `<stop offset="100%" stop-color="#e8663a" stop-opacity="0.08"/>` +
+    `</radialGradient>` +
+    `</defs>`
+  );
+
   /* --- the ground ----------------------------------------------------------------- */
   // California, from the US Census boundary (see scripts/fetch_basemap.py). It is here so
   // a reader can tell at a glance where in the state these fires are; it is not a basemap
@@ -206,7 +233,12 @@ function renderMap(scenario, result) {
         const p = to({ lat, lon });
         return `${i ? "L" : "M"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`;
       }).join(" ");
-      svg.push(`<path d="${d} Z" fill="#121922" stroke="#263142" stroke-width="1.2"/>`);
+      // Glowed, because the silhouette was a 1.2px line one shade off the background and
+      // a reader could not actually find the coast on it.
+      svg.push(
+        `<path d="${d} Z" fill="#141c27" stroke="#38506e" stroke-width="1.3" ` +
+        `filter="url(#g-coast)"/>`
+      );
     }
   }
 
@@ -232,22 +264,40 @@ function renderMap(scenario, result) {
       .filter((a) => !optimizedKeys.has(`${a.aircraft_id}->${a.incident_id}`))
       .map((a) => ({ ...a, kind: "baseline" })),
   ];
+  // The baseline routes go down first and unglowed: they are the comparison, not the
+  // finding, and a recessive dashed grey is the whole point of drawing them.
+  const flow = [];
+  svg.push(`<g>`);
   for (const route of routes) {
     const from = byId[where[route.aircraft_id]];
     const at = byId[route.incident_id];
     if (!from || !at) continue;
     const isOpt = route.kind === "optimized";
+    const x1 = from.x.toFixed(1), y1 = from.y.toFixed(1);
+    const x2 = at.x.toFixed(1), y2 = at.y.toFixed(1);
     svg.push(
       `<line class="assignment-line" data-ac="${escapeHtml(route.aircraft_id)}" ` +
-      `x1="${from.x.toFixed(1)}" y1="${from.y.toFixed(1)}" ` +
-      `x2="${at.x.toFixed(1)}" y2="${at.y.toFixed(1)}" ` +
-      `stroke="${isOpt ? "#2bb892" : "#8b95a6"}" stroke-width="${isOpt ? 1.7 : 1.1}" ` +
-      `${isOpt ? "" : 'stroke-dasharray="5 5"'} opacity="${isOpt ? 0.8 : 0.38}">` +
+      `x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ` +
+      `stroke="${isOpt ? "#2bb892" : "#8b95a6"}" stroke-width="${isOpt ? 2 : 1.1}" ` +
+      `${isOpt ? "" : 'stroke-dasharray="5 5"'} opacity="${isOpt ? 0.85 : 0.34}">` +
       `<title>${escapeHtml(route.aircraft_id)} to ${escapeHtml(route.incident_id)} ` +
       `(${isOpt ? "optimized" : "baseline only"}), ${round(route.distance_nm)} nm, ` +
       `${route.sorties_in_window} sortie(s), ${round(route.deliverable_gallons)} gal</title></line>`
     );
+    // A short dash travelling from the origin toward the fire. It is decoration with a
+    // direction: a static line says these two points are related, this says which way the
+    // aircraft goes. Purely an emphasis layer -- the solid line above already carries the
+    // assignment, so the stylesheet can drop this entirely under reduced motion.
+    if (isOpt) {
+      flow.push(
+        `<line class="flow" data-ac="${escapeHtml(route.aircraft_id)}" ` +
+        `x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ` +
+        `stroke="#7df4d0" stroke-width="2.4" stroke-linecap="round" ` +
+        `stroke-dasharray="1 15"/>`
+      );
+    }
   }
+  svg.push(`</g><g filter="url(#g-opt)" aria-hidden="true">${flow.join("")}</g>`);
 
   /* --- supervision ---------------------------------------------------------------- */
   // Half the model and it was not on the map at all. A fire with aircraft over it and no
@@ -327,10 +377,17 @@ function renderMap(scenario, result) {
     // an area would invent a magnitude the data does not have. Priority rides on the ring.
     const r = 8 + 15 * Math.sqrt((i.cap || 0) / maxCap);
     const urgent = i.priority <= 2;
+    // A soft halo beneath the disc. A fire on a dark field should look like a source of
+    // something; a flat 0.22-opacity circle looked like a selection marquee.
+    svg.push(
+      `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${(r * 2.1).toFixed(1)}" ` +
+      `fill="#e8663a" fill-opacity="${here.length ? 0.1 : 0.05}" ` +
+      `filter="url(#g-fire)" aria-hidden="true"/>`
+    );
     svg.push(
       `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${r.toFixed(1)}" ` +
-      `fill="#e8663a" fill-opacity="${here.length ? 0.22 : 0.1}" ` +
-      `stroke="${urgent ? "#e8663a" : "#a8572f"}" stroke-width="${urgent ? 2 : 1.1}">` +
+      `fill="url(#fire-fill)" fill-opacity="${here.length ? 1 : 0.55}" ` +
+      `stroke="${urgent ? "#ff7a4d" : "#a8572f"}" stroke-width="${urgent ? 2 : 1.1}">` +
       `<title>${escapeHtml(i.name)} (${escapeHtml(i.id)}) &middot; priority ${i.priority} &middot; ` +
       `${i.cap ? round(i.cap) + " gal capacity" : "no stated cap"} &middot; ` +
       `${i.wind === null ? "wind NOT REPORTED" : round(i.wind) + " kt"}` +
@@ -349,12 +406,14 @@ function renderMap(scenario, result) {
       const x0 = p.x + r * Math.cos(a0), y0 = p.y + r * Math.sin(a0);
       const x1 = p.x + r * Math.cos(a1), y1 = p.y + r * Math.sin(a1);
       svg.push(
-        share >= 0.999
+        `<g filter="url(#g-opt)">` +
+        (share >= 0.999
           ? `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${r.toFixed(1)}" ` +
-            `fill="none" stroke="#2bb892" stroke-width="2.6"/>`
+            `fill="none" stroke="#2bb892" stroke-width="2.8"/>`
           : `<path d="M ${x0.toFixed(1)} ${y0.toFixed(1)} A ${r.toFixed(1)} ${r.toFixed(1)} 0 ` +
             `${large} 1 ${x1.toFixed(1)} ${y1.toFixed(1)}" fill="none" stroke="#2bb892" ` +
-            `stroke-width="2.6" stroke-linecap="round"/>`
+            `stroke-width="2.8" stroke-linecap="round"/>`) +
+        `</g>`
       );
     }
 
@@ -440,6 +499,19 @@ function renderMap(scenario, result) {
     );
   }
 
+  /* --- frame ---------------------------------------------------------------------- */
+  // Corner ticks. They do no work beyond saying this rectangle is an instrument and its
+  // edges are deliberate, which on a near-black field is worth four paths.
+  const K = 18, M = 9;
+  svg.push(
+    `<g class="frame" fill="none" stroke="#33415480" stroke-width="1.5" aria-hidden="true">` +
+    `<path d="M ${M} ${M + K} L ${M} ${M} L ${M + K} ${M}"/>` +
+    `<path d="M ${W - M - K} ${M} L ${W - M} ${M} L ${W - M} ${M + K}"/>` +
+    `<path d="M ${W - M} ${H - M - K} L ${W - M} ${H - M} L ${W - M - K} ${H - M}"/>` +
+    `<path d="M ${M + K} ${H - M} L ${M} ${H - M} L ${M} ${H - M - K}"/>` +
+    `</g>`
+  );
+
   svg.push("</svg>");
   $("map").innerHTML = svg.join("");
 
@@ -449,12 +521,12 @@ function renderMap(scenario, result) {
   root.querySelectorAll(".ac").forEach((g) => {
     const id = g.getAttribute("data-ac");
     g.addEventListener("mouseenter", () => {
-      root.querySelectorAll(".assignment-line").forEach((l) => {
-        l.style.opacity = l.getAttribute("data-ac") === id ? "1" : "0.08";
+      root.querySelectorAll(".assignment-line, .flow").forEach((l) => {
+        l.style.opacity = l.getAttribute("data-ac") === id ? "1" : "0.06";
       });
     });
     g.addEventListener("mouseleave", () => {
-      root.querySelectorAll(".assignment-line").forEach((l) => { l.style.opacity = ""; });
+      root.querySelectorAll(".assignment-line, .flow").forEach((l) => { l.style.opacity = ""; });
     });
   });
 }
@@ -517,13 +589,33 @@ function renderDeviations(data) {
     $("deviations").innerHTML = empty("The optimized plan matches standard practice exactly.");
     return;
   }
-  $("deviations").innerHTML = rows.map((d) =>
-    `<div class="citation"><div class="src">${escapeHtml(d.incident_id)} &mdash; ` +
-    `${escapeHtml(d.reason)}</div>` +
-    `<div class="text">${escapeHtml(d.explanation)}</div>` +
-    `<div class="reason">baseline [${d.baseline_aircraft_ids.map(escapeHtml).join(", ") || "none"}] ` +
-    `&rarr; optimized [${d.optimized_aircraft_ids.map(escapeHtml).join(", ") || "none"}]` +
-    `${d.delta_gallons ? `, ${round(d.delta_gallons)} gal` : ""}</div></div>`
+  const tails = (ids) =>
+    ids.length
+      ? ids.map((id) => `<span class="tail">${escapeHtml(id)}</span>`).join("")
+      : `<span class="tail none">none</span>`;
+
+  $("deviations").innerHTML = rows.map((d, n) =>
+    `<article class="dev">` +
+    `<div class="dev-head">` +
+    `<span class="rank">${n + 1}</span>` +
+    `<span class="dev-where mono">${escapeHtml(d.incident_id)}</span>` +
+    `<span class="dev-why">${escapeHtml(d.reason)}</span>` +
+    // The delta is set in ordinary ink with an explicit sign, NOT in a status colour.
+    // Fewer gallons at one incident is not a fault -- it is usually the reallocation
+    // working -- and tinting it red would state a verdict the number does not carry.
+    (d.delta_gallons
+      ? `<span class="dev-delta">${d.delta_gallons > 0 ? "+" : ""}${round(d.delta_gallons)}` +
+        `<span class="u">gal</span></span>`
+      : "") +
+    `</div>` +
+    `<p class="dev-text">${escapeHtml(d.explanation)}</p>` +
+    `<div class="swap">` +
+    `<span class="side"><span class="side-label">baseline</span>` +
+    `${tails(d.baseline_aircraft_ids)}</span>` +
+    `<span class="arrow" aria-hidden="true">&rarr;</span>` +
+    `<span class="side opt"><span class="side-label">optimized</span>` +
+    `${tails(d.optimized_aircraft_ids)}</span>` +
+    `</div></article>`
   ).join("");
 }
 
@@ -535,18 +627,18 @@ function renderActions(data) {
   const unparsed = data.parse ? data.parse.unparsed : [];
 
   if (rejections.length || unparsed.length) {
-    parts.push(`<h3 class="hint">Not understood</h3>`);
+    parts.push(`<h4 class="hint">Not understood</h4>`);
     parts.push(rejections.map((r) =>
-      `<div class="citation" style="border-left-color:var(--bad)">` +
+      `<div class="citation bad">` +
       `<div class="src">${escapeHtml(r.reason)}</div>` +
       `<div class="text">${escapeHtml(r.detail)}</div></div>`).join(""));
     parts.push(unparsed.map((u) =>
-      `<div class="citation" style="border-left-color:var(--warn)">` +
+      `<div class="citation warn">` +
       `<div class="src">UNPARSED</div><div class="text">${escapeHtml(u)}</div></div>`).join(""));
   }
 
   if (items.length) {
-    parts.push(`<h3 class="hint">Order (never blocks the plan)</h3>`);
+    parts.push(`<h4 class="hint">Order (never blocks the plan)</h4>`);
     parts.push(items.map((a) =>
       `<div class="citation"><div class="src">${cite(a.citation)}</div>` +
       `<div class="text">${escapeHtml(a.text)}</div></div>`).join(""));
@@ -554,7 +646,7 @@ function renderActions(data) {
 
   const short = unmet.filter((u) => u.shortfall_value > 0);
   if (short.length) {
-    parts.push(`<h3 class="hint">Unmet demand <span class="hint">triage, not a violation</span></h3>`);
+    parts.push(`<h4 class="hint">Unmet demand <span class="hint">triage, not a violation</span></h4>`);
     parts.push(`<div class="table-scroll"><table><thead><tr><th>Incident</th><th class="num">Filled</th>` +
       `<th class="num">Cap</th><th class="num">Short</th></tr></thead><tbody>` +
       short.map((u) =>
@@ -574,7 +666,7 @@ function renderHeld(data) {
     return;
   }
   $("held").innerHTML = rows.map((h) =>
-    `<div class="citation" style="border-left-color:var(--warn)">` +
+    `<div class="citation warn">` +
     `<div class="src">${escapeHtml(h.aircraft_id)} &mdash; ${escapeHtml(h.incident_id)}</div>` +
     `<div class="text">${escapeHtml(h.reason)}</div>` +
     (h.unmet_rule_ids && h.unmet_rule_ids.length
@@ -708,7 +800,7 @@ async function runSopSearch() {
     // a missing input with a one-line fix, and every other panel on the page still works.
     const missing = /not loaded|fetch_sources/i.test(error.message || "");
     $("sop-results").innerHTML = missing
-      ? `<div class="citation" style="border-left-color:var(--warn)">` +
+      ? `<div class="citation warn">` +
         `<div class="src">SOP corpus not loaded</div>` +
         `<div class="text">${escapeHtml(error.message)}</div>` +
         `<div class="reason">Citation lookup is unavailable until the public source ` +

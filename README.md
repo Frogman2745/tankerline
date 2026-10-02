@@ -140,7 +140,9 @@ distinctions rather than caveats, scoring them into buckets that are never summe
 15. **HTTP service** — plan, parse and SOP endpoints. No approve endpoint, no mutating
     verb, and the disclaimer travels in every payload.
 16. **Map UI** — one page, no framework, no build step, no CDN. Renders with zero
-    network egress.
+    network egress: the California boundary and the IBM Plex webfonts are committed
+    assets in the image, fetched once by `scripts/fetch_basemap.py` and
+    `scripts/fetch_fonts.py`, never requested at runtime.
 17. **Container** — two-stage, non-root, read-only root filesystem, healthcheck.
 
 ### Phase 4
@@ -1186,3 +1188,13 @@ scripts/todo_sme.py             generated TODO(SME) inventory
 MIT — see [LICENSE](LICENSE). Public sources and synthetic data only; the CISRM and
 NWCG PMS 505 documents it cites are public-domain works of government and are fetched,
 not redistributed, by `scripts/fetch_sources.py`.
+
+Two assets **are** redistributed here, and both permit it:
+
+| Asset | Source | Licence |
+|---|---|---|
+| `src/tankerline/api/static/basemap.js` | US Census Bureau cartographic boundary | Public domain (17 U.S.C. 105) |
+| `src/tankerline/api/static/fonts/*.woff2` | IBM Plex Sans and IBM Plex Mono, latin subset | [SIL Open Font License 1.1](src/tankerline/api/static/fonts/LICENSE.txt) |
+
+The OFL requires its text to travel with the fonts, so it sits beside them and ships in
+the wheel; a test asserts it is still served.

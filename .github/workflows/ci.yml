@@ -166,7 +166,13 @@ jobs:
       - name: Serve the UI and its assets
         run: |
           set -euo pipefail
-          for path in / /static/app.js /static/style.css /api/health /api/meta; do
+          assets='/ /static/app.js /static/style.css /static/fonts.css /static/basemap.js'
+          # The webfont is listed by name on purpose. It is the one asset whose
+          # absence is silent -- the page renders, in the system stack, looking
+          # like it did before the typeface was bundled at all.
+          assets="$assets /static/fonts/ibm-plex-sans-400.woff2"
+          assets="$assets /api/health /api/meta"
+          for path in $assets; do
             code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}${path}")
             [ "$code" = "200" ] || { echo "::error::$path returned $code"; exit 1; }
             echo "200 $path"

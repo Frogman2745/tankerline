@@ -1,0 +1,143 @@
+"""Fetch IBM Plex and bundle it into the image as self-hosted woff2.
+
+    python scripts/fetch_fonts.py
+
+WHY THIS EXISTS, AND WHY IT DID NOT FOR TOO LONG. The page shipped on a system font stack
+with a comment in the stylesheet saying a real typeface "would mean a Google Fonts request
+-- an external dependency the no-egress test forbids". That conflated two different things.
+A runtime request to fonts.googleapis.com is an external dependency and is still forbidden.
+A font FILE committed into the image is not: it is an asset, exactly like the basemap, and
+the container still needs no network egress to render the page.
+
+Typography is most of the difference between a page that looks designed and one that looks
+default, so the system stack was quietly costing more than the constraint was saving.
+
+CHOICE: IBM Plex Sans and IBM Plex Mono. Drawn for technical and engineering interfaces,
+with a mono that belongs beside its sans rather than being borrowed from somewhere else --
+this page sets aircraft tails, timestamps and gallon figures in mono beside running prose,
+and a mismatched pair shows.
+
+LICENCE: SIL Open Font License 1.1, which permits bundling and redistribution. The licence
+text is written beside the fonts, because OFL requires it to travel with them.
+
+Only the **latin** subset is kept. Google serves 39 files across latin, latin-ext, greek,
+cyrillic and vietnamese; this page is English and the other 32 files are dead weight in
+every image layer forever.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import pathlib
+import re
+import sys
+import urllib.request
+
+try:  # this machine intercepts TLS; the OS store has the issuing root
+    import truststore
+
+    truststore.inject_into_ssl()
+except ImportError:  # pragma: no cover
+    pass
+
+CSS_URL = (
+    "https://fonts.googleapis.com/css2"
+    "?family=IBM+Plex+Sans:wght@400;500;600;700"
+    "&family=IBM+Plex+Mono:wght@400;500;600"
+    "&display=swap"
+)
+LICENCE_URL = "https://raw.githubusercontent.com/IBM/plex/master/LICENSE.txt"
+
+# Asking as a modern browser is what makes Google serve woff2 rather than a legacy format.
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36"
+
+REPO = pathlib.Path(__file__).resolve().parents[1]
+STATIC = REPO / "src" / "tankerline" / "api" / "static"
+FONT_DIR = STATIC / "fonts"
+CSS_OUT = STATIC / "fonts.css"
+
+
+def get(url: str) -> bytes:
+    request = urllib.request.Request(url, headers={"User-Agent": UA})
+    with urllib.request.urlopen(request, timeout=60) as response:
+        return response.read()
+
+
+def main() -> int:
+    print(f"fetching {CSS_URL}")
+    css = get(CSS_URL).decode("utf-8")
+
+    # Each @font-face block carries its own unicode-range; keep the latin ones only.
+    blocks = re.findall(r"/\*\s*([a-z-]+)\s*\*/\s*(@font-face\s*\{[^}]*\})", css)
+    latin = [b for name, b in blocks if name == "latin"]
+    if not latin:
+        print("no latin blocks found; the CSS format changed", file=sys.stderr)
+        return 1
+    print(f"  {len(blocks)} font-face blocks, {len(latin)} are latin")
+
+    FONT_DIR.mkdir(parents=True, exist_ok=True)
+    for stale in FONT_DIR.glob("*.woff2"):
+        stale.unlink()
+
+    out_blocks: list[str] = []
+    total = 0
+    # DEDUPE BY CONTENT. Google serves a VARIABLE font for IBM Plex Sans, so all four
+    # weights resolve to byte-identical files -- writing one per weight stored the same
+    # 45 KB four times in every image layer forever. Keyed by hash, the four weights share
+    # one file and the @font-face blocks all point at it; the browser picks the weight off
+    # the variable axis.
+    by_hash: dict[str, str] = {}
+    for block in latin:
+        family = re.search(r"font-family:\s*'([^']+)'", block).group(1)
+        weight = re.search(r"font-weight:\s*(\d+)", block).group(1)
+        style = re.search(r"font-style:\s*(\w+)", block).group(1)
+        url = re.search(r"url\((https://[^)]+\.woff2)\)", block).group(1)
+
+        data = get(url)
+        digest = hashlib.sha256(data).hexdigest()
+        if digest in by_hash:
+            name = by_hash[digest]
+            print(f"  {family} {weight:>3}  -> reuses {name} (identical bytes)")
+        else:
+            stem = family.lower().replace(" ", "-")
+            name = f"{stem}-{weight}.woff2"
+            (FONT_DIR / name).write_bytes(data)
+            by_hash[digest] = name
+            total += len(data)
+            print(f"  {name:28} {len(data):>7,} bytes  sha256 {digest[:16]}")
+
+        out_blocks.append(
+            "@font-face {\n"
+            f"  font-family: '{family}';\n"
+            f"  font-style: {style};\n"
+            f"  font-weight: {weight};\n"
+            "  font-display: swap;\n"
+            f"  src: url('/static/fonts/{name}') format('woff2');\n"
+            "}"
+        )
+
+    licence = get(LICENCE_URL).decode("utf-8", errors="replace")
+    (FONT_DIR / "LICENSE.txt").write_text(licence, encoding="utf-8")
+
+    CSS_OUT.write_text(
+        "/* GENERATED by scripts/fetch_fonts.py -- do not edit by hand.\n"
+        " *\n"
+        " * IBM Plex Sans and IBM Plex Mono, latin subset, self-hosted.\n"
+        f" * Source: {CSS_URL}\n"
+        " * Licence: SIL Open Font License 1.1 -- see fonts/LICENSE.txt, which OFL requires\n"
+        " * to travel with the fonts.\n"
+        " *\n"
+        " * Committed rather than requested at runtime: a font FILE in the image is an asset\n"
+        " * like any other, and the container still needs no network egress to render.\n"
+        " */\n\n" + "\n\n".join(out_blocks) + "\n",
+        encoding="utf-8",
+    )
+    print(
+        f"\nwrote {CSS_OUT.relative_to(REPO)}, {len(by_hash)} unique files for "
+        f"{len(latin)} faces ({total:,} bytes total)"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
