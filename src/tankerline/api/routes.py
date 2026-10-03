@@ -7,8 +7,9 @@ process, and none of them approves a plan.
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Path, Query, Request
 
 from tankerline import __version__
 from tankerline.api.models import (
@@ -19,6 +20,10 @@ from tankerline.api.models import (
     PlanRequest,
     PlanResponse,
     ProvenanceSummary,
+    ReplayCaseView,
+    ReplayJudgmentView,
+    ReplayResponse,
+    ReplayTally,
     SopSearchResponse,
     SourceSummary,
 )
@@ -28,6 +33,8 @@ from tankerline.domain.scenario import Scenario
 from tankerline.generator.synthetic import generate_scenario
 from tankerline.nl.parser import ConstraintParser, apply_to_scenario
 from tankerline.nl.providers.pattern_provider import PatternProvider
+from tankerline.replay.case import load_cases
+from tankerline.replay.score import Outcome, score_judgment
 from tankerline.run import run_allocation
 
 router = APIRouter()
@@ -177,6 +184,179 @@ async def plan(request: Request, body: PlanRequest) -> PlanResponse:
         provenance=_provenance(services, scenario),
         parse=parse_result,
         solve_ms=round(elapsed, 1),
+    )
+
+
+# ------------------------------------------------------------------- expert replay
+
+
+#: How each judgment kind reads as a sentence, keyed by kind so the coverage is checkable.
+#:
+#: WRITTEN AS A TABLE AFTER GETTING IT WRONG AS AN IF-CHAIN. The first version handled six
+#: kinds, two of which do not exist in `JudgmentKind` at all, and silently dropped the
+#: other five through to a raw dump of the enum name and two ids -- which is how
+#: `UNMET_DEMAND SYN-INC-00` reached the page. Nothing failed, because a fallback that
+#: renders something is indistinguishable from one that renders the right thing.
+#:
+#: `tests/test_api.py` asserts this covers every member of `JudgmentKind`, so adding a kind
+#: without a phrase is a test failure rather than a sentence nobody reads twice.
+JUDGMENT_PHRASES: dict[str, Callable[[object], str]] = {
+    "AIRCRAFT_ASSIGNED_TO": lambda j: f"{j.aircraft_id} works {j.incident_id}",
+    "AIRCRAFT_NOT_ASSIGNED_TO": lambda j: f"{j.aircraft_id} does not work {j.incident_id}",
+    "CATEGORY_ASSIGNED_TO": lambda j: f"a {_enum(j.aircraft_category)} works {j.incident_id}",
+    "INCIDENT_RECEIVES_AT_LEAST": lambda j: (
+        f"at least {j.minimum_aircraft} aircraft on {j.incident_id}"
+    ),
+    "AT_MOST_N_AIRCRAFT_ON": lambda j: (
+        f"at most {j.maximum_aircraft} "
+        f"{', '.join(_enum(c) for c in j.aircraft_categories) or 'aircraft'} "
+        f"on {j.incident_id}"
+    ),
+    "INCIDENT_PRIORITISED_OVER": lambda j: f"{j.incident_id} is worked before {j.over_incident_id}",
+    "SUPERVISION_REQUIRED": lambda j: (
+        f"{j.incident_id} needs supervision" + (f" under {j.rule_id}" if j.rule_id else "")
+    ),
+    "SUPERVISOR_ASSIGNED_TO": lambda j: (
+        f"{j.supervision_resource_id or _enum(j.supervision_role) or 'a supervisor'} "
+        f"supervises {j.incident_id}"
+    ),
+    "UNMET_DEMAND": lambda j: f"{j.incident_id} goes short",
+    "NO_LAWFUL_PLAN": lambda _: "no lawful plan exists for this board",
+}
+
+
+def _enum(value) -> str:
+    """The value of an enum member, or the plain value, or an empty string."""
+    return str(getattr(value, "value", value)) if value is not None else ""
+
+
+def _judgment_phrase(judgment) -> str:
+    """One judgment as a sentence a reader does not have to decode.
+
+    A judgment is a kind plus up to a dozen optional fields. Printing that structure and
+    expecting a reader to reassemble "keep SYN-AC-006 off SYN-INC-00 unless CA_VLAT is
+    satisfied" from it defeats the point of showing the judgments at all.
+    """
+    kind = _enum(judgment.kind)
+    render = JUDGMENT_PHRASES.get(kind)
+    phrase = render(judgment) if render else kind.lower().replace("_", " ")
+
+    if judgment.unless is not None:
+        rule = judgment.unless.rule_id
+        phrase += f" unless {_enum(judgment.unless.kind)}" + (f" ({rule})" if rule else "")
+    return " ".join(phrase.split())
+
+
+@router.get("/replay/{seed}", response_model=ReplayResponse)
+async def replay(
+    request: Request,
+    seed: int = Path(ge=0, le=1_000_000),
+    use_real_bases: bool = Query(False),
+) -> ReplayResponse:
+    """The recorded human judgments for this board, scored against a fresh solve.
+
+    WHY THIS IS A SEPARATE SOLVE AND NOT THE PLAN THE PAGE IS SHOWING. A judgment is
+    recorded against a specific scenario, and the board on screen may have been built
+    differently -- a dispatcher message applied, or real bases toggled. Scoring the
+    recorded judgment against a board it was not written about would be comparing two
+    different things and reporting the difference as expert disagreement. So this route
+    rebuilds the case's own scenario, scores against that, and says whether that scenario
+    is the one the caller asked about.
+
+    The authorship buckets are kept apart here for the same reason they are kept apart in
+    the eval: an assistant-drafted judgment an expert approved is weaker evidence than one
+    the expert wrote, and averaging them together would launder the difference.
+    """
+    services = _services(request)
+    every_case = load_cases()
+    cases = tuple(
+        case
+        for case in every_case
+        if case.scenario.seed == seed and case.scenario.use_real_bases == use_real_bases
+    )
+
+    views: list[ReplayCaseView] = []
+    counts: dict[str, dict[str, int]] = {}
+    headline_agreed = headline_decided = 0
+
+    for case in cases:
+        scenario = case.scenario.build()
+        result = run_allocation(scenario, services.params, services.ruleset, services.catalog)
+
+        judged: list[ReplayJudgmentView] = []
+        for judgment in case.judgments:
+            outcome, observed = score_judgment(judgment, scenario, result)
+            counted = judgment.counts_as_direct_unassisted_sme_judgment
+            tally = counts.setdefault(
+                judgment.author.value,
+                {"agreed": 0, "disagreed": 0, "unscoreable": 0, "scope_ambiguous": 0},
+            )
+            tally[outcome.value.lower()] += 1
+            if counted and outcome in (Outcome.AGREED, Outcome.DISAGREED):
+                headline_decided += 1
+                headline_agreed += outcome is Outcome.AGREED
+
+            judged.append(
+                ReplayJudgmentView(
+                    kind=judgment.kind.value,
+                    author=judgment.author.value,
+                    drafting_method=judgment.drafting_method.value,
+                    review_status=judgment.review_status.value,
+                    subject=_judgment_phrase(judgment),
+                    rationale=judgment.rationale,
+                    outcome=outcome.value,
+                    observed=observed,
+                    counts_toward_headline=counted,
+                    sme_quote=judgment.sme_quote,
+                    sme_date=judgment.sme_date,
+                    sme_quote_relayed=judgment.sme_quote_relayed,
+                )
+            )
+
+        views.append(
+            ReplayCaseView(case_id=case.id, situation=case.situation, judgments=tuple(judged))
+        )
+
+    tallies = tuple(
+        ReplayTally(
+            author=author,
+            agreed=c["agreed"],
+            disagreed=c["disagreed"],
+            unscoreable=c["unscoreable"],
+            scope_ambiguous=c["scope_ambiguous"],
+            decided=c["agreed"] + c["disagreed"],
+            agreement_rate=(
+                c["agreed"] / (c["agreed"] + c["disagreed"])
+                if (c["agreed"] + c["disagreed"])
+                else None
+            ),
+        )
+        for author, c in sorted(counts.items())
+    )
+
+    rate = headline_agreed / headline_decided if headline_decided else None
+    if not cases:
+        note = "No human judgment has been recorded for this board."
+    elif rate is None:
+        note = (
+            "Not yet measured. Every judgment on this board was drafted with assistance "
+            "or derived by the engineer, and neither may feed the headline figure."
+        )
+    else:
+        note = (
+            f"{headline_agreed} of {headline_decided} judgments the expert both formed "
+            "and wrote are matched by this plan."
+        )
+
+    return ReplayResponse(
+        seed=seed,
+        use_real_bases=use_real_bases,
+        scored_against_this_board=True,
+        cases=tuple(views),
+        tallies=tallies,
+        judged_seeds=tuple(sorted({c.scenario.seed for c in every_case})),
+        expert_agreement_rate=rate,
+        headline_note=note,
     )
 
 

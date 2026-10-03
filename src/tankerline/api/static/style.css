@@ -42,6 +42,7 @@
   --cat-opt: #2bb892;      /* 3 aqua    - the optimized plan */
   --cat-held: #c98500;     /* 4 yellow  - held, committed but not flying */
   --cat-sup: #9085e9;      /* 7 violet  - supervision */
+  --cat-sme: #e87bb0;      /* 6 pink    - recorded human judgment. 6.43:1 on the panel top */
   --baseline: #8b95a6;     /* standard practice, deliberately recessive */
 
   /* --- type. One ratio, so nothing is nearly the same size as its neighbour. ----- */
@@ -221,6 +222,7 @@ main { padding-bottom: 44px; }
 .a-air { --accent: var(--cat-air); }
 .a-held { --accent: var(--cat-held); }
 .a-sup { --accent: var(--cat-sup); }
+.a-sme { --accent: var(--cat-sme); }
 .a-serious { --accent: var(--serious); }
 .a-warning { --accent: var(--warning); }
 
@@ -658,6 +660,55 @@ h4.hint:first-child { margin-top: 0; }
 .tri.idle { border-bottom: 9px solid var(--text-3); }
 .line { width: 18px; height: 0; border-top: 2px solid var(--cat-opt); }
 .line.baseline { border-top: 2px dashed var(--baseline); }
+
+/* ------------------------------------------------------------------ expert replay */
+
+.situation { margin: 0 0 11px; color: var(--text-2); font-size: var(--t-sm); }
+
+/* One recorded judgment. The left rule carries the outcome, because a reader scanning
+   this panel is looking for the disagreements -- those are the findings. */
+.judgment {
+  border: 1px solid var(--line-soft);
+  border-left: 2px solid var(--text-3);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--surface-1);
+  padding: 10px 13px 11px;
+  margin-bottom: 9px;
+}
+.judgment:last-child { margin-bottom: 0; }
+.judgment.o-agreed { border-left-color: var(--good); }
+/* Not an error colour. A disagreement is a finding about the model, and drawing it like
+   a fault invites a reader to discount the expert rather than the solver. */
+.judgment.o-disagreed { border-left-color: var(--warning); }
+.judgment.o-unscoreable { border-left-color: var(--critical); }
+.judgment.o-scope_ambiguous { border-left-color: var(--text-3); }
+
+.j-head { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; margin-bottom: 7px; }
+.j-subject { color: var(--text); font-weight: 500; }
+
+/* "said" and "plan" on a fixed label column, so the expert's claim and the solver's
+   answer line up and the difference between them is the thing that reads. */
+.j-said, .j-did { margin: 0 0 4px; font-size: var(--t-md); display: flex; gap: 9px; }
+.j-did { color: var(--text-2); }
+.j-label {
+  flex: 0 0 34px;
+  font: 600 var(--t-xs)/1.7 var(--sans);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-3);
+}
+
+.j-prov { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.chip {
+  font: 500 var(--t-xs)/1.6 var(--mono);
+  color: var(--text-3);
+  background: var(--surface-3);
+  border-radius: 3px;
+  padding: 1px 6px;
+}
+/* The only judgments that may reach the headline figure, marked as such on the page and
+   not only in the data. */
+.chip.counts { color: var(--cat-sme); background: #2a1620; }
 
 /* -------------------------------------------------------------------- provenance */
 

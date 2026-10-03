@@ -719,6 +719,85 @@ function renderProvenance(data) {
      operationally sound.</p>`;
 }
 
+/* ---------------------------------------------------------------- expert replay */
+
+//: Outcome -> the tag class that carries it. DISAGREED is deliberately not styled as an
+//: error: a disagreement is a finding about the model, not a fault in the page, and
+//: colouring it like a failure would push a reader toward discounting it.
+const OUTCOME_TAG = {
+  AGREED: "ok",
+  DISAGREED: "warn",
+  UNSCOREABLE: "bad",
+  SCOPE_AMBIGUOUS: "muted",
+};
+
+function renderReplay(data, messageApplied) {
+  const root = $("replay");
+  if (!data.cases.length) {
+    const others = data.judged_seeds.join(", ");
+    root.innerHTML = empty(
+      `No human judgment has been recorded for this board.` +
+      (others ? ` Judged boards: seeds ${escapeHtml(others)}.` : "")
+    );
+    return;
+  }
+
+  const parts = [];
+
+  // The headline, and the reason it is so often absent. Only a judgment the expert both
+  // FORMED and WROTE may feed it; everything else is shown and excluded.
+  const rate = data.expert_agreement_rate;
+  parts.push(
+    `<div class="summary">` +
+    `<div class="metric ${rate === null ? "" : rate >= 0.5 ? "ok" : "warn"}">` +
+    `<span class="value">${rate === null ? "&mdash;" : Math.round(rate * 100) + "<span class=\"unit\">%</span>"}</span>` +
+    `<span class="label">unassisted expert agreement</span></div>` +
+    data.tallies.map((t) =>
+      `<div class="metric"><span class="value">${t.agreed}<span class="unit">/${t.agreed + t.disagreed}</span></span>` +
+      `<span class="label">${escapeHtml(t.author.toLowerCase().replace(/_/g, " "))}</span></div>`
+    ).join("") +
+    `</div>` +
+    `<p class="reason">${escapeHtml(data.headline_note)}</p>`
+  );
+
+  // The judgments were recorded against the unmodified board. Saying so is not a detail:
+  // scoring them against a board a dispatcher instruction has changed would report the
+  // instruction's effect as expert disagreement.
+  if (messageApplied) {
+    parts.push(
+      `<div class="citation warn"><div class="src">SCORED AGAINST THE UNMODIFIED BOARD</div>` +
+      `<div class="text">These judgments were recorded for seed ${data.seed} with no dispatcher
+       instruction applied, so they are scored against that board rather than the one above.</div></div>`
+    );
+  }
+
+  for (const c of data.cases) {
+    parts.push(`<h4 class="hint">${escapeHtml(c.case_id)}</h4>`);
+    parts.push(`<p class="situation">${escapeHtml(c.situation)}</p>`);
+    for (const j of c.judgments) {
+      parts.push(
+        `<article class="judgment o-${escapeHtml(j.outcome.toLowerCase())}">` +
+        `<div class="j-head">` +
+        `<span class="tag ${OUTCOME_TAG[j.outcome] || "muted"}">${escapeHtml(j.outcome)}</span>` +
+        `<span class="j-subject mono">${escapeHtml(j.subject)}</span>` +
+        `</div>` +
+        `<p class="j-said"><span class="j-label">said</span>${escapeHtml(j.rationale)}</p>` +
+        `<p class="j-did"><span class="j-label">plan</span>${escapeHtml(j.observed)}</p>` +
+        `<div class="j-prov">` +
+        `<span class="chip">${escapeHtml(j.author.replace(/_/g, " "))}</span>` +
+        `<span class="chip">${escapeHtml(j.drafting_method.toLowerCase().replace(/_/g, " "))}</span>` +
+        (j.counts_toward_headline
+          ? `<span class="chip counts">counts toward the headline</span>`
+          : `<span class="chip">excluded from the headline</span>`) +
+        (j.sme_quote_relayed ? `<span class="chip">quote relayed, not composed</span>` : "") +
+        `</div></article>`
+      );
+    }
+  }
+
+  root.innerHTML = parts.join("");
+}
+
 /* ------------------------------------------------------------------ actions */
 
 async function runPlan() {
@@ -768,6 +847,18 @@ async function runPlan() {
     renderRules(data);
     renderProvenance(data);
     renderMap(lastScenario, data.result);
+
+    // Fetched separately and allowed to fail on its own. The replay is commentary on the
+    // plan, not part of it, and a plan a reader can see should not disappear because the
+    // judgment set behind it could not be loaded.
+    try {
+      const replay = await api(
+        `/api/replay/${seed}?use_real_bases=${body.use_real_bases}`
+      );
+      renderReplay(replay, Boolean(message));
+    } catch (error) {
+      $("replay").innerHTML = empty(`Could not load the recorded judgments: ${escapeHtml(error.message)}`);
+    }
   } catch (error) {
     $("status").className = "status error";
     $("status").textContent = `Failed: ${error.message}`;

@@ -172,6 +172,106 @@ class SopSearchResponse(BaseModel):
     note: str = ""
 
 
+# --------------------------------------------------------------------- expert replay
+
+
+class ReplayJudgmentView(BaseModel):
+    """One recorded judgment and how the solver answered it.
+
+    EVERY PROVENANCE FIELD IS EXPOSED, not summarised away. Who formed the judgment, who
+    wrote the sentence, and whether anyone reviewed it are three different questions, and
+    a reader who cannot see all three cannot tell a measured agreement from a flattering
+    one. The page is the place that claim is made in public, so the page carries the
+    caveats with it.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: str
+    #: Whose judgment it is.
+    author: str
+    #: How the words came to exist, which is a separate question from whose judgment it is.
+    drafting_method: str
+    review_status: str
+
+    #: A short readable rendering of what the judgment asserts.
+    subject: str
+    rationale: str
+
+    outcome: str
+    #: What the plan actually did. The reason a disagreement is worth reading.
+    observed: str
+
+    #: Whether this judgment may feed the headline expert-agreement figure. Only a
+    #: judgment the expert both formed AND wrote qualifies; everything else is reported
+    #: and excluded, which is the only reason the headline means anything.
+    counts_toward_headline: bool
+
+    sme_quote: str | None = None
+    sme_date: str | None = None
+    #: The quoted message reached the repository THROUGH the expert rather than from their
+    #: pen. Evidence of what they endorse, not of how they reason.
+    sme_quote_relayed: bool = False
+
+
+class ReplayCaseView(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    case_id: str
+    #: What the expert was looking at when they judged. Context, never scored.
+    situation: str
+    judgments: tuple[ReplayJudgmentView, ...] = ()
+
+
+class ReplayTally(BaseModel):
+    """One authorship group's counts, kept apart from every other group's."""
+
+    model_config = ConfigDict(frozen=True)
+
+    author: str
+    agreed: int = 0
+    disagreed: int = 0
+    unscoreable: int = 0
+    scope_ambiguous: int = 0
+
+    #: Judgments that produced a verdict. A broken case is not a verdict, and neither is
+    #: one whose operand has two defensible readings.
+    decided: int = 0
+
+    #: ``None`` when nothing was decided -- never a default of 0.0 or 1.0.
+    agreement_rate: float | None = None
+
+
+class ReplayResponse(BaseModel):
+    """The recorded human judgments for one board, scored against a fresh solve."""
+
+    model_config = ConfigDict(frozen=True)
+
+    not_for_operational_use: bool = True
+    disclaimer: str = DISCLAIMER
+
+    seed: int
+    use_real_bases: bool
+
+    #: Judgments are recorded against a specific scenario. When the board on screen was
+    #: built differently -- real bases toggled, or a dispatcher message applied -- the
+    #: recorded judgments are about a DIFFERENT board and the page must say so rather
+    #: than let a reader compare them to what they are looking at.
+    scored_against_this_board: bool = True
+
+    cases: tuple[ReplayCaseView, ...] = ()
+    tallies: tuple[ReplayTally, ...] = ()
+
+    #: Every seed that has a recorded judgment. Returned even when this board has none,
+    #: so an empty panel can say where to look instead of only saying there is nothing.
+    judged_seeds: tuple[int, ...] = ()
+
+    #: The headline figure, or ``None`` when no unassisted expert judgment has been
+    #: decided on this board. A caller that wants a percentage has to handle its absence.
+    expert_agreement_rate: float | None = None
+    headline_note: str
+
+
 class SourceSummary(BaseModel):
     model_config = ConfigDict(frozen=True)
 

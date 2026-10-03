@@ -380,6 +380,105 @@ def test_every_bundled_font_file_resolves(client) -> None:
     assert "SIL OPEN FONT LICENSE" in licence.text.upper()
 
 
+# ----------------------------------------------------------------- expert replay
+
+
+def test_every_judgment_kind_has_a_phrase() -> None:
+    """A kind with no phrase renders as a dump of its enum name, and nothing complains.
+
+    The first version of the table handled six kinds, two of which do not exist, and let
+    the other five fall through to `UNMET_DEMAND SYN-INC-00`. A fallback that renders
+    SOMETHING is indistinguishable from one that renders the right thing, so the coverage
+    has to be asserted rather than eyeballed. Only five of the ten kinds appear in the
+    recorded cases today -- exercising the endpoint would not have caught this.
+    """
+    from tankerline.api.routes import JUDGMENT_PHRASES
+    from tankerline.replay.case import JudgmentKind
+
+    kinds = {kind.value for kind in JudgmentKind}
+    assert set(JUDGMENT_PHRASES) == kinds, (
+        f"missing: {kinds - set(JUDGMENT_PHRASES)}, stale: {set(JUDGMENT_PHRASES) - kinds}"
+    )
+
+
+def test_replay_reports_the_recorded_judgments_for_a_board(client) -> None:
+    body = client.get("/api/replay/100").json()
+    assert body["cases"], "seed 100 is the board the SME judged blind"
+    judgments = [j for case in body["cases"] for j in case["judgments"]]
+    assert judgments
+
+    # Every judgment carries its provenance, because who formed it and who wrote it are
+    # different questions and the page states both.
+    for judgment in judgments:
+        assert judgment["author"]
+        assert judgment["drafting_method"]
+        assert judgment["outcome"] in {
+            "AGREED",
+            "DISAGREED",
+            "UNSCOREABLE",
+            "SCOPE_AMBIGUOUS",
+        }
+        assert judgment["subject"], "a judgment with no readable phrase"
+        assert judgment["observed"], "a judgment with no record of what the plan did"
+
+
+def test_the_headline_figure_counts_only_unassisted_expert_judgments(client) -> None:
+    """The whole point of the authorship apparatus, asserted against the response.
+
+    Seed 100 carries both direct SME judgments and assistant-drafted ones. Folding the
+    assisted judgments into the headline would roughly quadruple its denominator and
+    flatter the number, which is exactly the laundering the buckets exist to prevent.
+    """
+    body = client.get("/api/replay/100").json()
+    judgments = [j for case in body["cases"] for j in case["judgments"]]
+
+    counted = [j for j in judgments if j["counts_toward_headline"]]
+    excluded = [j for j in judgments if not j["counts_toward_headline"]]
+    assert counted, "no judgment feeds the headline; the test proves nothing"
+    assert excluded, "nothing is excluded; the test cannot show the exclusion works"
+
+    # Nothing drafted by an assistant may reach the headline, whoever approved it.
+    for judgment in excluded + counted:
+        if judgment["counts_toward_headline"]:
+            assert judgment["author"] == "SME"
+            assert judgment["drafting_method"] == "WRITTEN_BY_AUTHOR"
+
+    decided = [j for j in counted if j["outcome"] in {"AGREED", "DISAGREED"}]
+    agreed = [j for j in decided if j["outcome"] == "AGREED"]
+    assert body["expert_agreement_rate"] == pytest.approx(len(agreed) / len(decided))
+
+    # And the rate is NOT what you would get by pooling every judgment together.
+    all_decided = [j for j in judgments if j["outcome"] in {"AGREED", "DISAGREED"}]
+    assert len(decided) < len(all_decided), "seed 100 should carry assisted judgments too"
+
+
+def test_replay_reports_disagreement_rather_than_hiding_it(client) -> None:
+    """A harness that only ever surfaces agreement is not measuring anything.
+
+    Seed 100 is the board the expert judged without seeing a plan, and the solver does
+    not match them on all of it. If this ever returns no disagreement, either the data
+    was rewritten to match the output or the scoring stopped working -- both of which
+    this project treats as worse than a low number.
+    """
+    body = client.get("/api/replay/100").json()
+    judgments = [j for case in body["cases"] for j in case["judgments"]]
+    assert any(j["outcome"] == "DISAGREED" for j in judgments)
+
+
+def test_replay_is_honest_about_boards_with_no_judgment(client) -> None:
+    body = client.get("/api/replay/999999").json()
+    assert body["cases"] == []
+    assert body["expert_agreement_rate"] is None, "never a default of 0.0 or 1.0"
+    assert "No human judgment" in body["headline_note"]
+    # It still says where the judged boards are, so the empty state points somewhere.
+    assert body["judged_seeds"], "an empty panel with nowhere to go"
+
+
+def test_replay_needs_no_token(client) -> None:
+    """It is a read, and the page calls it with no Authorization header."""
+    assert client.get("/api/replay/100", headers={}).status_code == 200
+
+
 # ------------------------------------------------------------------ UI accessibility
 #
 # Measured against the page, not asserted in a comment. Each of these was a real finding:

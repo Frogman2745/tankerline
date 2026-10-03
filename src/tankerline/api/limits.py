@@ -56,6 +56,7 @@ READ_ONLY_PATHS = frozenset(
         "/api/plan",
         "/api/parse",
         "/api/sop/search",
+        "/api/replay",  # /api/replay/{seed}
     }
 )
 
