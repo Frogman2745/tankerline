@@ -171,7 +171,10 @@ jobs:
           # absence is silent -- the page renders, in the system stack, looking
           # like it did before the typeface was bundled at all.
           assets="$assets /static/fonts/ibm-plex-sans-400.woff2"
-          assets="$assets /api/health /api/meta"
+          # /api/replay reads evals/, which lives outside the wheel and has to be
+          # copied into the image. It was not, and this list is where that should
+          # have been caught instead of in production.
+          assets="$assets /api/health /api/meta /api/replay/100"
           for path in $assets; do
             code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}${path}")
             [ "$code" = "200" ] || { echo "::error::$path returned $code"; exit 1; }

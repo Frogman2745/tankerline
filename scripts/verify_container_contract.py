@@ -149,9 +149,28 @@ def main(argv: list[str] | None = None) -> int:
         print("\n[4/6] laying out the image's /app and starting the service")
         app = workdir / "app"
         app.mkdir()
-        for directory in ("config", "data", "scripts"):
+        # MIRRORS THE DOCKERFILE'S COPY LINES, and has to keep mirroring them. The whole
+        # value of this script is that it reproduces the image's layout without a daemon;
+        # a directory the image copies and this does not is a directory whose absence this
+        # script cannot detect. evals/ was exactly that, and /api/replay answered 500 in
+        # production while every check here passed.
+        layout = ("config", "data", "scripts", "evals")
+        for directory in layout:
             shutil.copytree(REPO / directory, app / directory, dirs_exist_ok=True)
-        check.ok("config/, data/ and scripts/ copied beside the working directory")
+        check.ok(f"{', '.join(d + '/' for d in layout)} copied beside the working directory")
+
+        # The Dockerfile and this layout must not drift apart.
+        #
+        # ONLY THE FINAL STAGE COUNTS. The build stage copies src/ to build the wheel and
+        # that directory is deliberately absent from the runtime image -- reading the whole
+        # file reports a drift that is not one. Split on FROM and read the last stage.
+        stages = DOCKERFILE.read_text(encoding="utf-8").split("\nFROM ")
+        runtime_stage = stages[-1]
+        copied = set(re.findall(r"^COPY ([a-z]+) \./", runtime_stage, re.M))
+        check.assert_that(
+            copied == set(layout),
+            f"the image copies {sorted(copied)} and this layout copies {sorted(layout)}",
+        )
 
         probe = app / "_probe.py"
         probe.write_text(
@@ -168,6 +187,9 @@ def main(argv: list[str] | None = None) -> int:
             "    'css': c.get('/static/style.css').status_code,\n"
             "    'fonts': c.get('/static/fonts.css').status_code,\n"
             "    'woff2': c.get('/static/fonts/ibm-plex-sans-400.woff2').status_code,\n"
+            # Reads evals/, which the image has to copy and for a while did not.
+            "    'replay': c.get('/api/replay/100').status_code,\n"
+            "    'replay_cases': len(c.get('/api/replay/100').json()['cases']),\n"
             "    'plan': c.post('/api/plan', json={'seed': 13}).status_code,\n"
             "    'assignments': len(plan['result']['optimized_plan']['assignments']),\n"
             "    'approval': plan['approval']['status'],\n"
@@ -184,9 +206,13 @@ def main(argv: list[str] | None = None) -> int:
         import json
 
         payload = json.loads(result.stdout.strip().splitlines()[-1])
-        for name in ("health", "meta", "ui", "js", "css", "fonts", "woff2", "plan"):
+        for name in ("health", "meta", "ui", "js", "css", "fonts", "woff2", "replay", "plan"):
             check.assert_that(payload[name] == 200, f"{name} responds 200")
         check.assert_that(payload["assignments"] > 0, "a plan is produced from this layout")
+        check.assert_that(
+            payload["replay_cases"] > 0,
+            "the recorded judgments are reachable from this layout",
+        )
         check.assert_that(payload["approval"] == "PENDING_HUMAN_APPROVAL", "approval stays pending")
 
         # 6. healthcheck ---------------------------------------------------------------

@@ -268,7 +268,21 @@ async def replay(
     the expert wrote, and averaging them together would launder the difference.
     """
     services = _services(request)
-    every_case = load_cases()
+    try:
+        every_case = load_cases()
+    except (FileNotFoundError, OSError):
+        # A deployment without the recorded judgments degrades THIS endpoint and nothing
+        # else, the same way a missing SOP corpus degrades only the search route. The
+        # first version of this route let the exception become a 500, which took the
+        # panel down with a blank error instead of a page that says what is absent.
+        return ReplayResponse(
+            seed=seed,
+            use_real_bases=use_real_bases,
+            headline_note=(
+                "The recorded judgment set is not present in this deployment, so nothing "
+                "can be scored against it. The plan above is unaffected."
+            ),
+        )
     cases = tuple(
         case
         for case in every_case

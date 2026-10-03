@@ -495,6 +495,39 @@ def test_replay_is_honest_about_boards_with_no_judgment(client) -> None:
     assert body["judged_seeds"], "an empty panel with nowhere to go"
 
 
+def test_replay_degrades_when_the_judgment_set_is_absent(client, monkeypatch) -> None:
+    """A deployment without evals/ answers honestly instead of 500-ing.
+
+    THIS IS THE TEST THE FIRST VERSION OF THE ROUTE DID NOT HAVE, and the gap was not
+    theoretical: evals/ lives outside the wheel, like the rules and the parameters, and
+    the image copied config/, data/ and scripts/ and not it. Every local test passed --
+    they run in a checkout where the file is right there -- and the deployed endpoint
+    answered 500 to every request.
+
+    `tankerline/paths.py` opens by warning that resources outside the wheel "silently
+    break the moment the package is installed" and that "that failure surfaces only in a
+    container, which is the worst place to discover it". It was right, and the only part
+    that can be fixed in Python rather than in the Dockerfile is what happens next: the
+    route degrades to an honest empty answer, so a missing data file costs the panel its
+    contents rather than costing the reader the page.
+    """
+    from tankerline.api import routes
+
+    def missing(*args: object, **kwargs: object):
+        raise FileNotFoundError("evals/data/expert_replays.jsonl")
+
+    monkeypatch.setattr(routes, "load_cases", missing)
+
+    response = client.get("/api/replay/100")
+    assert response.status_code == 200, "a missing data file must not take the route down"
+    body = response.json()
+    assert body["cases"] == []
+    assert body["expert_agreement_rate"] is None
+    assert "not present in this deployment" in body["headline_note"]
+    # And it says the rest of the page is still good, because it is.
+    assert "plan above is unaffected" in body["headline_note"]
+
+
 def test_replay_needs_no_token(client) -> None:
     """It is a read, and the page calls it with no Authorization header."""
     assert client.get("/api/replay/100", headers={}).status_code == 200

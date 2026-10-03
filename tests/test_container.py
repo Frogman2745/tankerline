@@ -126,6 +126,42 @@ def test_the_dockerignore_keeps_what_the_service_reads(dockerfile: str) -> None:
         assert not excluded, f"{path} is excluded from the image by {excluded}"
 
 
+def test_the_image_copies_every_directory_the_runtime_reads(dockerfile: str) -> None:
+    """Scan the source for resource-root-relative directories; the image must copy each.
+
+    THE GENERAL FORM OF A REAL OUTAGE. evals/data/expert_replays.jsonl sits outside the
+    wheel on purpose -- it is reviewed data, and data that needs a rebuild to change is
+    data nobody edits -- so the image has to copy it explicitly. It did not, and
+    /api/replay answered 500 to every request on the deployed service while the whole
+    test suite passed, because the suite runs in a checkout where the file is simply
+    there.
+
+    Asserting `COPY evals` specifically would fix one file and leave the next one
+    exposed. This reads the source instead: anything resolved against the resource root,
+    or named in a `Path("<dir>") / ...` constant, has to appear in the runtime stage's
+    COPY lines. A new data directory that nobody adds to the Dockerfile fails here
+    rather than in production.
+    """
+    referenced: set[str] = set()
+    for module in (REPO / "src" / "tankerline").rglob("*.py"):
+        source = module.read_text(encoding="utf-8")
+        referenced |= set(re.findall(r'resource_root\(\)\s*/\s*"([a-z_]+)"', source))
+        referenced |= set(re.findall(r'Path\("([a-z_]+)"\)\s*/', source))
+
+    assert referenced, "found no resource directories; this scan would pass vacuously"
+
+    # Only the final stage. The build stage copies src/ to build the wheel, and that
+    # directory is deliberately absent from the runtime image.
+    runtime_stage = dockerfile.split("\nFROM ")[-1]
+    copied = set(re.findall(r"^COPY ([a-z]+) \./", runtime_stage, re.M))
+
+    missing = referenced - copied
+    assert not missing, (
+        f"the runtime reads {sorted(missing)} and the image does not copy "
+        f"it; the image copies {sorted(copied)}"
+    )
+
+
 def test_the_sop_corpus_is_optional(dockerfile: str) -> None:
     """A missing corpus must degrade one endpoint, not prevent the service starting."""
     assert "FETCH_SOP" in dockerfile

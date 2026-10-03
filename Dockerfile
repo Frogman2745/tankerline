@@ -36,6 +36,11 @@ RUN pip install --no-cache-dir "$(ls /tmp/*.whl)[api]" && rm -rf /tmp/*.whl
 COPY config ./config
 COPY data ./data
 COPY scripts ./scripts
+# The recorded expert judgments. Deliberately outside the wheel for the same reason the
+# rules and parameters are -- they are reviewed data, not code -- which means they have to
+# be copied explicitly, and the first version of /api/replay shipped without this line and
+# answered 500 in production while passing every local test.
+COPY evals ./evals
 
 ARG FETCH_SOP=false
 RUN if [ "$FETCH_SOP" = "true" ]; then \
