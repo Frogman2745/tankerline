@@ -168,6 +168,61 @@ header {
 
 main { padding-bottom: 44px; }
 
+/* ------------------------------------------------------------- pipeline diagram */
+
+.pipeline { padding-top: 2px; padding-bottom: 6px; }
+.pipeline svg { width: 100%; height: auto; display: block; }
+.pl-stage rect { fill: var(--surface-2); stroke: var(--line); stroke-width: 1; }
+.pl-stage text {
+  font: 500 13px var(--sans);
+  fill: var(--text-2);
+  text-anchor: middle;
+}
+/* The two stages a reader should take away: the thing that decides, and the thing that
+   signs off. Everything between them is plumbing. */
+.pl-stage.solver rect { stroke: var(--cat-opt); }
+.pl-stage.solver text { fill: var(--text); font-weight: 600; }
+.pl-stage.human rect { stroke: var(--warning); }
+.pl-stage.human text { fill: var(--warning); font-weight: 600; }
+.pl-stage.validator rect { fill: var(--surface-1); stroke: var(--cat-sup); }
+.pl-stage.validator text { fill: var(--cat-sup); font-size: 11px; }
+/* The two notes are anchored to opposite ends of the viewBox. The first draft set every
+   note to text-anchor:start and placed one at x=800, which ran the sentence off the right
+   edge of the viewBox and clipped it mid-word. */
+.pl-note { font: 400 10px var(--mono); fill: var(--text-3); }
+.pl-note.start { text-anchor: start; }
+.pl-note.end { text-anchor: end; }
+
+/* ---------------------------------------------------------------- section index */
+
+/* NOT sticky. The safety banner already owns the top of the viewport and must keep it;
+   a second sticky strip would either fight it for the same pixels or sit underneath it
+   invisibly. Five names in the first screenful is what this needs to do. */
+.secnav {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  padding-bottom: 14px;
+}
+.secnav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 11px;
+  border: 1px solid var(--line-soft);
+  border-radius: 999px;
+  background: var(--surface-1);
+  color: var(--text-3);
+  text-decoration: none;
+  font: 500 var(--t-sm)/1 var(--sans);
+  transition: color 150ms ease, border-color 150ms ease, background-color 150ms ease;
+}
+.secnav a:hover { color: var(--text); border-color: var(--line); background: var(--surface-3); }
+
+/* The jump target must clear the sticky banner, or the heading lands underneath it. */
+.sec[id] { scroll-margin-top: 92px; }
+
 /* ------------------------------------------------------------------------- layout */
 
 /* align-items: start, so a panel is as tall as what is in it. Stretching is the grid
@@ -594,6 +649,43 @@ h4.hint {
 }
 h4.hint:first-child { margin-top: 0; }
 
+/* ------------------------------------------------------------ segmented control */
+
+/* Three buttons sharing one border, which is how a reader knows they are one choice
+   rather than three actions. The pressed state is carried by background AND weight, not
+   by colour alone -- the same rule the rest of the palette follows. */
+.seg {
+  display: flex;
+  margin-bottom: 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  width: fit-content;
+  max-width: 100%;
+}
+.seg button {
+  background: var(--surface-1);
+  color: var(--text-3);
+  border: 0;
+  border-left: 1px solid var(--line);
+  border-radius: 0;
+  padding: 0 14px;
+  /* --touch, like every other control. The first draft of this rule set 32px and
+     reasoned that a view toggle is not a primary action -- which is true, and is not a
+     reason to make it harder to hit on a phone. The existing 44px test counts how often
+     the token appears rather than reading any value, so the exception would have passed
+     in silence. Visual weight is a colour problem; it was solved with a quieter
+     background instead of a smaller hit area. */
+  min-height: var(--touch);
+  font: 500 var(--t-sm)/1 var(--sans);
+  letter-spacing: 0;
+  white-space: nowrap;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.seg button:first-child { border-left: 0; }
+.seg button:hover:not(.on) { background: var(--surface-3); color: var(--text-2); }
+.seg button.on { background: var(--surface-3); color: var(--text); font-weight: 600; }
+
 /* ---------------------------------------------------------------------------- map */
 
 /* The hero. Taller than the usual 4:3 because the fires spread north-south along a
@@ -660,6 +752,18 @@ h4.hint:first-child { margin-top: 0; }
 .tri.idle { border-bottom: 9px solid var(--text-3); }
 .line { width: 18px; height: 0; border-top: 2px solid var(--cat-opt); }
 .line.baseline { border-top: 2px dashed var(--baseline); }
+
+/* ---------------------------------------------------------------- decision window */
+
+/* No width:100%. The SVG is drawn at the width it is shown at, so it must keep the
+   width and height it was given; stretching it would reintroduce the scaling the
+   viewBox was sized to avoid. */
+#timeline svg { display: block; max-width: none; }
+.tl-tail { font: 500 10px var(--mono); fill: var(--text-2); }
+/* The same aqua the optimized routes use on the schematic: this is the same plan, seen
+   against the clock instead of against the ground. */
+.tl-sortie { fill: var(--cat-opt); fill-opacity: 0.85; }
+.tl-sortie:hover { fill-opacity: 1; }
 
 /* ------------------------------------------------------------------ expert replay */
 
@@ -735,6 +839,16 @@ footer a { color: var(--cat-air); }
   /* The placard is supporting detail; at phone width the tagline earns the room. */
   .facts { display: none; }
   .row > label, .row > button { flex: 1 1 100%; }
+  /* The diagram's 13px labels inside a 1000-unit viewBox become about 5px at phone
+     width, which is a picture of text rather than text. It is orientation, and the
+     tagline above it already does that job in words. */
+  .pipeline { display: none; }
+  .secnav { gap: 5px; padding-bottom: 10px; }
+  .secnav a { padding: 0 9px; font-size: var(--t-xs); }
+  /* The segmented control is the one button group that must NOT go full-width-stacked:
+     it is a single choice, and three stacked bars read as three separate actions. */
+  .seg { width: 100%; }
+  .seg button { flex: 1 1 0; padding: 0 6px; font-size: var(--t-xs); }
   select, input[type="number"] { max-width: none; width: 100%; }
   .metric .value { font-size: var(--t-xl); }
   /* Display size still earns its keep on a phone, just one step down: two tiles across

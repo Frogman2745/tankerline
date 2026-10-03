@@ -540,9 +540,29 @@ def test_text_colours_meet_wcag_aa_on_panels(client, name, foreground) -> None:
 
 
 def test_interactive_targets_are_at_least_44px(client) -> None:
+    """No button rule may set a min-height below the touch target.
+
+    COUNTING OCCURRENCES OF THE TOKEN IS NOT THE SAME AS ENFORCING THE SIZE, which the
+    segmented control above the schematic demonstrated: its first draft set 32px with a
+    comment explaining that a view toggle is not a primary action, and the assertion
+    below -- which only checked that `min-height: var(--touch)` appeared at least twice
+    somewhere -- passed without complaint. The token count is kept because buttons and
+    inputs do both need it; the value scan is what actually holds the line.
+    """
     css = _css(client)
     assert "--touch: 44px" in css
     assert css.count("min-height: var(--touch)") >= 2, "buttons and inputs both need it"
+
+    # Every rule whose selector mentions a button, and every explicit pixel min-height
+    # inside it. A rule that opts out of --touch has to say so in pixels, and then this
+    # reads the number.
+    for selector, block in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
+        if "button" not in selector:
+            continue
+        for value in re.findall(r"min-height:\s*(\d+)px", block):
+            assert int(value) >= 44, (
+                f"{selector.strip()} sets min-height {value}px, under the 44px target"
+            )
 
 
 def test_focus_is_visible_on_everything_focusable(client) -> None:

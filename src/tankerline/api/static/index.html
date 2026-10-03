@@ -41,6 +41,83 @@
   </dl>
 </header>
 
+<!--
+  What this is, before any of it is read. Five stages and the one branch that matters:
+  the validator re-derives the plan from the scenario WITHOUT importing any solver code,
+  so it can disagree with the solver. An import-graph test enforces that, and saying so
+  here is the difference between a claim and a diagram of a claim.
+
+  Static SVG rather than boxes and CSS: the arrows and the branch are the content, and a
+  div stack that needs a stylesheet to mean anything is not a diagram.
+-->
+<section class="shell pipeline" aria-label="How a plan is produced">
+  <svg viewBox="0 0 1000 112" role="img"
+       aria-label="Scenario feeds eligibility and rules, which feed the CP-SAT solver, which
+                   produces a plan a human approves. A validator re-derives the plan
+                   independently and never imports solver code.">
+    <defs>
+      <marker id="arw" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6"
+              orient="auto"><path d="M 0 0 L 8 4 L 0 8 z" fill="#4a5a6e"/></marker>
+      <marker id="arw-v" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6"
+              orient="auto"><path d="M 0 0 L 8 4 L 0 8 z" fill="#9085e9"/></marker>
+    </defs>
+
+    <g class="pl-stage">
+      <rect x="2" y="10" width="150" height="40" rx="6"/>
+      <text x="77" y="35">scenario</text>
+    </g>
+    <line x1="156" y1="30" x2="178" y2="30" stroke="#4a5a6e" stroke-width="1.5" marker-end="url(#arw)"/>
+
+    <g class="pl-stage">
+      <rect x="186" y="10" width="186" height="40" rx="6"/>
+      <text x="279" y="35">eligibility &amp; rules</text>
+    </g>
+    <line x1="376" y1="30" x2="398" y2="30" stroke="#4a5a6e" stroke-width="1.5" marker-end="url(#arw)"/>
+
+    <g class="pl-stage solver">
+      <rect x="406" y="10" width="150" height="40" rx="6"/>
+      <text x="481" y="35">CP-SAT solver</text>
+    </g>
+    <line x1="560" y1="30" x2="582" y2="30" stroke="#4a5a6e" stroke-width="1.5" marker-end="url(#arw)"/>
+
+    <g class="pl-stage">
+      <rect x="590" y="10" width="130" height="40" rx="6"/>
+      <text x="655" y="35">proposed plan</text>
+    </g>
+    <line x1="724" y1="30" x2="746" y2="30" stroke="#4a5a6e" stroke-width="1.5" marker-end="url(#arw)"/>
+
+    <g class="pl-stage human">
+      <rect x="754" y="10" width="190" height="40" rx="6"/>
+      <text x="849" y="35">a human approves</text>
+    </g>
+
+    <!-- The validator hangs off the plan and reads the SCENARIO, not the solver. -->
+    <path d="M 655 54 L 655 64 L 615 64" stroke="#9085e9" stroke-width="1.5"
+          stroke-dasharray="3 3" fill="none"/>
+    <path d="M 615 64 L 615 74" stroke="#9085e9" stroke-width="1.5" stroke-dasharray="3 3"
+          marker-end="url(#arw-v)" fill="none"/>
+    <g class="pl-stage validator">
+      <rect x="500" y="78" width="230" height="30" rx="6"/>
+      <text x="615" y="97">independent validator</text>
+    </g>
+    <text class="pl-note start" x="2" y="97">the LLM never assigns anything &mdash; it only parses instructions</text>
+    <text class="pl-note end" x="998" y="97">imports no solver code, so it can disagree</text>
+  </svg>
+</section>
+
+<!--
+  The section index. Everything past the schematic was below a full-height hero and
+  largely unvisited; five names in the first screenful is the cheapest fix that does not
+  fight the sticky safety banner for the top of the viewport.
+-->
+<nav class="shell secnav" aria-label="Sections">
+  <a href="#s1">01 Situation</a>
+  <a href="#s2">02 Expert judgment</a>
+  <a href="#s3">03 Deviations</a>
+  <a href="#s4">04 Commitments</a>
+  <a href="#s5">05 Reference</a>
+</nav>
+
 <main class="shell">
   <section class="controls" aria-label="Scenario controls">
     <div class="bar-label">Scenario</div>
@@ -80,10 +157,21 @@
   -->
   <div id="plan-summary" class="headline"></div>
 
-  <h2 class="sec"><span class="n">01</span>Situation &amp; allocation</h2>
+  <h2 class="sec" id="s1"><span class="n">01</span>Situation &amp; allocation</h2>
   <section class="layout hero">
     <div class="panel map-panel a-fire">
       <h3>Allocation <span class="hint">schematic of who goes where &mdash; not a basemap</span></h3>
+      <!--
+        Which plan the schematic draws. The deviations panel explains in prose what moved
+        between the two; this is the same comparison in the place a reader is already
+        looking. Standard practice drawn on its own, rather than only as a dashed ghost
+        underneath the optimized plan.
+      -->
+      <div class="seg" role="group" aria-label="Which plan the schematic shows">
+        <button type="button" data-view="both" class="on" aria-pressed="true">Both</button>
+        <button type="button" data-view="optimized" aria-pressed="false">Optimized</button>
+        <button type="button" data-view="baseline" aria-pressed="false">Standard practice</button>
+      </div>
       <div id="map"></div>
       <div class="legend">
         <span><i class="dot incident"></i> incident, sized by demand</span>
@@ -104,19 +192,30 @@
   </section>
 
   <!--
+    The decision window. Everything this model turns on is a time -- when an aircraft can
+    leave, when it reaches the fire, how many cycles fit before the cutoff -- and all of
+    it was reaching the reader as two columns of HH:MM in a table.
+  -->
+  <section class="panel a-opt">
+    <h3>Decision window <span class="hint">transit and sorties against the cutoff &mdash;
+    blocks are drawn at the modelled cycle time, not individually scheduled</span></h3>
+    <div id="timeline"></div>
+  </section>
+
+  <!--
     The expert replay. The board picker has always said "judged blind by the SME" and the
     page then showed the same solver output it shows for every other board; the promise
     was made in the UI and kept nowhere. Placed above the deviations because a recorded
     human disagreement outranks a machine-computed one.
   -->
-  <h2 class="sec"><span class="n">02</span>What a human said about this board</h2>
+  <h2 class="sec" id="s2"><span class="n">02</span>What a human said about this board</h2>
   <section class="panel a-sme">
     <h3>Expert replay <span class="hint">judgments recorded before this solve, scored
     against it &mdash; disagreements shown, not filtered</span></h3>
     <div id="replay"></div>
   </section>
 
-  <h2 class="sec"><span class="n">03</span>Departures from standard practice</h2>
+  <h2 class="sec" id="s3"><span class="n">03</span>Departures from standard practice</h2>
   <section class="layout">
     <div class="panel a-serious">
       <h3>Deviations <span class="hint">the point of the tool &mdash; each one ranked and explained</span></h3>
@@ -128,7 +227,7 @@
     </div>
   </section>
 
-  <h2 class="sec"><span class="n">04</span>Commitments &amp; supervision</h2>
+  <h2 class="sec" id="s4"><span class="n">04</span>Commitments &amp; supervision</h2>
   <section class="layout">
     <div class="panel a-held">
       <h3>Held aircraft <span class="hint">committed, not flying &mdash; and why</span></h3>
@@ -140,7 +239,7 @@
     </div>
   </section>
 
-  <h2 class="sec"><span class="n">05</span>Reference &amp; provenance</h2>
+  <h2 class="sec" id="s5"><span class="n">05</span>Reference &amp; provenance</h2>
   <section class="panel a-air">
     <h3>SOP lookup <span class="hint">answers carry a page citation, or admit there is none</span></h3>
     <div class="row">

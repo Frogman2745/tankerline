@@ -70,6 +70,10 @@ const BOARDS = [
 ];
 
 let lastScenario = null;
+//: The last solved result, kept so the schematic's view toggle can redraw without
+//: asking the solver for the same answer again.
+let lastResult = null;
+let mapView = "both";
 
 /* ------------------------------------------------------------------ map */
 
@@ -165,9 +169,13 @@ function aircraftGlyph(category, x, y) {
 
 /* ------------------------------------------------------------------------- the map */
 
-function renderMap(scenario, result) {
+function renderMap(scenario, result, view) {
   const W = 780, H = 660, PAD = 30;
-  const plan = result.optimized_plan;
+  // Which plan everything on the schematic is derived from. "baseline" is a view of
+  // standard practice ON ITS OWN -- the aircraft states, the coverage arcs and the
+  // counts inside each incident all follow it, because a half-switched view that drew
+  // baseline routes under optimized coverage would be a picture of neither plan.
+  const plan = view === "baseline" ? result.baseline_plan : result.optimized_plan;
 
   const incidents = scenario.incidents.map((i) => ({
     id: i.incident_id, name: i.incident_name, lat: i.latitude, lon: i.longitude,
@@ -257,13 +265,25 @@ function renderMap(scenario, result) {
   }
 
   /* --- routes --------------------------------------------------------------------- */
-  const optimizedKeys = new Set(plan.assignments.map((a) => `${a.aircraft_id}->${a.incident_id}`));
-  const routes = [
-    ...plan.assignments.map((a) => ({ ...a, kind: "optimized" })),
-    ...result.baseline_plan.assignments
-      .filter((a) => !optimizedKeys.has(`${a.aircraft_id}->${a.incident_id}`))
-      .map((a) => ({ ...a, kind: "baseline" })),
-  ];
+  const optimizedKeys = new Set(
+    result.optimized_plan.assignments.map((a) => `${a.aircraft_id}->${a.incident_id}`)
+  );
+  let routes;
+  if (view === "baseline") {
+    // Every baseline assignment, in the recessive grey that means standard practice
+    // everywhere else on the page -- not promoted to the optimized colour just because
+    // it is the only thing on screen.
+    routes = result.baseline_plan.assignments.map((a) => ({ ...a, kind: "baseline" }));
+  } else if (view === "optimized") {
+    routes = result.optimized_plan.assignments.map((a) => ({ ...a, kind: "optimized" }));
+  } else {
+    routes = [
+      ...result.optimized_plan.assignments.map((a) => ({ ...a, kind: "optimized" })),
+      ...result.baseline_plan.assignments
+        .filter((a) => !optimizedKeys.has(`${a.aircraft_id}->${a.incident_id}`))
+        .map((a) => ({ ...a, kind: "baseline" })),
+    ];
+  }
   // The baseline routes go down first and unglowed: they are the comparison, not the
   // finding, and a recessive dashed grey is the whole point of drawing them.
   const flow = [];
@@ -719,6 +739,127 @@ function renderProvenance(data) {
      operationally sound.</p>`;
 }
 
+/* -------------------------------------------------------------- decision window */
+
+//: Minutes between two ISO timestamps.
+function minutesBetween(a, b) {
+  return (new Date(b).getTime() - new Date(a).getTime()) / 60000;
+}
+
+function clockLabel(iso) {
+  const d = new Date(iso);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+/* The schedule the plan implies, against the clock it has to fit inside.
+ *
+ * WHAT IS MEASURED AND WHAT IS DRAWN. The departure and the arrival are the model's own
+ * estimates. The sortie blocks are NOT individually scheduled by the solver -- it counts
+ * how many cycles fit in the window -- so they are drawn as that count laid end to end at
+ * the modelled cycle time, starting from the arrival. The panel heading says so. Drawing
+ * them as though each had a planned start would be inventing a schedule the model never
+ * produced.
+ */
+function renderTimeline(scenario, result) {
+  const rows = result.optimized_plan.assignments;
+  if (!rows.length || !scenario) {
+    $("timeline").innerHTML = empty("No assignments to schedule.");
+    return;
+  }
+
+  const start = scenario.decision_time;
+  // The cutoff is per base; the latest one bounds the picture. Falling back to the
+  // evaluation window keeps the axis honest when no light times were supplied.
+  const cutoffs = (scenario.official_light_times || []).map((l) => l.cutoff).filter(Boolean);
+  const windowEnd = new Date(
+    new Date(start).getTime() + (scenario.evaluation_window_minutes || 240) * 60000
+  ).toISOString();
+  const axisEnd = cutoffs.length
+    ? cutoffs.reduce((a, b) => (new Date(b) > new Date(a) ? b : a))
+    : windowEnd;
+
+  const span = Math.max(60, minutesBetween(start, axisEnd));
+  const LABEL = 86, PAD_R = 14, ROW = 22, TOP = 26;
+  // THE VIEWBOX IS THE RENDERED WIDTH, not a fixed 1000 units. A fixed viewBox scales
+  // everything inside it to fit the container, which is fine for a schematic made of
+  // shapes and ruinous for one made of labels: at a 375px phone width a 1000-unit box
+  // renders 10px type at about 3px. Drawing at the container's own width keeps every
+  // font size the size it says it is, and below MIN the panel scrolls instead -- the
+  // same answer the wide tables already use.
+  const MIN = 560;
+  const W = Math.max(MIN, Math.round($("timeline").clientWidth) || MIN);
+  const H = TOP + rows.length * ROW + 26;
+  const plotW = W - LABEL - PAD_R;
+  const at = (iso) => LABEL + (minutesBetween(start, iso) / span) * plotW;
+
+  const svg = [
+    `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" ` +
+    `aria-label="Transit and sorties for each assigned aircraft against the decision ` +
+    `window and the cutoff">`,
+  ];
+
+  // Hourly gridlines, labelled on the hour.
+  const first = new Date(start);
+  first.setMinutes(0, 0, 0);
+  for (let tick = first.getTime(); tick <= new Date(axisEnd).getTime(); tick += 3600000) {
+    const iso = new Date(tick).toISOString();
+    if (minutesBetween(start, iso) < 0) continue;
+    const x = at(iso).toFixed(1);
+    svg.push(`<line class="grid-line" x1="${x}" y1="${TOP - 8}" x2="${x}" y2="${H - 22}"/>`);
+    svg.push(`<text class="grat" x="${x}" y="${TOP - 12}" text-anchor="middle">${clockLabel(iso)}</text>`);
+  }
+
+  // The window end and the cutoff are different facts and are drawn differently: one is
+  // how far ahead the model scored, the other is when flying stops.
+  if (minutesBetween(start, windowEnd) < span) {
+    const x = at(windowEnd).toFixed(1);
+    svg.push(
+      `<line x1="${x}" y1="${TOP - 8}" x2="${x}" y2="${H - 22}" stroke="#2bb892" ` +
+      `stroke-width="1.3" stroke-dasharray="3 3" opacity="0.75"/>` +
+      `<text class="grat" x="${x}" y="${H - 8}" text-anchor="middle" fill="#2bb892">window</text>`
+    );
+  }
+  const cutX = at(axisEnd).toFixed(1);
+  svg.push(
+    `<line x1="${cutX}" y1="${TOP - 8}" x2="${cutX}" y2="${H - 22}" stroke="#fab219" stroke-width="1.5"/>` +
+    `<text class="grat" x="${cutX}" y="${H - 8}" text-anchor="end" fill="#fab219">cutoff</text>`
+  );
+
+  rows.forEach((a, i) => {
+    const y = TOP + i * ROW;
+    const depart = a.estimated_departure_at;
+    const arrive = a.estimated_arrival_at;
+    svg.push(
+      `<text class="tl-tail" x="0" y="${y + 11}">${escapeHtml(a.aircraft_id.replace("SYN-", ""))}</text>`
+    );
+
+    // Transit: recessive, because it is cost rather than work.
+    svg.push(
+      `<rect x="${at(depart).toFixed(1)}" y="${y + 4}" ` +
+      `width="${Math.max(1, at(arrive) - at(depart)).toFixed(1)}" height="9" rx="2" ` +
+      `fill="#3b4858"><title>${escapeHtml(a.aircraft_id)} transit ${clockLabel(depart)}` +
+      `&ndash;${clockLabel(arrive)}, ${round(a.distance_nm)} nm</title></rect>`
+    );
+
+    const cycle = a.cycle_time_minutes || 0;
+    for (let s = 0; s < a.sorties_in_window; s += 1) {
+      const from = new Date(new Date(arrive).getTime() + s * cycle * 60000).toISOString();
+      const to = new Date(new Date(arrive).getTime() + (s + 1) * cycle * 60000).toISOString();
+      const x0 = at(from), x1 = Math.min(at(to), LABEL + plotW);
+      if (x0 >= LABEL + plotW) break;
+      svg.push(
+        `<rect class="tl-sortie" x="${x0.toFixed(1)}" y="${y + 2}" ` +
+        `width="${Math.max(2, x1 - x0 - 1.5).toFixed(1)}" height="13" rx="2">` +
+        `<title>${escapeHtml(a.aircraft_id)} sortie ${s + 1} of ${a.sorties_in_window}, ` +
+        `cycle ${round(cycle)} min, reload ${escapeHtml(a.refill_site_id || "n/a")}</title></rect>`
+      );
+    }
+  });
+
+  svg.push("</svg>");
+  $("timeline").innerHTML = `<div class="table-scroll">${svg.join("")}</div>`;
+}
+
 /* ---------------------------------------------------------------- expert replay */
 
 //: Outcome -> the tag class that carries it. DISAGREED is deliberately not styled as an
@@ -846,7 +987,9 @@ async function runPlan() {
     renderHeld(data);
     renderRules(data);
     renderProvenance(data);
-    renderMap(lastScenario, data.result);
+    lastResult = data.result;
+    renderMap(lastScenario, lastResult, mapView);
+    renderTimeline(lastScenario, lastResult);
 
     // Fetched separately and allowed to fail on its own. The replay is commentary on the
     // plan, not part of it, and a plan a reader can see should not disappear because the
@@ -931,6 +1074,21 @@ function initBoards() {
 }
 
 initBoards();
+// The schematic's view toggle. It redraws from the result already in hand rather than
+// re-solving: the two plans both came back from the same request, so asking the solver
+// again to look at the other one would be a round trip for data already on the page.
+document.querySelectorAll(".seg button").forEach((button) => {
+  button.addEventListener("click", () => {
+    mapView = button.dataset.view;
+    document.querySelectorAll(".seg button").forEach((other) => {
+      const on = other === button;
+      other.classList.toggle("on", on);
+      other.setAttribute("aria-pressed", String(on));
+    });
+    if (lastScenario && lastResult) renderMap(lastScenario, lastResult, mapView);
+  });
+});
+
 $("plan-btn").addEventListener("click", runPlan);
 $("sop-btn").addEventListener("click", runSopSearch);
 $("message").addEventListener("keydown", (e) => { if (e.key === "Enter") runPlan(); });
