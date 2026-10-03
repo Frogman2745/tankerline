@@ -15,5 +15,9 @@ data/faa/*.csv
 data/sop/*.pdf
 
 docs/
-evals/
 tests/
+
+# NOT evals/. It is 60 KB of reviewed JSONL, one file of which -- the recorded expert
+# judgments -- is read at runtime by /api/replay. It was excluded here from before that
+# endpoint existed, and adding COPY evals to the Dockerfile without removing this line
+# produced a build that failed outright: "/evals": not found.

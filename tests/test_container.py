@@ -103,27 +103,60 @@ def test_every_file_the_dockerfile_copies_exists(dockerfile: str) -> None:
         assert (REPO / source).exists(), f"Dockerfile copies {source!r}, which does not exist"
 
 
-def test_the_dockerignore_keeps_what_the_service_reads(dockerfile: str) -> None:
-    """Excluding a config file would produce an image that starts and then cannot plan."""
-    import fnmatch
-
-    patterns = [
+def _dockerignore_patterns() -> list[str]:
+    return [
         line.strip()
         for line in DOCKERIGNORE.read_text(encoding="utf-8").splitlines()
         if line.strip() and not line.startswith("#")
     ]
+
+
+def _excluded_by(path: str, patterns: list[str]) -> list[str]:
+    import fnmatch
+
+    return [p for p in patterns if fnmatch.fnmatch(path, p) or path.startswith(p.rstrip("/") + "/")]
+
+
+def test_the_dockerignore_keeps_what_the_service_reads(dockerfile: str) -> None:
+    """Excluding a config file would produce an image that starts and then cannot plan."""
+    patterns = _dockerignore_patterns()
     required = (
         "config/ops_parameters.yaml",
         "config/supervision_rules.yaml",
         "data/sources/catalog.yaml",
         "data/sites/cisrm_bases.yaml",
         "data/sites/faa_coordinates.json",
+        "evals/data/expert_replays.jsonl",
     )
     for path in required:
-        excluded = [
-            p for p in patterns if fnmatch.fnmatch(path, p) or path.startswith(p.rstrip("/") + "/")
-        ]
+        excluded = _excluded_by(path, patterns)
         assert not excluded, f"{path} is excluded from the image by {excluded}"
+
+
+def test_the_dockerignore_keeps_every_directory_the_dockerfile_copies(dockerfile: str) -> None:
+    """A COPY of a path the build context excludes does not warn. It fails the build.
+
+    THE HARDCODED LIST ABOVE IS WHY THIS EXISTS. It names five files, it has named them
+    since before /api/replay was written, and it therefore said nothing when evals/ --
+    excluded from the context back when nothing in the image read it -- stayed excluded
+    after the Dockerfile started copying it. The build died with `"/evals": not found`,
+    which is at least loud; the same omission in the opposite order is the silent 500
+    this endpoint already shipped once.
+
+    Deriving the list from the Dockerfile means the two files cannot disagree about what
+    the image contains, whichever one is edited first.
+    """
+    runtime_stage = dockerfile.split("\nFROM ")[-1]
+    copied = re.findall(r"^COPY ([a-z]+) \./", runtime_stage, re.M)
+    assert copied, "no COPY lines found in the runtime stage; this test would be vacuous"
+
+    patterns = _dockerignore_patterns()
+    for directory in copied:
+        excluded = _excluded_by(directory + "/", patterns)
+        assert not excluded, (
+            f"the Dockerfile copies {directory}/ and .dockerignore excludes it via "
+            f'{excluded}; the build will fail with "/{directory}": not found'
+        )
 
 
 def test_the_image_copies_every_directory_the_runtime_reads(dockerfile: str) -> None:
