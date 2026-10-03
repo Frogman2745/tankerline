@@ -347,6 +347,27 @@ def test_static_assets_are_served(client) -> None:
         assert client.get(path).status_code == 200
 
 
+def test_the_page_and_its_assets_are_revalidated_rather_than_assumed_fresh(client) -> None:
+    """The page and its script are deployed together and must not drift apart.
+
+    StaticFiles sends an ETag and a Last-Modified and no Cache-Control, which leaves the
+    browser to invent a freshness lifetime from the file's age. The first deploy after
+    this page grew a replay panel and a timeline served exactly that: new index.html,
+    month-old app.js, a shell that rendered and panels that did not, and nothing in the
+    console. `no-cache` means revalidate-before-use, not do-not-store, so the ETag still
+    turns a repeat visit into a 304.
+    """
+    for path in ("/", "/static/app.js", "/static/style.css", "/static/fonts.css"):
+        response = client.get(path)
+        assert response.status_code == 200, path
+        assert response.headers.get("cache-control") == "no-cache", (
+            f"{path} sends {response.headers.get('cache-control')!r}; a browser will "
+            "guess a freshness lifetime and may serve it against a newer page"
+        )
+        # The ETag is what makes revalidation cheap; without it every visit is a full body.
+        assert response.headers.get("etag"), f"{path} has no ETag to revalidate against"
+
+
 def test_no_stylesheet_fetches_anything_off_the_box(client) -> None:
     """The page-level check above reads the HTML only, and the HTML is no longer the
     whole story: it links a second stylesheet, and a stylesheet can pull a font or an
