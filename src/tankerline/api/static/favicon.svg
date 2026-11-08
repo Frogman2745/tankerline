@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- A base, a fire, and the route between them, in the schematic's own colours: base
+       blue, incident orange, optimized-plan aqua. Three shapes, so it survives 16px. -->
+  <rect width="64" height="64" rx="14" fill="#0b0e13"/>
+  <circle cx="40" cy="24" r="15" fill="#e8663a" fill-opacity="0.22"/>
+  <path d="M 15 49 L 34 30" stroke="#2bb892" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="40" cy="24" r="8.5" fill="#e8663a"/>
+  <rect x="9" y="45" width="10" height="10" rx="2.5" fill="#3987e5"/>
+</svg>

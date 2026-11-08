@@ -335,11 +335,92 @@ def test_the_ui_leads_with_the_disclaimer(client) -> None:
     assert banner < html.index("<main"), "the banner must precede the content"
 
 
-def test_the_ui_has_no_external_dependencies(client) -> None:
-    """No CDN, no tiles, no API keys. The container needs no egress to render."""
+#: The site's own address. Link-preview metadata has to be absolute -- LinkedIn's crawler
+#: does not resolve relative URLs -- so these are the only absolute URLs it may contain.
+CANONICAL = "https://tankerline.fly.dev/"
+
+#: Hosts a visitor may be LINKED to. A link is navigation, not a fetch, so it costs the
+#: container no egress; it is listed anyway so a stray tracker or embed cannot slip in as
+#: an innocent-looking anchor.
+OUTBOUND_LINK_HOSTS = {"github.com"}
+
+
+def _page_references(html: str) -> dict[str, list[tuple[str, str]]]:
+    """Every URL in the page, sorted by what the browser does with it."""
+    from html.parser import HTMLParser
+
+    found: dict[str, list[tuple[str, str]]] = {"fetched": [], "metadata": [], "links": []}
+
+    class Collector(HTMLParser):
+        def handle_starttag(self, tag, attrs):
+            a = dict(attrs)
+            rel = (a.get("rel") or "").lower()
+            if tag == "a" and a.get("href"):
+                found["links"].append((tag, a["href"]))
+            elif tag == "link" and a.get("href"):
+                kind = "metadata" if rel == "canonical" else "fetched"
+                found[kind].append((f"link rel={rel}", a["href"]))
+            elif tag == "meta" and (a.get("content") or "").startswith(("http:", "https:", "//")):
+                found["metadata"].append(
+                    (f"meta {a.get('property') or a.get('name')}", a["content"])
+                )
+            for attr in ("src", "srcset", "poster", "data"):
+                if a.get(attr):
+                    found["fetched"].append((f"{tag}[{attr}]", a[attr]))
+            if "url(" in (a.get("style") or ""):
+                found["fetched"].append((f"{tag}[style]", a["style"]))
+
+    Collector().feed(html)
+    return found
+
+
+def _is_absolute(url: str) -> bool:
+    return url.startswith(("http:", "https:", "//")) or "url(http" in url or "url(//" in url
+
+
+def test_the_ui_fetches_nothing_off_the_box(client) -> None:
+    """No CDN, no tiles, no API keys. The container needs no egress to render.
+
+    THIS USED TO BE A SUBSTRING CHECK for "https://" anywhere in the page, and that was the
+    wrong shape once the page grew link-preview tags. Those must be absolute and point at
+    this site; they are read by a crawler and never fetched by the page. Rather than allow
+    "https://" back in wholesale, every URL is classified by what the browser does with it:
+    anything FETCHED to render the page must stay on this origin, which is the guarantee
+    the original test existed for -- now checked per attribute instead of per character.
+    """
     html = client.get("/").text
-    for marker in ("http://", "https://", "//cdn", "googleapis"):
+    for marker in ("//cdn", "googleapis", "gstatic"):
         assert marker not in html, f"external reference {marker!r} in the page"
+
+    references = _page_references(html)
+    assert references["fetched"], "found nothing the page loads; this check would be vacuous"
+    offsite = [(where, url) for where, url in references["fetched"] if _is_absolute(url)]
+    assert offsite == [], f"the page fetches from off the box: {offsite}"
+
+
+def test_link_preview_metadata_points_only_at_this_site(client) -> None:
+    references = _page_references(client.get("/").text)
+    assert references["metadata"], "no link-preview metadata; a shared link would be a bare title"
+    elsewhere = [(w, u) for w, u in references["metadata"] if not u.startswith(CANONICAL)]
+    assert elsewhere == [], f"preview metadata pointing off this site: {elsewhere}"
+
+
+def test_the_preview_image_and_favicon_it_names_are_served(client) -> None:
+    references = _page_references(client.get("/").text)
+    image = dict(references["metadata"]).get("meta og:image")
+    assert image and image.startswith(CANONICAL), image
+    for path in ("/" + image[len(CANONICAL) :], "/static/favicon.svg"):
+        response = client.get(path)
+        assert response.status_code == 200, f"{path} is named by the page but not served"
+        assert len(response.content) > 200, f"{path} is served but empty"
+
+
+def test_outbound_links_go_only_where_intended(client) -> None:
+    from urllib.parse import urlparse
+
+    references = _page_references(client.get("/").text)
+    hosts = {urlparse(url).netloc for _, url in references["links"] if _is_absolute(url)}
+    assert hosts <= OUTBOUND_LINK_HOSTS, f"unexpected outbound links: {hosts - OUTBOUND_LINK_HOSTS}"
 
 
 def test_static_assets_are_served(client) -> None:

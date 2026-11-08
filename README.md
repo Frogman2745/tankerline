@@ -8,12 +8,20 @@ approve — alongside the plan standard practice would have produced, and a repo
 place the two differ and why.
 
 **Live demo: <https://tankerline.fly.dev>** — the same container CI builds, public and
-read-only, with no credential required.
+read-only, with no credential required. Built by **Nick Marnocha**, former CAL FIRE air
+base manager.
 
-> **First load takes about six seconds.** The instance scales to zero when nobody is using
-> it, so the first request after an idle period pays for the machine starting: **5.6 s
-> measured from a stopped machine, 0.11 s once warm.** A slow first load is the deployment
-> working as configured, not a broken demo. Everything after it is sub-second.
+[![The Tankerline allocation schematic: fires, aircraft routes, and the solver's plan beside standard practice](src/tankerline/api/static/og.png)](https://tankerline.fly.dev)
+
+> **The demo is kept running** (`min_machines_running = 1` in `fly.toml`, about $7/month)
+> so a first visit loads immediately. Set it to 0 to scale to zero instead; the first
+> request after an idle period then pays for the machine starting — **5.6 s measured from
+> a stopped machine, 0.11 s once warm.**
+>
+> **It is checked from outside every six hours.** `.github/workflows/live.yml` runs the
+> browser suite and `scripts/verify_deployment.py` against the live URL; a failed run
+> emails the repository owner. The expert-replay endpoint once returned 500 in production
+> for a month with nothing noticing, which is why this exists.
 
 > ### Not for operational use
 >
@@ -357,10 +365,11 @@ rather than discovered later.
 
 ### Deploying
 
-Not deployed yet. [docs/DEPLOY.md](docs/DEPLOY.md) has the prepared configuration, the
-platform comparison with idle costs, and the exact commands. `fly.toml` and `render.yaml`
-are in the repository; Cloud Run needs no file. All three are scale-to-zero or free at idle,
-which is the right shape for a page nobody is visiting most of the time.
+Deployed on Fly.io at <https://tankerline.fly.dev>, kept running while the demo is being
+shown (see the top of this file). [docs/DEPLOY.md](docs/DEPLOY.md) has the configuration,
+the platform comparison with idle costs, and the exact commands. `fly.toml` and
+`render.yaml` are in the repository; Cloud Run needs no file. All three can scale to zero
+when a page nobody is visiting should not cost anything.
 
 There is deliberately **no deploy workflow and no cloud credential in any GitHub secret**: a
 repository that can deploy itself is a repository whose compromise reaches production.

@@ -150,6 +150,58 @@ header {
 .tagline { flex: 1 1 100%; margin: 2px 0 0; color: var(--text-2); font-size: var(--t-md); max-width: 86ch; }
 .tagline strong { color: var(--text); font-weight: 500; }
 
+/* Who built it. Its own row, quieter than the tagline -- it answers "whose work is this"
+   without competing with "what is this". */
+.byline {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--t-sm);
+}
+.byline strong { color: var(--text-2); font-weight: 600; }
+.byline .sep { margin: 0 6px; }
+.byline a { color: var(--cat-air); text-decoration: none; }
+.byline a:hover { text-decoration: underline; }
+
+/* ------------------------------------------------------------ how to read this page */
+
+/* Three steps for a reader who has never seen an airtanker board. Numbered in the same
+   badge style as the section heads, so the page has one visual vocabulary for sequence. */
+.howto ol {
+  list-style: none;
+  margin: 4px 0 6px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.howto li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 11px 13px;
+  background: var(--surface-1);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  font-size: var(--t-sm);
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.howto li strong { display: block; color: var(--text); font-weight: 600; margin-bottom: 2px; }
+.howto .n {
+  flex: 0 0 auto;
+  font: 600 var(--t-xs)/1 var(--mono);
+  color: var(--cat-opt);
+  background: #0d1a17;
+  border: 1px solid #1e4a3f;
+  border-radius: 3px;
+  padding: 5px 6px;
+  margin-top: 1px;
+}
+@media (max-width: 900px) {
+  .howto ol { grid-template-columns: 1fr; }
+}
+
 /* Four facts, set like an instrument placard. They answer what a reader asks first --
    what computes this, under whose rules, on what data, and who signs it off. */
 .facts { display: flex; gap: 0; margin: 0 0 0 auto; flex-wrap: wrap; }
@@ -818,6 +870,48 @@ h4.hint:first-child { margin-top: 0; }
 
 .provenance { border-color: #46360f; background: linear-gradient(180deg, #1b1708 0%, var(--surface-1) 100%); }
 .provenance h2 { color: var(--warning); }
+
+/* -------------------------------------------------------------------------- about */
+
+/* For the reader who came from a job application. Sits after the analysis, so the work
+   is seen before the pitch, and is linked from the byline for anyone who wants it first. */
+.about { margin-top: 14px; scroll-margin-top: 92px; }
+.about-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 18px 28px;
+  align-items: start;
+}
+.about-lede { margin: 0 0 10px; font-size: var(--t-lg); line-height: 1.55; color: var(--text); }
+.about-src { margin: 0; font-size: var(--t-sm); color: var(--text-3); }
+.about-src a { color: var(--cat-air); }
+.about-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 18px;
+}
+.about-list li {
+  font-size: var(--t-sm);
+  line-height: 1.5;
+  color: var(--text-2);
+  padding-left: 11px;
+  border-left: 2px solid var(--line);
+}
+.about-list strong { color: var(--text); font-weight: 600; }
+.about-stack {
+  margin: 14px 0 0;
+  padding-top: 11px;
+  border-top: 1px solid var(--line-soft);
+  font: 500 var(--t-xs)/1.6 var(--mono);
+  letter-spacing: 0.03em;
+  color: var(--text-3);
+}
+@media (max-width: 900px) {
+  .about-grid, .about-list { grid-template-columns: 1fr; }
+}
 
 footer { padding: 0 0 40px; color: var(--text-3); font-size: var(--t-sm); }
 footer a { color: var(--cat-air); }

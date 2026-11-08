@@ -5,13 +5,20 @@
 #
 # Chosen defaults and why:
 #
-#   auto_stop_machines  the demo is idle almost all the time, and a machine that stops when
-#                       nothing is talking to it is the difference between roughly nothing a
-#                       month and a bill for a server nobody visited. The cost of stopping is
-#                       a cold start on the next visit, which for a portfolio page is the
-#                       right trade.
+#   min_machines_running = 1   ALWAYS ON, while the demo is being shown to recruiters.
+#                       It was 0 -- scale to zero -- and a first visit then waited about five
+#                       seconds on a blank page while the machine started, which reads as a
+#                       broken site to someone who clicked a link once. One machine always on
+#                       is about $6.70-7/month for this size (Fly's pricing page, Nov 2026).
+#                       To go back to free-when-idle, set this to 0; auto_stop_machines below
+#                       already stops anything above the minimum.
 #
-#   min_machines_running = 0   scale to zero. See above.
+#   FETCH_SOP = "true"  the SOP lookup panel needs the two public-domain manuals the
+#                       Dockerfile can download at build time. Without them the panel says
+#                       "SOP corpus not loaded", which is honest and is still a dead end on a
+#                       public demo. The download runs on Fly's builder, checksum-verified by
+#                       scripts/fetch_sources.py. CI deliberately builds WITHOUT them, so the
+#                       degraded path stays tested there and the full path is tested live.
 #
 #   memory 1gb          ortools, numpy and pandas together do not fit comfortably in 512 MB.
 #                       This is the smallest size that does not risk an OOM kill mid-solve.
@@ -33,6 +40,9 @@ primary_region = "sjc"
 [build]
   dockerfile = "Dockerfile"
 
+  [build.args]
+    FETCH_SOP = "true"
+
 [env]
   # The app defaults to 8010; Fly sets PORT and the container honours it.
   PORT = "8080"
@@ -42,7 +52,7 @@ primary_region = "sjc"
   force_https = true
   auto_stop_machines = "stop"
   auto_start_machines = true
-  min_machines_running = 0
+  min_machines_running = 1
 
   [http_service.concurrency]
     type = "requests"

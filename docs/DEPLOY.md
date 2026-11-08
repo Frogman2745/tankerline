@@ -1,7 +1,8 @@
 # Deploying Tankerline
 
-**Not deployed yet.** Everything here is prepared and verified as far as it can be without
-an account; the remaining step needs credentials this machine does not have.
+**Deployed on Fly.io at <https://tankerline.fly.dev>**, one machine kept running
+(`min_machines_running = 1`) while the demo is being shown to recruiters, and checked from
+outside every six hours by `.github/workflows/live.yml`.
 
 The service is designed to be deployed **public and read-only**: no token, with the rate
 limit and request budget carrying the security posture. Every route is a pure computation
@@ -14,14 +15,16 @@ is hit.
 
 | | Idle cost | Cold start | Notes |
 |---|---|---|---|
-| **Fly.io** | **~$0** with `auto_stop_machines` | a few seconds | `fly.toml` is in the repo. Scale-to-zero is configured. |
+| **Fly.io** | **~$7/mo** always on, as deployed; **~$0** with `min_machines_running = 0` | none always on; ~5.6 s scaled to zero | `fly.toml` is in the repo. **This is the live deployment.** |
 | **Google Cloud Run** | **~$0** (free tier covers a demo) | a few seconds | No config file needed; deploys from the Dockerfile. |
 | **Render** | **$0** free plan, **$7/mo** starter | ~30 s on free | `render.yaml` is in the repo. Free plan sleeps after ~15 min idle. |
 | AWS Lightsail | $10/mo (micro) | none, always on | Works but costs money while nobody is looking at it. |
 | AWS App Runner | — | — | **Not available**: this account returns `SubscriptionRequiredException`. |
 
 Fly or Cloud Run are the right answers for a portfolio demo: a page nobody is visiting
-should not cost anything.
+should not cost anything. The exception is while the link is actively being sent to
+people: a recruiter who clicks once and waits six seconds on a blank page reads a broken
+site, so the live deployment keeps one machine running for now.
 
 ## Commands
 
@@ -30,9 +33,26 @@ should not cost anything.
 ```bash
 fly auth login
 fly launch --no-deploy --copy-config --name tankerline
-fly deploy
+fly deploy --remote-only --depot=false
 fly open
 ```
+
+**Why `--depot=false`.** Fly's default remote builder (Depot) is reached over a TLS
+connection that HTTPS-scanning antivirus intercepts -- on the machine this was deployed
+from, Avast's Web Shield re-signs it, and the build fails with `x509: certificate signed by
+unknown authority`. `--depot=false` uses Fly's own builder, which is not intercepted. Do
+not "fix" this by disabling certificate verification; add an antivirus exception for
+`flyctl.exe` if you want the default builder back.
+
+**After deploying, verify from outside:**
+
+```bash
+python scripts/verify_deployment.py https://tankerline.fly.dev
+TANKERLINE_E2E_URL=https://tankerline.fly.dev python -m pytest tests_e2e -o addopts=
+```
+
+The build passes `FETCH_SOP=true` (see `fly.toml`), so the SOP lookup works on the live
+site; CI builds without it so the degraded path stays tested.
 
 ### Google Cloud Run
 

@@ -3,7 +3,29 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tankerline</title>
+<title>Tankerline &mdash; wildfire airtanker allocation, solver-proposed and human-approved</title>
+<meta name="description" content="A decision-support demo for initial-attack wildfire aviation: a CP-SAT solver proposes which aircraft go to which fires under California's supervision rules, explains every departure from standard practice, and is scored against an air base manager's recorded judgments. Built by Nick Marnocha.">
+<meta name="author" content="Nick Marnocha">
+<meta name="theme-color" content="#0b0e13">
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+<!--
+  Link previews. A recruiter usually meets this page as a card in LinkedIn or a message,
+  and a bare title with no image reads as unfinished before anyone clicks. These URLs are
+  ABSOLUTE because the preview crawlers require it, and they point at this site's own
+  origin -- they are read by the crawler, never fetched by the page, so the page still
+  makes no request off the box (tests/test_api.py holds that line for every src and href).
+-->
+<link rel="canonical" href="https://tankerline.fly.dev/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Tankerline">
+<meta property="og:url" content="https://tankerline.fly.dev/">
+<meta property="og:title" content="Tankerline &mdash; wildfire airtanker allocation">
+<meta property="og:description" content="A CP-SAT solver proposes which aircraft fight which fires; a human approves. Every deviation explained, scored against an air base manager's blind judgments.">
+<meta property="og:image" content="https://tankerline.fly.dev/static/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Tankerline allocation schematic: fires, aircraft routes and the solver's plan beside standard practice">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="/static/fonts.css">
 <link rel="stylesheet" href="/static/style.css">
 </head>
@@ -24,7 +46,7 @@
   <span>Portfolio, training and after-action analysis. Every plan is a proposal for a
   qualified human to evaluate.<span class="detail"> Operational parameters are unverified
   placeholders.</span></span>
-  <span class="live">Live demo &middot; scale-to-zero</span>
+  <span class="live">Live demo &middot; synthetic data</span>
 </div>
 
 <header class="shell">
@@ -33,6 +55,13 @@
   </div>
   <p class="tagline">Initial-attack aerial resource allocation.
   <strong>A deterministic CP-SAT solver proposes; a human decides.</strong></p>
+  <!-- Who built it, in the first screenful. The page used to say nowhere. -->
+  <p class="byline">Built by <strong>Nick Marnocha</strong>
+  <span class="sep" aria-hidden="true">&middot;</span> former CAL FIRE air base manager
+  <span class="sep" aria-hidden="true">&middot;</span>
+  <a href="#about">About this project</a>
+  <span class="sep" aria-hidden="true">&middot;</span>
+  <a href="https://github.com/Frogman2745" rel="noopener">GitHub</a></p>
   <dl class="facts">
     <div><dt>Solver</dt><dd>CP-SAT</dd></div>
     <div><dt>Policy</dt><dd>CA CISRM 2026</dd></div>
@@ -103,6 +132,30 @@
     <text class="pl-note start" x="2" y="97">the LLM never assigns anything &mdash; it only parses instructions</text>
     <text class="pl-note end" x="998" y="97">imports no solver code, so it can disagree</text>
   </svg>
+</section>
+
+<!--
+  How to read this page, for someone who has never seen an airtanker board -- which is
+  most people who will open it. Three sentences, in the order the page answers them.
+  Step 3 says plainly that the recorded judgments are the AUTHOR's: the panel calls them
+  "the SME", and a reader who assumed that meant an independent third party would be
+  misled by omission.
+-->
+<section class="shell howto" aria-label="How to read this page">
+  <ol>
+    <li><span class="n">1</span><div><strong>A board of fires and aircraft.</strong>
+      Each board is a synthetic initial-attack scenario: fires with demand and priority,
+      airtankers and helicopters at their bases, and the supervision aircraft the rules
+      require. Tick <em>Real CISRM bases</em> to place them at California's actual air
+      bases.</div></li>
+    <li><span class="n">2</span><div><strong>The solver proposes; standard practice sits beside it.</strong>
+      An optimizer assigns aircraft under California's published supervision rules
+      (CISRM 2026). A rule-of-thumb baseline does the same job, and every place the two
+      differ is explained.</div></li>
+    <li><span class="n">3</span><div><strong>A former air base manager judged a board blind.</strong>
+      Before any plan was run, the author recorded what they would do on board 100. The
+      page scores the solver against it &mdash; disagreements included.</div></li>
+  </ol>
 </section>
 
 <!--
@@ -254,6 +307,45 @@
   <section class="panel provenance">
     <h3>Provenance <span class="hint">what is measured, what is a placeholder</span></h3>
     <div id="provenance"></div>
+  </section>
+
+  <!--
+    About. For the reader who arrived from a job application: who built this and what it
+    demonstrates. Every claim here is something the repository enforces or the page shows;
+    no test counts, because a number that drifts is a number that becomes false.
+  -->
+  <section class="panel about a-opt" id="about" aria-labelledby="about-title">
+    <h3 id="about-title">About this project
+      <span class="hint">built by Nick Marnocha, former CAL FIRE air base manager</span></h3>
+    <div class="about-grid">
+      <div>
+        <p class="about-lede">Tankerline is a decision-support prototype for the first hour of a
+        wildfire: which aircraft go to which fire, under which supervision rules, and why. It
+        is built by someone who has made those calls, and it is designed so that a machine
+        proposes and a qualified person decides.</p>
+        <p class="about-src">Source code available on request &middot;
+          <a href="https://github.com/Frogman2745" rel="noopener">github.com/Frogman2745</a></p>
+      </div>
+      <ul class="about-list">
+        <li><strong>Constraint optimization.</strong> Google OR-Tools CP-SAT, deterministic,
+          with supervision rules taken from published policy and cited to the page.</li>
+        <li><strong>An independent check.</strong> A separate validator re-derives every plan
+          from the scenario and is forbidden, by test, from importing any solver code.</li>
+        <li><strong>Language in, never decisions out.</strong> Dispatcher instructions are
+          parsed into constraints; anything not understood is reported, not guessed. No
+          language model ever assigns an aircraft.</li>
+        <li><strong>Explanations with the right owner.</strong> Every departure from standard
+          practice is explained and attributed to the dispatcher or the optimizer, aircraft
+          by aircraft.</li>
+        <li><strong>Measured against an expert.</strong> Judgments recorded before any plan
+          was run, with authorship tracked so assisted wording never inflates the score.</li>
+        <li><strong>Tested like it matters.</strong> Mutation-checked unit tests, browser
+          tests against the built container, and checks against this live site every six
+          hours.</li>
+      </ul>
+    </div>
+    <p class="about-stack">Python &middot; FastAPI &middot; OR-Tools CP-SAT &middot; SVG and
+    vanilla JavaScript, no framework &middot; Docker &middot; Fly.io &middot; GitHub Actions</p>
   </section>
 </main>
 
