@@ -12,6 +12,7 @@ ambiguous.
 
 from __future__ import annotations
 
+from tankerline.domain.constraint import ConstraintKind, ConstraintStrength, DispatcherConstraint
 from tankerline.domain.enums import DemandCapUnit, DeviationReason
 from tankerline.domain.plan import AssignmentPlan, Deviation
 from tankerline.solver.context import SolveContext
@@ -28,6 +29,108 @@ def _incident_of(plan: AssignmentPlan, aircraft_id: str) -> str | None:
     return None
 
 
+def _cite(constraint: DispatcherConstraint) -> str:
+    said = f': "{constraint.origin_text}"' if constraint.origin_text else ""
+    return f"({constraint.constraint_id}{said})"
+
+
+def _dispatcher_attribution(
+    ctx: SolveContext,
+    incident_id: str,
+    optimized: AssignmentPlan,
+    removed: tuple[str, ...],
+    added: tuple[str, ...],
+) -> tuple[list[str], list[str], set[str], set[str]]:
+    """Which differences here a HARD dispatcher instruction forced, and the words for it.
+
+    Returns the causal clauses, the context clauses (count limits the plan sits exactly
+    at), and the removed and added aircraft the causal clauses account for.
+
+    PER AIRCRAFT, NOT PER INCIDENT. One deviation routinely mixes causes. Seed 100 with
+    "Hold SYN-AC-000." removes three aircraft from SYN-INC-01: SYN-AC-000 because the
+    dispatcher held it, and SYN-AC-005 and SYN-AC-006 because the optimizer sent them
+    elsewhere. Claiming the whole deviation for the instruction -- the first version of
+    this did, returning on the first hold it found -- credits the optimizer's two
+    decisions to a human, which is the original bug pointed the other way.
+
+    Only HARD constraints are claimed as a cause. A SOFT preference leans the objective
+    rather than deciding it, so attributing a move to one would overstate what is known.
+    """
+    hard = [c for c in ctx.scenario.dispatcher_constraints if c.strength is ConstraintStrength.HARD]
+    clauses: list[str] = []
+    context: list[str] = []
+    explained_removed: set[str] = set()
+    explained_added: set[str] = set()
+
+    for aircraft_id in removed:
+        for c in hard:
+            if c.aircraft_id != aircraft_id:
+                continue
+            if c.kind is ConstraintKind.HOLD_AIRCRAFT:
+                clause = f"{aircraft_id} is held by dispatcher instruction {_cite(c)}"
+            elif (
+                c.kind is ConstraintKind.EXCLUDE_AIRCRAFT_FROM_INCIDENT
+                and c.incident_id == incident_id
+            ):
+                clause = (
+                    f"{aircraft_id} is excluded from this incident by dispatcher "
+                    f"instruction {_cite(c)}"
+                )
+            elif (
+                c.kind is ConstraintKind.PIN_AIRCRAFT_TO_INCIDENT
+                and c.incident_id != incident_id
+                and _incident_of(optimized, aircraft_id) == c.incident_id
+            ):
+                clause = (
+                    f"{aircraft_id} is pinned to {c.incident_id} by dispatcher "
+                    f"instruction {_cite(c)}"
+                )
+            else:
+                continue
+            clauses.append(clause)
+            explained_removed.add(aircraft_id)
+            break
+
+    for aircraft_id in added:
+        for c in hard:
+            if (
+                c.kind is ConstraintKind.PIN_AIRCRAFT_TO_INCIDENT
+                and c.aircraft_id == aircraft_id
+                and c.incident_id == incident_id
+            ):
+                clauses.append(
+                    f"{aircraft_id} is pinned to this incident by dispatcher instruction {_cite(c)}"
+                )
+                explained_added.add(aircraft_id)
+                break
+
+    # COUNT LIMITS ARE CONTEXT, NOT A CAUSE. Whether a limit changed anything depends on
+    # the plan the solver would have produced WITHOUT it, and this function never sees
+    # that plan. "No more than 2 aircraft on SYN-INC-01" on seed 100 changes nothing --
+    # the optimizer already chooses exactly two there unprompted -- so crediting the cap
+    # with the two removals would be a causal claim with nothing behind it. A hold is
+    # different: "SYN-AC-000 is held" is literally why that aircraft is absent, whatever
+    # else might have happened. So a limit the plan sits exactly at is STATED, the moves
+    # are still explained on the optimizer's terms, and no aircraft is marked as
+    # accounted for by it.
+    n_optimized = len(optimized.assignments_for(incident_id))
+    for c in hard:
+        if c.incident_id != incident_id or c.count is None or n_optimized != c.count:
+            continue
+        if c.kind is ConstraintKind.MAXIMUM_AIRCRAFT_ON_INCIDENT:
+            context.append(
+                f"the dispatcher capped this incident at {c.count} aircraft {_cite(c)}, "
+                "and this plan sits exactly at that limit"
+            )
+        elif c.kind is ConstraintKind.MINIMUM_AIRCRAFT_ON_INCIDENT:
+            context.append(
+                f"the dispatcher required at least {c.count} aircraft here {_cite(c)}, "
+                "and this plan sits exactly at that minimum"
+            )
+
+    return clauses, context, explained_removed, explained_added
+
+
 def _infer_reason(
     ctx: SolveContext,
     incident_id: str,
@@ -36,7 +139,47 @@ def _infer_reason(
     removed: tuple[str, ...],
     added: tuple[str, ...],
 ) -> tuple[DeviationReason, str]:
-    """Why the optimized plan differs here."""
+    """Why the optimized plan differs here: the dispatcher's part, then the optimizer's.
+
+    When an instruction accounts for every difference, the reason is
+    DISPATCHER_CONSTRAINT. When it accounts for some, or a count limit is only context,
+    the REMAINDER alone goes down the optimizer's ladder and its reason labels the
+    deviation -- the optimizer's decision is the part a reviewer has to evaluate, since
+    the dispatcher already knows why they held an aircraft -- and the explanation states
+    the dispatcher's part first.
+    """
+    clauses, context, explained_removed, explained_added = _dispatcher_attribution(
+        ctx, incident_id, optimized, removed, added
+    )
+    if not clauses and not context:
+        return _optimizer_reason(ctx, incident_id, baseline, optimized, removed, added)
+
+    said = "; ".join(clauses + context)
+    rest_removed = tuple(a for a in removed if a not in explained_removed)
+    rest_added = tuple(a for a in added if a not in explained_added)
+    # Only a causal clause can account for a deviation outright. Context alone never
+    # makes it DISPATCHER_CONSTRAINT, because context alone claims no cause.
+    if clauses and not rest_removed and not rest_added:
+        return DeviationReason.DISPATCHER_CONSTRAINT, said
+
+    reason, rest = _optimizer_reason(
+        ctx, incident_id, baseline, optimized, rest_removed, rest_added
+    )
+    return reason, f"{said}. Separately, {rest}"
+
+
+def _optimizer_reason(
+    ctx: SolveContext,
+    incident_id: str,
+    baseline: AssignmentPlan,
+    optimized: AssignmentPlan,
+    removed: tuple[str, ...],
+    added: tuple[str, ...],
+) -> tuple[DeviationReason, str]:
+    """Why the optimizer's choices differ from standard practice here.
+
+    Called with only the differences no dispatcher instruction accounts for.
+    """
     value_here = ctx.value_scores[incident_id]
 
     # An aircraft the baseline put here and the optimizer sent to a higher-value incident.
