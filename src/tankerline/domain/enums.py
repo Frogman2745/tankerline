@@ -505,6 +505,15 @@ class DeviationReason(StrEnum):
     #: is a fact they can evaluate.
     REDEPLOYED_ACROSS_INCIDENTS = "REDEPLOYED_ACROSS_INCIDENTS"
 
+    #: Every difference here was forced by a HARD dispatcher instruction about a specific
+    #: aircraft -- a hold, an exclusion, or a pin. Naming the objective as the cause would
+    #: credit a human's decision to the optimizer. When an instruction explains only PART
+    #: of a deviation, this is not the reason: the remainder is explained on its own terms
+    #: and the instruction is named in the text, so the optimizer's decisions are not
+    #: credited to the human either. Count limits never produce it; they are stated as
+    #: context, because whether a limit changed anything is not knowable here.
+    DISPATCHER_CONSTRAINT = "DISPATCHER_CONSTRAINT"
+
     UNEXPLAINED = "UNEXPLAINED"
 
 
