@@ -56,7 +56,7 @@ def _dispatcher_attribution(
     Only HARD constraints are claimed as a cause. A SOFT preference leans the objective
     rather than deciding it, so attributing a move to one would overstate what is known.
     """
-    hard = [c for c in ctx.scenario.dispatcher_constraints]
+    hard = [c for c in ctx.scenario.dispatcher_constraints if c.strength is ConstraintStrength.HARD]
     clauses: list[str] = []
     context: list[str] = []
     explained_removed: set[str] = set()
@@ -94,8 +94,7 @@ def _dispatcher_attribution(
     for aircraft_id in added:
         for c in hard:
             if (
-                c.kind
-                in (ConstraintKind.PIN_AIRCRAFT_TO_INCIDENT, ConstraintKind.PREFER_AIRCRAFT_ON_INCIDENT)
+                c.kind is ConstraintKind.PIN_AIRCRAFT_TO_INCIDENT
                 and c.aircraft_id == aircraft_id
                 and c.incident_id == incident_id
             ):
