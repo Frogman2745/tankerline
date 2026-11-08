@@ -16,6 +16,7 @@ use, rather than an open one.
 from __future__ import annotations
 
 import hmac
+import ipaddress
 import logging
 import os
 import time
@@ -141,6 +142,24 @@ class Limits:
     #: Largest request body accepted, in bytes.
     max_body_bytes: int
 
+    #: A request header that carries the real client address, set by a proxy the platform
+    #: guarantees -- `fly-client-ip` on Fly.io. OFF BY DEFAULT, and it has to be.
+    #:
+    #: WHY IT EXISTS. Behind Fly's proxy every request reaches the process from the proxy's
+    #: address. Measured on the live deployment: 98 of 100 requests, from a GitHub runner,
+    #: a scraper and ordinary visitors, all arrived as 172.16.17.186. Keyed on the peer, the
+    #: per-client limits were therefore ONE budget for the entire public: twenty visitors in
+    #: a minute locked everyone out, 120 page loads an hour exhausted planning for the rest
+    #: of the hour, and the scheduled live check -- which drives the limit to 429 on purpose
+    #: -- refused every visitor for a minute, four times a day.
+    #:
+    #: WHY ONLY THIS HEADER, AND ONLY WHEN TOLD. A client-supplied header must never pick the
+    #: budget, or the limit is optional; that is why X-Forwarded-For is ignored. Fly's proxy
+    #: sets Fly-Client-IP itself, and the machine is reachable only through that proxy, so
+    #: there the header is the platform's word rather than the caller's. Anywhere else --
+    #: locally, in CI, on another host -- this stays unset and the peer address is used.
+    client_ip_header: str | None = None
+
     @classmethod
     def from_env(cls) -> Limits:
         token = os.environ.get("TANKERLINE_API_TOKEN", "").strip() or None
@@ -155,6 +174,9 @@ class Limits:
                 _int_env("TANKERLINE_GLOBAL_SOLVE_SECONDS_PER_HOUR", 600)
             ),
             max_body_bytes=_int_env("TANKERLINE_MAX_BODY_BYTES", 64 * 1024),
+            client_ip_header=(
+                os.environ.get("TANKERLINE_CLIENT_IP_HEADER", "").strip().lower() or None
+            ),
         )
         if require and token is None:
             # Refuse to start rather than fall back to public. A deployment that asked for
@@ -378,13 +400,22 @@ def _client_key(request: Request, limits: Limits) -> str:
     """Who is being limited.
 
     The token when there is one, so a shared egress IP does not make several credentialed
-    callers share a budget. Otherwise the peer address. X-Forwarded-For is deliberately NOT
-    trusted: it is caller-supplied, and honouring it would let anyone reset their own
-    counters by changing a header.
+    callers share a budget. Then the platform's client-address header, when one has been
+    configured (see `Limits.client_ip_header`). Otherwise the peer address.
+    X-Forwarded-For is deliberately NOT trusted: it is caller-supplied, and honouring it
+    would let anyone reset their own counters by changing a header.
     """
     header = request.headers.get("authorization", "")
     if limits.token and header.startswith("Bearer "):
         return f"token:{header[7:].strip()[:16]}"
+    if limits.client_ip_header:
+        claimed = request.headers.get(limits.client_ip_header, "").split(",")[0].strip()
+        # Only a well-formed address becomes a budget key. Anything else falls through to
+        # the peer, so a malformed value cannot mint a fresh, empty budget.
+        try:
+            return f"ip:{ipaddress.ip_address(claimed)}"
+        except ValueError:
+            pass
     return f"ip:{request.client.host if request.client else 'unknown'}"
 
 

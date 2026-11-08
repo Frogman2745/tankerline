@@ -54,6 +54,7 @@ ENV_KEYS = (
     "TANKERLINE_GLOBAL_RATE_PER_MINUTE",
     "TANKERLINE_GLOBAL_SOLVE_SECONDS_PER_HOUR",
     "TANKERLINE_MAX_BODY_BYTES",
+    "TANKERLINE_CLIENT_IP_HEADER",
 )
 
 
@@ -408,6 +409,74 @@ def test_a_forwarded_header_cannot_reset_a_clients_counters(monkeypatch) -> None
     assert client.get(GUARDED).status_code == 200
     blocked = client.get(GUARDED, headers={"X-Forwarded-For": "198.51.100.77"})
     assert blocked.status_code == 429, "a spoofable header bought more requests"
+
+
+# ------------------------------------------------- the client address behind a proxy
+#
+# Behind Fly's proxy every request arrives from the proxy's address -- measured on the live
+# deployment, 98 of 100 requests as 172.16.17.186 -- so keyed on the peer, "per client"
+# meant one budget for the whole public. The platform's own header fixes that, but only
+# where it is switched on: everywhere else it must stay as forgeable as any other header.
+
+FLY = {"TANKERLINE_CLIENT_IP_HEADER": "fly-client-ip"}
+
+
+def test_by_default_the_platform_header_buys_nothing(monkeypatch) -> None:
+    """Unconfigured, Fly-Client-IP is just another header a caller can set."""
+    client = _app(monkeypatch, TANKERLINE_RATE_PER_MINUTE=2)
+    _frozen(client)
+    for address in ("198.51.100.1", "198.51.100.2"):
+        assert client.get(GUARDED, headers={"Fly-Client-IP": address}).status_code == 200
+    forged = client.get(GUARDED, headers={"Fly-Client-IP": "198.51.100.3"})
+    assert forged.status_code == 429, "an unconfigured header minted a fresh budget"
+
+
+def test_behind_the_proxy_each_visitor_has_their_own_budget(monkeypatch) -> None:
+    """The bug on the live site: one visitor exhausting the limit locked out the next."""
+    client = _app(monkeypatch, TANKERLINE_RATE_PER_MINUTE=2, **FLY)
+    _frozen(client)
+    first, second = {"Fly-Client-IP": "198.51.100.10"}, {"Fly-Client-IP": "203.0.113.20"}
+
+    assert [client.get(GUARDED, headers=first).status_code for _ in range(3)] == [200, 200, 429]
+    assert client.get(GUARDED, headers=second).status_code == 200, (
+        "a second visitor was refused because a first one used the budget"
+    )
+
+
+def test_behind_the_proxy_a_visitors_own_limit_still_binds(monkeypatch) -> None:
+    client = _app(monkeypatch, TANKERLINE_RATE_PER_MINUTE=2, **FLY)
+    _frozen(client)
+    visitor = {"Fly-Client-IP": "198.51.100.30"}
+    codes = [client.get(GUARDED, headers=visitor).status_code for _ in range(4)]
+    assert codes == [200, 200, 429, 429], codes
+
+
+@pytest.mark.parametrize("value", [None, "", "not-an-address", "999.1.1.1", "<script>"])
+def test_a_missing_or_malformed_platform_header_falls_back_to_the_peer(monkeypatch, value) -> None:
+    """A malformed value must not become a fresh, empty budget of its own."""
+    client = _app(monkeypatch, TANKERLINE_RATE_PER_MINUTE=2, **FLY)
+    _frozen(client)
+    headers = {} if value is None else {"Fly-Client-IP": value}
+    assert client.get(GUARDED).status_code == 200
+    assert client.get(GUARDED).status_code == 200
+    assert client.get(GUARDED, headers=headers).status_code == 429, (
+        f"{value!r} was treated as a new client"
+    )
+
+
+def test_the_live_deployment_switches_it_on_and_nothing_else_does() -> None:
+    """On for Fly, where the proxy sets the header; off in the image everyone else runs."""
+    from pathlib import Path
+
+    repo = Path(__file__).resolve().parents[1]
+    fly = (repo / "fly.toml").read_text(encoding="utf-8")
+    assert 'TANKERLINE_CLIENT_IP_HEADER = "fly-client-ip"' in fly
+    for elsewhere in ("Dockerfile", "docker-compose.yml", "render.yaml"):
+        path = repo / elsewhere
+        if path.exists():
+            assert "TANKERLINE_CLIENT_IP_HEADER" not in path.read_text(encoding="utf-8"), (
+                f"{elsewhere} trusts a client-address header on a platform that may not set it"
+            )
 
 
 # -------------------------------------------------------------------- published

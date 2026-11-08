@@ -358,6 +358,17 @@ allowance either side of the boundary, which is twice the advertised rate at tha
 `X-Forwarded-For` is deliberately not trusted for client identity; honouring a
 caller-supplied header would make the limit optional.
 
+**Behind a proxy, "per client" needs the proxy's word for who the client is.** On Fly.io
+every request reaches the process from Fly's proxy, and the live deployment shipped keyed on
+that peer address: measured from its own access log, 98 of 100 requests arrived as
+`172.16.17.186`. The per-client limits were one budget shared by the entire public — twenty
+visitors in a minute locked everyone out, and the scheduled live check, which drives the
+limit to 429 on purpose, refused every visitor for a minute four times a day. The fix is
+`TANKERLINE_CLIENT_IP_HEADER=fly-client-ip`, set **only** in `fly.toml`: Fly's proxy sets
+that header itself and the machine is reachable only through it. It is off by default, so
+everywhere else the header is as forgeable as any other and buys nothing. A malformed value
+falls back to the peer address rather than minting an empty budget.
+
 **The counters live in one process's memory.** Correct for the single-container deployment
 described here and **wrong behind a multi-replica load balancer**, where each replica would
 enforce its own share. Anything multi-replica needs a shared store, and this is said here

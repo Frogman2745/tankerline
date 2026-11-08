@@ -46,6 +46,11 @@ primary_region = "sjc"
 [env]
   # The app defaults to 8010; Fly sets PORT and the container honours it.
   PORT = "8080"
+  # Every request reaches the app from Fly's proxy, so without this the per-client rate
+  # limits were one budget shared by the entire public (measured: 98 of 100 requests from
+  # 172.16.17.186). Fly's proxy sets Fly-Client-IP itself, and the machine is reachable
+  # only through it. Set here and nowhere else -- see Limits.client_ip_header.
+  TANKERLINE_CLIENT_IP_HEADER = "fly-client-ip"
 
 [http_service]
   internal_port = 8080
