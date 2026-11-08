@@ -43,6 +43,12 @@ dev = [
     # and nowhere else.
     "build>=1.2",
 ]
+# Browser tests (tests_e2e/). Kept out of `dev` because they need a browser binary
+# (`python -m playwright install chromium`), which the ordinary suite does not.
+e2e = [
+    "pytest>=8.3",
+    "playwright>=1.48",
+]
 
 [build-system]
 requires = ["hatchling"]
