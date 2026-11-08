@@ -9,7 +9,7 @@ place the two differ and why.
 
 **Live demo: <https://tankerline.fly.dev>** — the same container CI builds, public and
 read-only, with no credential required. Built by **Nick Marnocha**, former CAL FIRE air
-base manager.
+base manager — [LinkedIn](https://www.linkedin.com/in/nicholas-m-a36726260/).
 
 [![The Tankerline allocation schematic: fires, aircraft routes, and the solver's plan beside standard practice](src/tankerline/api/static/og.png)](https://tankerline.fly.dev)
 

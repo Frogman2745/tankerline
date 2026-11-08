@@ -342,7 +342,7 @@ CANONICAL = "https://tankerline.fly.dev/"
 #: Hosts a visitor may be LINKED to. A link is navigation, not a fetch, so it costs the
 #: container no egress; it is listed anyway so a stray tracker or embed cannot slip in as
 #: an innocent-looking anchor.
-OUTBOUND_LINK_HOSTS = {"github.com"}
+OUTBOUND_LINK_HOSTS = {"github.com", "www.linkedin.com"}
 
 
 def _page_references(html: str) -> dict[str, list[tuple[str, str]]]:
