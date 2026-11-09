@@ -50,6 +50,16 @@ KNOWN_UNSUPPORTED_CLAIMS = {
         "Claims to encode and score ten judgments; changed only "
         "tests/test_replay_cases_are_rule_derived.py. The work was redone in 9f27afa."
     ),
+    # A false positive, not a false claim -- and recorded here rather than by rewriting
+    # published history, for the reason given above. The matched words, '"N more
+    # judgments", with encoding notes one level further down', describe where the UI shows
+    # each judgment's existing rationale text. No judgment was encoded or scored, and the
+    # message does not say one was. The detector was left as narrow as it is: loosening it
+    # to skip "encoding notes" would also skip a real claim phrased that way.
+    "c3220b1c96e0be8fd097aba2e39a00707a705c9e": (
+        "UI-only commit; 'encoding notes' refers to displaying the existing rationale "
+        "field in the page. Matched the detector by proximity, claims no encoding."
+    ),
 }
 
 

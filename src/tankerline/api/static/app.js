@@ -1070,6 +1070,24 @@ function renderReplay(data, messageApplied) {
 
 /* ------------------------------------------------------------------ actions */
 
+/* The scenario and the replay for a board never change while the page is open: both are
+ * pure functions of (seed, real bases) on a deployed build. Fetching them again on every
+ * plan tripled the requests a visitor spends against the per-client rate limit -- three
+ * try-it clicks cost nine -- and in CI it pushed the browser suite, which runs as a
+ * single client, past 60/min: a 429 on the page's own plan request. The plan itself is
+ * never cached; it depends on the instruction. A failed fetch is dropped, so it retries.
+ */
+const getOnceCache = new Map();
+async function getOnce(path) {
+  if (!getOnceCache.has(path)) getOnceCache.set(path, api(path));
+  try {
+    return await getOnceCache.get(path);
+  } catch (error) {
+    getOnceCache.delete(path);
+    throw error;
+  }
+}
+
 async function runPlan() {
   const button = $("plan-btn");
   button.disabled = true;
@@ -1091,7 +1109,7 @@ async function runPlan() {
       body: JSON.stringify(body),
     });
 
-    lastScenario = await api(`/api/scenario/${seed}?use_real_bases=${body.use_real_bases}`);
+    lastScenario = await getOnce(`/api/scenario/${seed}?use_real_bases=${body.use_real_bases}`);
 
     const plan = data.result.optimized_plan;
     if (plan.solver_status === "INFEASIBLE") {
@@ -1131,7 +1149,7 @@ async function runPlan() {
     // plan, not part of it, and a plan a reader can see should not disappear because the
     // judgment set behind it could not be loaded.
     try {
-      const replay = await api(
+      const replay = await getOnce(
         `/api/replay/${seed}?use_real_bases=${body.use_real_bases}`
       );
       renderReplay(replay, Boolean(message));
