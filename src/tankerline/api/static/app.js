@@ -553,29 +553,94 @@ function renderMap(scenario, result, view) {
 
 /* ------------------------------------------------------------------ panels */
 
-function renderSummary(data) {
+//: Plain words for the approval state. The code stays available as the tooltip.
+const APPROVAL_LABEL = { PENDING_HUMAN_APPROVAL: "Awaiting human approval" };
+
+/* Demand met: gallons delivered to each fire, CAPPED at what that fire can use, over the
+ * sum of the caps.
+ *
+ * NOT RAW GALLONS, and the difference is the headline's whole point. On board 100 the
+ * optimizer flies 7% fewer gallons than standard practice and meets 70% of usable demand
+ * against standard practice's 54%: it stops pouring retardant on fires that are already
+ * at capacity. A raw-gallons headline would have read -7% on the first board a visitor
+ * sees, and been wrong about which plan is better.
+ *
+ * Returns null when any fire's cap is not in gallons -- the plans are then not
+ * comparable on this measure, and the tile says so rather than inventing a number.
+ */
+function demandMet(plan, scenario) {
+  let met = 0;
+  let cap = 0;
+  for (const incident of scenario.incidents) {
+    const c = incident.explicit_scenario_cap;
+    if (!c || c.unit !== "GALLONS") return null;
+    const delivered = plan.assignments
+      .filter((a) => a.incident_id === incident.incident_id)
+      .reduce((sum, a) => sum + a.deliverable_gallons, 0);
+    met += Math.min(delivered, c.value);
+    cap += c.value;
+  }
+  return cap ? { met, cap, share: met / cap } : null;
+}
+
+function tile(label, value, sub, cls = "", id = "") {
+  return (
+    `<div class="metric ${cls}"${id ? ` id="${id}"` : ""}>` +
+    `<span class="label">${escapeHtml(label)}</span>` +
+    `<span class="value">${value}</span>` +
+    `<span class="sub">${sub}</span></div>`
+  );
+}
+
+/* The headline answers what a first-time reader asks, in order: is the solver's plan
+ * better than standard practice, does an expert agree with it, can it explain itself,
+ * and does it break any rules. Every value is computed here from the API's data and
+ * escaped; the only markup is this file's own.
+ */
+function renderSummary(data, scenario) {
   const plan = data.result.optimized_plan;
   const base = data.result.baseline_plan;
-  const clean = data.result.optimized_validation.violations.length === 0
-    && data.result.baseline_validation.violations.length === 0;
+  const pct = (x) => `${Math.round(x * 100)}<span class="unit">%</span>`;
 
-  const metrics = [
-    ["assignments", plan.assignments.length, ""],
-    ["baseline", base.assignments.length, ""],
-    ["deviations", data.result.deviations.length, ""],
-    ["violations", data.result.optimized_validation.violations.length
-      + data.result.baseline_validation.violations.length, clean ? "ok" : "bad"],
-    ["solve", `${data.solve_ms}<span class="unit">ms</span>`, "", true],
-  ];
+  const mine = scenario ? demandMet(plan, scenario) : null;
+  const theirs = scenario ? demandMet(base, scenario) : null;
+  const demandTile = mine && theirs
+    ? tile(
+        "Demand met",
+        pct(mine.share),
+        `vs ${Math.round(theirs.share * 100)}% standard practice`,
+        mine.met > theirs.met ? "ok" : mine.met < theirs.met ? "warn" : "",
+        "kpi-demand",
+      )
+    : tile("Demand met", "&mdash;", "fires' caps are not all in gallons", "", "kpi-demand");
+
+  const deviations = data.result.deviations;
+  const explained = deviations.filter((d) => d.reason !== "UNEXPLAINED").length;
+  const violations = data.result.optimized_validation.violations.length;
+  const baseViolations = data.result.baseline_validation.violations.length;
 
   $("plan-summary").innerHTML =
-    `<div class="summary">${metrics.map(([label, value, cls, raw]) =>
-      // `raw` is set only where this file builds the markup itself -- the solve tile's
-      // unit span. Everything else is still escaped; a value from the API never is.
-      `<div class="metric ${cls}"><span class="value">${raw ? value : escapeHtml(value)}</span>` +
-      `<span class="label">${escapeHtml(label)}</span></div>`).join("")}</div>` +
-    `<p class="reason"><span class="tag muted">${escapeHtml(data.approval.status)}</span> ` +
-    `${escapeHtml(data.approval.note)}</p>`;
+    `<div class="summary">` +
+    demandTile +
+    // Filled in by renderReplay, which owns the recorded judgments.
+    tile("Expert agreement", "&mdash;", "loading the recorded judgments", "", "kpi-expert") +
+    tile(
+      "Deviations explained",
+      deviations.length ? `${explained}<span class="unit">/${deviations.length}</span>` : "0",
+      deviations.length ? "every departure from standard practice" : "the plans are identical",
+    ) +
+    tile(
+      "Rule violations",
+      String(violations),
+      `standard practice: ${baseViolations}`,
+      violations === 0 ? "ok" : "bad",
+    ) +
+    tile(
+      "Aircraft assigned",
+      String(plan.assignments.length),
+      `standard practice: ${base.assignments.length}`,
+    ) +
+    `</div>`;
 }
 
 function renderAssignments(data) {
@@ -603,6 +668,22 @@ function renderAssignments(data) {
     ).join("") + "</tbody></table></div>";
 }
 
+//: Every DeviationReason in plain words. The code stays on the element as data-reason and
+//: in the tooltip. tests/test_api.py asserts this covers the enum exactly, so a new reason
+//: cannot quietly render as a bare code.
+const REASON_LABEL = {
+  HIGHER_VALUE_AT_RISK_ELSEWHERE: "Higher value at risk elsewhere",
+  SUPERVISION_UNAVAILABLE: "Supervision unavailable",
+  RELOAD_INCOMPATIBLE: "No compatible reload base",
+  NO_DIVERT_PROTECTED: "Protected by a No Divert",
+  DUTY_OR_DAYLIGHT_LIMIT: "Duty or daylight limit",
+  DEMAND_CAP_REACHED: "Fire already at capacity",
+  ORDER_TYPE_MATCH: "Better match for the order",
+  REDEPLOYED_ACROSS_INCIDENTS: "Moved to another fire",
+  DISPATCHER_CONSTRAINT: "Dispatcher's instruction",
+  UNEXPLAINED: "No single cause found",
+};
+
 function renderDeviations(data) {
   const rows = data.result.deviations;
   if (!rows.length) {
@@ -619,7 +700,8 @@ function renderDeviations(data) {
     `<div class="dev-head">` +
     `<span class="rank">${n + 1}</span>` +
     `<span class="dev-where mono">${escapeHtml(d.incident_id)}</span>` +
-    `<span class="dev-why">${escapeHtml(d.reason)}</span>` +
+    `<span class="dev-why" data-reason="${escapeHtml(d.reason)}" title="${escapeHtml(d.reason)}">` +
+    `${escapeHtml(REASON_LABEL[d.reason] || d.reason)}</span>` +
     // The delta is set in ordinary ink with an explicit sign, NOT in a status colour.
     // Fewer gallons at one incident is not a fault -- it is usually the reallocation
     // working -- and tinting it red would state a verdict the number does not carry.
@@ -874,31 +956,40 @@ const OUTCOME_TAG = {
 
 function renderReplay(data, messageApplied) {
   const root = $("replay");
+  const judgments = data.cases.flatMap((c) => c.judgments);
+  const own = judgments.filter((j) => j.counts_toward_headline);
+  const decided = own.filter((j) => j.outcome === "AGREED" || j.outcome === "DISAGREED");
+  const agreed = decided.filter((j) => j.outcome === "AGREED").length;
+
+  // The headline tile belongs to this panel's data, so this panel fills it.
+  const kpi = document.getElementById("kpi-expert");
+  if (kpi) {
+    const value = kpi.querySelector(".value");
+    const sub = kpi.querySelector(".sub");
+    if (!data.cases.length) {
+      value.innerHTML = "&mdash;";
+      sub.textContent = "no recorded judgments for this board";
+    } else if (!decided.length) {
+      value.innerHTML = "&mdash;";
+      sub.textContent = "only assisted judgments on this board";
+    } else {
+      value.innerHTML = `${agreed}<span class="unit">/${decided.length}</span>`;
+      sub.textContent = "of the author's own blind calls" + (messageApplied ? ", unmodified board" : "");
+    }
+  }
+
   if (!data.cases.length) {
     const others = data.judged_seeds.join(", ");
     root.innerHTML = empty(
       `No human judgment has been recorded for this board.` +
-      (others ? ` Judged boards: seeds ${escapeHtml(others)}.` : "")
+      (others ? ` Boards with judgments: ${escapeHtml(others)}.` : "")
     );
     return;
   }
 
   const parts = [];
-
-  // The headline, and the reason it is so often absent. Only a judgment the expert both
-  // FORMED and WROTE may feed it; everything else is shown and excluded.
-  const rate = data.expert_agreement_rate;
   parts.push(
-    `<div class="summary">` +
-    `<div class="metric ${rate === null ? "" : rate >= 0.5 ? "ok" : "warn"}">` +
-    `<span class="value">${rate === null ? "&mdash;" : Math.round(rate * 100) + "<span class=\"unit\">%</span>"}</span>` +
-    `<span class="label">unassisted expert agreement</span></div>` +
-    data.tallies.map((t) =>
-      `<div class="metric"><span class="value">${t.agreed}<span class="unit">/${t.agreed + t.disagreed}</span></span>` +
-      `<span class="label">${escapeHtml(t.author.toLowerCase().replace(/_/g, " "))}</span></div>`
-    ).join("") +
-    `</div>` +
-    `<p class="reason">${escapeHtml(data.headline_note)}</p>`
+    `<p class="replay-lede">${escapeHtml(data.headline_note)}</p>`
   );
 
   // The judgments were recorded against the unmodified board. Saying so is not a detail:
@@ -907,33 +998,71 @@ function renderReplay(data, messageApplied) {
   if (messageApplied) {
     parts.push(
       `<div class="citation warn"><div class="src">SCORED AGAINST THE UNMODIFIED BOARD</div>` +
-      `<div class="text">These judgments were recorded for seed ${data.seed} with no dispatcher
+      `<div class="text">These judgments were recorded for board ${data.seed} with no dispatcher
        instruction applied, so they are scored against that board rather than the one above.</div></div>`
     );
   }
 
+  /* FEATURED: the expert's own calls, side by side with what the solver did. These are the
+   * only judgments that feed the headline, and they used to look exactly like the eleven
+   * assistant-drafted ones beneath them -- the strongest evidence on the page, given no
+   * more weight than a footnote.
+   */
+  if (own.length) {
+    parts.push(`<div class="featured">` + own.map((j) =>
+      `<article class="judgment featured-card o-${escapeHtml(j.outcome.toLowerCase())}">` +
+      `<div class="j-head"><span class="tag ${OUTCOME_TAG[j.outcome] || "muted"}">` +
+      `${escapeHtml(j.outcome)}</span><span class="chip counts">the author's own call</span></div>` +
+      `<p class="j-subject">${escapeHtml(j.subject)}</p>` +
+      `<div class="versus">` +
+      `<div><span class="j-label">Expert said</span><p>${escapeHtml(j.sme_quote || j.rationale)}</p></div>` +
+      `<div><span class="j-label">Solver did</span><p>${escapeHtml(j.observed)}</p></div>` +
+      `</div></article>`
+    ).join("") + `</div>`);
+  }
+
+  /* EVERYTHING ELSE, folded. Shown in the expert's own words where they exist; the
+   * encoding note -- written for whoever audits the eval, not for a first-time reader --
+   * sits one level further down. Open by default when there is nothing featured above it,
+   * so a board with only engineer-derived judgments does not render as an empty panel.
+   */
+  const rest = judgments.filter((j) => !j.counts_toward_headline);
+  if (rest.length) {
+    const restAgreed = rest.filter((j) => j.outcome === "AGREED").length;
+    parts.push(
+      `<details class="more"${own.length ? "" : " open"}><summary>` +
+      `${rest.length} more judgment${rest.length === 1 ? "" : "s"} ` +
+      `<span class="hint">drafted with assistance or derived by the engineer &middot; ` +
+      `${restAgreed} of ${rest.length} agree &middot; excluded from the headline</span></summary>` +
+      rest.map((j) => {
+        const words = j.sme_quote || j.rationale;
+        const note = j.sme_quote && j.rationale !== j.sme_quote
+          ? `<details class="note"><summary>encoding note</summary><p>${escapeHtml(j.rationale)}</p></details>`
+          : "";
+        return (
+          `<article class="judgment compact o-${escapeHtml(j.outcome.toLowerCase())}">` +
+          `<div class="j-head"><span class="tag ${OUTCOME_TAG[j.outcome] || "muted"}">` +
+          `${escapeHtml(j.outcome)}</span><span class="j-subject">${escapeHtml(j.subject)}</span></div>` +
+          `<p class="j-said">${escapeHtml(words)}</p>` +
+          `<p class="j-did"><span class="j-label">Solver</span>${escapeHtml(j.observed)}</p>` +
+          `<div class="j-prov"><span class="chip">${escapeHtml(j.author.replace(/_/g, " ").toLowerCase())}</span>` +
+          `<span class="chip">${escapeHtml(j.drafting_method.toLowerCase().replace(/_/g, " "))}</span>` +
+          (j.sme_quote_relayed ? `<span class="chip">quote relayed, not composed</span>` : "") +
+          `</div>${note}</article>`
+        );
+      }).join("") +
+      `</details>`
+    );
+  }
+
+  // What the expert was looking at. The case id stays in the markup for tooling and tests,
+  // out of the reader's way.
   for (const c of data.cases) {
-    parts.push(`<h4 class="hint">${escapeHtml(c.case_id)}</h4>`);
-    parts.push(`<p class="situation">${escapeHtml(c.situation)}</p>`);
-    for (const j of c.judgments) {
-      parts.push(
-        `<article class="judgment o-${escapeHtml(j.outcome.toLowerCase())}">` +
-        `<div class="j-head">` +
-        `<span class="tag ${OUTCOME_TAG[j.outcome] || "muted"}">${escapeHtml(j.outcome)}</span>` +
-        `<span class="j-subject mono">${escapeHtml(j.subject)}</span>` +
-        `</div>` +
-        `<p class="j-said"><span class="j-label">said</span>${escapeHtml(j.rationale)}</p>` +
-        `<p class="j-did"><span class="j-label">plan</span>${escapeHtml(j.observed)}</p>` +
-        `<div class="j-prov">` +
-        `<span class="chip">${escapeHtml(j.author.replace(/_/g, " "))}</span>` +
-        `<span class="chip">${escapeHtml(j.drafting_method.toLowerCase().replace(/_/g, " "))}</span>` +
-        (j.counts_toward_headline
-          ? `<span class="chip counts">counts toward the headline</span>`
-          : `<span class="chip">excluded from the headline</span>`) +
-        (j.sme_quote_relayed ? `<span class="chip">quote relayed, not composed</span>` : "") +
-        `</div></article>`
-      );
-    }
+    parts.push(
+      `<details class="situation-box" data-case-id="${escapeHtml(c.case_id)}">` +
+      `<summary>What the expert was looking at</summary>` +
+      `<p class="situation">${escapeHtml(c.situation)}</p></details>`
+    );
   }
 
   root.innerHTML = parts.join("");
@@ -974,13 +1103,20 @@ async function runPlan() {
         `<pre>${escapeHtml(plan.infeasibility_explanation || "")}</pre>`;
     } else {
       $("status").className = "status";
+      // The approval state rides on the status line in plain words, with the API's own
+      // code and note in the tooltip. It used to be a separate line under the headline,
+      // printing PENDING_HUMAN_APPROVAL verbatim to a reader who had no reason to know it.
+      const approval = data.approval || {};
       $("status").innerHTML =
         `<span class="tag ok">${escapeHtml(plan.solver_status)}</span> ` +
-        `${plan.assignments.length} assignments, ${data.result.deviations.length} deviations ` +
-        `from standard practice, solved in ${data.solve_ms} ms.`;
+        // Counts of assignments and deviations live in the tiles directly below; here, only
+        // what the tiles do not say -- the solver's verdict and how long it took.
+        `<span class="status-text">solved in ${data.solve_ms} ms</span>` +
+        `<span class="tag muted approval" title="${escapeHtml(`${approval.status}: ${approval.note}`)}">` +
+        `${escapeHtml(APPROVAL_LABEL[approval.status] || approval.status || "")}</span>`;
     }
 
-    renderSummary(data);
+    renderSummary(data, lastScenario);
     renderAssignments(data);
     renderDeviations(data);
     renderActions(data);
@@ -1086,6 +1222,24 @@ document.querySelectorAll(".seg button").forEach((button) => {
       other.setAttribute("aria-pressed", String(on));
     });
     if (lastScenario && lastResult) renderMap(lastScenario, lastResult, mapView);
+  });
+});
+
+// The try-it chips. Each fills in the board and the instruction and runs the plan exactly
+// as typing them would -- no shortcut path, so what a visitor sees from a chip is what the
+// tool really does with that instruction.
+document.querySelectorAll(".try-chip").forEach((chip) => {
+  chip.addEventListener("click", () => {
+    const board = chip.dataset.board;
+    if (board) {
+      $("board").value = board;
+      $("seed").value = board;
+    }
+    $("message").value = chip.dataset.message || "";
+    document.querySelectorAll(".try-chip").forEach((other) => {
+      other.classList.toggle("on", other === chip && !other.classList.contains("quiet"));
+    });
+    runPlan();
   });
 });
 

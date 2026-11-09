@@ -225,6 +225,14 @@ JUDGMENT_PHRASES: dict[str, Callable[[object], str]] = {
 }
 
 
+#: How each "unless" condition reads in a sentence. A table for the same reason as
+#: JUDGMENT_PHRASES: `unless SUPERVISION_SATISFIED (CA_MAFFS)` is the enum talking, and the
+#: test asserts this covers every ConditionKind so a new one cannot fall back to that.
+CONDITION_PHRASES: dict[str, str] = {
+    "SUPERVISION_SATISFIED": "its supervision requirement is met",
+}
+
+
 def _enum(value) -> str:
     """The value of an enum member, or the plain value, or an empty string."""
     return str(getattr(value, "value", value)) if value is not None else ""
@@ -243,7 +251,9 @@ def _judgment_phrase(judgment) -> str:
 
     if judgment.unless is not None:
         rule = judgment.unless.rule_id
-        phrase += f" unless {_enum(judgment.unless.kind)}" + (f" ({rule})" if rule else "")
+        condition = _enum(judgment.unless.kind)
+        words = CONDITION_PHRASES.get(condition, condition.lower().replace("_", " "))
+        phrase += f" unless {words}" + (f" ({rule})" if rule else "")
     return " ".join(phrase.split())
 
 

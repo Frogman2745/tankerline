@@ -123,15 +123,24 @@ body {
 
 /* ------------------------------------------------------------------------- header */
 
+/* A grid, so the four-fact placard sits beside the wordmark and byline instead of
+   wrapping onto a row of its own -- forty pixels the schematic needed more. */
 header {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "mark tag facts"
+    "by   by  facts";
   align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 20px;
-  padding: 26px 0 20px;
+  gap: 4px 20px;
+  padding: 20px 0 14px;
   border-bottom: 1px solid var(--line-soft);
-  margin-bottom: 18px;
+  margin-bottom: 12px;
 }
+header .wordmark { grid-area: mark; }
+header .tagline { grid-area: tag; }
+header .byline { grid-area: by; }
+header .facts { grid-area: facts; }
 
 /* The wordmark is set in the MONO, not the sans. A call sign is a technical string, and
    setting it like one says what this is before a word of the tagline is read. */
@@ -187,7 +196,9 @@ header {
   line-height: 1.5;
   color: var(--text-2);
 }
-.howto li strong { display: block; color: var(--text); font-weight: 600; margin-bottom: 2px; }
+/* Title and sentence run on together: as a block heading over its sentence, each step
+   was a card a line taller than it needed to be -- three of them stacked on a phone. */
+.howto li strong { color: var(--text); font-weight: 600; margin-right: 4px; }
 .howto .n {
   flex: 0 0 auto;
   font: 600 var(--t-xs)/1 var(--mono);
@@ -391,30 +402,57 @@ main { padding-bottom: 44px; }
   background: linear-gradient(180deg, var(--surface-3) 0%, var(--surface-2) 100%);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  padding: 14px 16px;
-  margin-bottom: 14px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
   box-shadow: inset 0 1px 0 rgba(233, 243, 255, 0.05);
 }
-/* A label on the strip, so it reads as the console it is rather than a form that
-   happens to be sitting above the results. */
-.bar-label {
-  position: absolute;
-  top: 0;
-  right: 0;
-  padding: 7px 13px;
-  font: 600 var(--t-xs)/1 var(--mono);
-  text-transform: uppercase;
-  letter-spacing: 0.16em;
-  color: var(--text-3);
-  border-left: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-  border-radius: 0 var(--radius) 0 var(--radius-sm);
-  background: rgba(11, 14, 19, 0.5);
-  pointer-events: none;
-}
 .row { display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 10px; }
-.controls .row:first-of-type { padding-right: 96px; }
 .row:last-child { margin-bottom: 0; }
+
+/* ONE ROW. The board, the seed, the instruction and Plan side by side, so the schematic
+   starts inside the first screen instead of below a two-row form. */
+.tb-row { display: flex; gap: 10px 12px; align-items: flex-end; flex-wrap: wrap; }
+.tb-field { display: flex; flex-direction: column; gap: 5px; margin: 0; }
+.tb-label { display: block; }
+.tb-field select { width: 250px; max-width: 100%; }
+.tb-seed input { width: 92px; }
+.tb-grow { flex: 1 1 320px; min-width: 0; }
+.tb-grow .hint { margin-left: 4px; }
+.tb-check { white-space: nowrap; }
+
+/* ------------------------------------------------------------------------ try it */
+
+/* Pills, not buttons-that-look-like-Plan: they are suggestions, and the one primary
+   action on the strip stays visually primary. Still --touch tall, like every control. */
+.try {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin-top: 11px;
+  padding-top: 11px;
+  border-top: 1px solid var(--line-soft);
+}
+.try-label {
+  font: 600 var(--t-xs)/1 var(--sans);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--text-3);
+  margin-right: 2px;
+}
+.try-chip {
+  min-height: var(--touch);
+  padding: 0 15px;
+  border-radius: 999px;
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--text-2);
+  font: 500 var(--t-sm)/1 var(--sans);
+  letter-spacing: 0;
+}
+.try-chip:hover:not(:disabled) { background: var(--surface-3); border-color: var(--cat-opt); color: var(--text); }
+.try-chip.on { border-color: var(--cat-opt); color: var(--text); background: #0d1a17; }
+.try-chip.quiet { color: var(--text-3); border-style: dashed; }
 .grow { flex: 1 1 320px; }
 
 label {
@@ -494,12 +532,12 @@ button:disabled { opacity: 0.5; cursor: progress; }
   border: 1px solid var(--line-soft);
   border-left: 3px solid var(--cat-opt);
   border-radius: var(--radius);
-  padding: 11px 16px;
-  margin-bottom: 14px;
+  padding: 7px 14px;
+  margin-bottom: 10px;
   font-size: var(--t-md);
   color: var(--text-2);
   /* Reserve the height the status occupies, so results do not jump on each solve. */
-  min-height: 46px;
+  min-height: 40px;
 }
 .status.error { border-left-color: var(--critical); }
 .status.infeasible { border-left-color: var(--warning); }
@@ -533,15 +571,24 @@ button:disabled { opacity: 0.5; cursor: progress; }
    what it landed on. */
 .headline { margin-bottom: 4px; }
 .headline .summary { border-radius: var(--radius); margin-bottom: 0; }
+/* Label, figure, then the comparison that gives the figure its meaning ("vs 54% standard
+   practice"). A bare number answered nothing a first-time reader asks. */
 .headline .metric {
-  flex-direction: column-reverse;
-  gap: 5px;
-  padding: 15px 18px 16px;
+  flex-direction: column;
+  gap: 3px;
+  padding: 11px 16px 12px;
   background: linear-gradient(180deg, var(--surface-2) 0%, var(--surface-1) 100%);
 }
-.headline .metric .value { font-size: var(--t-4xl); letter-spacing: -0.035em; }
+/* One step down from the original 46px: the band now shares the first screen with the
+   schematic, and the schematic is the thing a first-time reader should be looking at. */
+.headline .metric .value { font-size: var(--t-3xl); letter-spacing: -0.03em; }
 .headline .metric .value .unit { font-size: var(--t-lg); }
+.metric .sub { font-size: var(--t-sm); color: var(--text-3); line-height: 1.35; }
 .headline .reason { margin: 9px 0 0; color: var(--text-2); font-size: var(--t-md); }
+.status .approval { margin-left: auto; cursor: help; }
+/* Inside the try-it row: it takes the rest of the line, or a line of its own when narrow. */
+.try .status { flex: 1 1 340px; flex-wrap: nowrap; margin: 0 0 0 8px; }
+.try .status .approval { flex: 0 0 auto; }
 /* nowrap because the solve-time tile reads "68.2 ms" and wrapped the unit onto its own
    line, which made one tile twice the height of its neighbours and broke the row. */
 .metric .value { font-size: var(--t-2xl); font-weight: 600; line-height: 1.05; letter-spacing: -0.025em; white-space: nowrap; }
@@ -715,6 +762,11 @@ h4.hint:first-child { margin-top: 0; }
   width: fit-content;
   max-width: 100%;
 }
+/* On a wide screen the toggle sits in the panel's title row, top right, instead of on a
+   row of its own between the title and the map. */
+@media (min-width: 900px) {
+  .map-panel .seg { position: absolute; top: 12px; right: 17px; margin: 0; }
+}
 .seg button {
   background: var(--surface-1);
   color: var(--text-3);
@@ -866,6 +918,65 @@ h4.hint:first-child { margin-top: 0; }
    not only in the data. */
 .chip.counts { color: var(--cat-sme); background: #2a1620; }
 
+.replay-lede { margin: 0 0 12px; font-size: var(--t-lg); color: var(--text); }
+
+/* FEATURED: the expert's own calls, side by side. Three across on a wide screen, so the
+   whole of the evidence that feeds the headline fits in one glance. */
+.featured {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.featured .judgment { margin: 0; padding: 12px 14px 13px; border-left-width: 3px; }
+.featured-card .j-subject { margin: 0 0 10px; font: 600 var(--t-md)/1.4 var(--sans); }
+/* "Expert said" over "Solver did", ruled apart, so the difference is the thing that reads. */
+.versus { display: grid; gap: 8px; }
+.versus > div { padding-top: 8px; border-top: 1px solid var(--line-soft); }
+.versus .j-label { display: block; margin-bottom: 3px; }
+.versus p { margin: 0; font-size: var(--t-sm); line-height: 1.5; color: var(--text-2); }
+.versus > div:first-child p { color: var(--text); }
+
+/* The folded groups. Native <details>, so they open from the keyboard and need no
+   script; the summary is styled to read as a control, not as stray text. */
+.more, .situation-box { margin-top: 8px; }
+.more > summary, .situation-box > summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-height: var(--touch);
+  padding: 0 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+  font: 600 var(--t-sm)/1.3 var(--sans);
+  color: var(--text-2);
+}
+.more > summary::-webkit-details-marker, .situation-box > summary::-webkit-details-marker { display: none; }
+.more > summary::before, .situation-box > summary::before {
+  content: "+";
+  font: 600 var(--t-md)/1 var(--mono);
+  color: var(--text-3);
+  width: 12px;
+}
+.more[open] > summary::before, .situation-box[open] > summary::before { content: "\2212"; }
+.more > summary:hover, .situation-box > summary:hover { color: var(--text); border-color: var(--line); }
+.more[open] > summary { margin-bottom: 9px; }
+.situation-box .situation { margin: 9px 2px 0; }
+
+.judgment.compact { padding: 9px 12px 10px; }
+.judgment.compact .j-head { margin-bottom: 5px; }
+.judgment.compact .j-subject { font-size: var(--t-sm); }
+.judgment.compact .j-said { font-size: var(--t-sm); color: var(--text); }
+.judgment.compact .j-did { font-size: var(--t-sm); }
+.judgment.compact .j-prov { margin-top: 6px; }
+.note { margin-top: 6px; }
+.note > summary { cursor: pointer; font: 500 var(--t-xs)/1.6 var(--mono); color: var(--text-3); }
+.note p { margin: 4px 0 0; font-size: var(--t-xs); line-height: 1.5; color: var(--text-3); }
+
 /* -------------------------------------------------------------------- provenance */
 
 .provenance { border-color: #46360f; background: linear-gradient(180deg, #1b1708 0%, var(--surface-1) 100%); }
@@ -909,6 +1020,16 @@ h4.hint:first-child { margin-top: 0; }
   letter-spacing: 0.03em;
   color: var(--text-3);
 }
+/* The architecture diagram lives here now: an engineer reading About wants it; a
+   first-time visitor at the top of the page wanted the schematic instead. */
+.about-sub {
+  margin: 18px 0 8px;
+  font: 600 var(--t-xs)/1 var(--sans);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--text-3);
+}
+.about .pipeline { padding: 0; }
 @media (max-width: 900px) {
   .about-grid, .about-list { grid-template-columns: 1fr; }
 }
@@ -926,13 +1047,22 @@ footer a { color: var(--cat-air); }
      proposal; the placeholder caveat and the deployment badge are true but not urgent, and
      both are stated again on the page and in the README. */
   .banner .detail, .banner .live { display: none; }
-  header { padding: 16px 0 12px; margin-bottom: 12px; }
+  header {
+    padding: 16px 0 12px;
+    margin-bottom: 12px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "mark" "tag" "by";
+  }
   .wordmark { font-size: var(--t-xl); }
-  .controls .row:first-of-type { padding-right: 0; }
-  .bar-label { display: none; }
   /* The placard is supporting detail; at phone width the tagline earns the room. */
   .facts { display: none; }
   .row > label, .row > button { flex: 1 1 100%; }
+  /* The toolbar stacks; the seed and the checkbox share a row because both are short. */
+  .tb-row > .tb-field, .tb-row > button { flex: 1 1 100%; }
+  .tb-row > .tb-seed { flex: 1 1 40%; }
+  .tb-field select { width: 100%; }
+  .tb-seed input { width: 100%; }
+  .about-sub { display: none; }
   /* The diagram's 13px labels inside a 1000-unit viewBox become about 5px at phone
      width, which is a picture of text rather than text. It is orientation, and the
      tagline above it already does that job in words. */
@@ -968,4 +1098,25 @@ footer a { color: var(--cat-air); }
   @keyframes flow { to { stroke-dashoffset: -16; } }
   .metric .value { animation: rise 260ms ease-out both; }
   @keyframes rise { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+}
+
+/* ------------------------------------------------- first screen, wide screens */
+
+/* Everything above the schematic, tightened on a wide screen so the map starts inside the
+   first screen. Measured before this block at 1440x900: map top at 697px, a third of it
+   visible; at 1280x720, 4%. Only spacing and type size change here -- every control keeps
+   its --touch height, and phones (below 900px) are untouched. */
+@media (min-width: 900px) {
+  .howto ol { margin: 2px 0 4px; gap: 8px; }
+  .howto li { padding: 7px 11px; line-height: 1.4; }
+  .secnav { padding-top: 4px; padding-bottom: 8px; }
+  .controls.toolbar { padding: 10px 14px; margin-bottom: 10px; }
+  .try { margin-top: 8px; padding-top: 8px; }
+  .status { margin-bottom: 8px; }
+  .headline .metric { padding: 8px 16px 9px; gap: 2px; }
+  .headline .metric .value { font-size: var(--t-2xl); }
+  .headline .metric .value .unit { font-size: var(--t-md); }
+  .sec#s1 { margin: 14px 0 10px; }
+  .map-panel h3 { margin-bottom: 10px; padding-bottom: 9px; }
+  .map-panel h3 { flex-direction: row; align-items: baseline; gap: 10px; padding-right: 330px; }
 }

@@ -503,6 +503,32 @@ def test_every_judgment_kind_has_a_phrase() -> None:
     )
 
 
+def test_every_deviation_reason_has_plain_words_in_the_page(client) -> None:
+    """The deviation cards show REASON_LABEL text instead of the enum code. A reason the
+    map lacks would fall back to its code, so the map must cover the enum exactly."""
+    import re as _re
+
+    from tankerline.domain.enums import DeviationReason
+
+    script = client.get("/static/app.js").text
+    block = _re.search(r"const REASON_LABEL = \{(.*?)\};", script, _re.S)
+    assert block, "REASON_LABEL is gone from app.js"
+    labelled = set(_re.findall(r"^\s*([A-Z_]+):", block.group(1), _re.M))
+    reasons = {r.value for r in DeviationReason}
+    assert labelled == reasons, f"missing: {reasons - labelled}, stale: {labelled - reasons}"
+
+
+def test_every_condition_kind_has_plain_words() -> None:
+    """Same failure, one level down: an "unless" with no phrase prints its enum name."""
+    from tankerline.api.routes import CONDITION_PHRASES
+    from tankerline.replay.case import ConditionKind
+
+    kinds = {kind.value for kind in ConditionKind}
+    assert set(CONDITION_PHRASES) == kinds, (
+        f"missing: {kinds - set(CONDITION_PHRASES)}, stale: {set(CONDITION_PHRASES) - kinds}"
+    )
+
+
 def test_replay_reports_the_recorded_judgments_for_a_board(client) -> None:
     body = client.get("/api/replay/100").json()
     assert body["cases"], "seed 100 is the board the SME judged blind"

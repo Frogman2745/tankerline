@@ -46,12 +46,9 @@ def test_switching_boards_replans_and_rescopes_the_expert_panel(browser, base_ur
         assert case_ids, "seed 13 should carry recorded judgments"
 
         page.select_option("#board", "13")
-        page.wait_for_function(
-            "id => document.querySelector('#replay').innerText"
-            ".toUpperCase().includes(id.toUpperCase())",
-            arg=case_ids[0],
-            timeout=60_000,
-        )
+        # The case id lives on the markup, out of the reader's way (it used to be printed in
+        # the panel); waiting on it proves the panel was rebuilt for THIS board.
+        page.wait_for_selector(f'#replay [data-case-id="{case_ids[0]}"]', timeout=60_000)
         assert page.locator("#seed").input_value() == "13"
         assert problems.items == [], "\n".join(problems.items)
     finally:
@@ -100,9 +97,63 @@ def test_a_phone_gets_the_whole_page_without_sideways_scroll(browser, base_url) 
         assert page.locator("#replay .judgment").count() > 0
         assert page.locator("#timeline .tl-sortie").count() > 0
         # Every control a thumb has to hit meets the 44px target.
-        for selector in ("#plan-btn", ".seg button"):
-            box = page.locator(selector).first.bounding_box()
-            assert box and box["height"] >= 44, (selector, box)
+        for selector in ("#plan-btn", ".seg button", ".try-chip", "#replay .more > summary"):
+            boxes = [b.bounding_box() for b in page.locator(selector).all()]
+            assert boxes, f"{selector} is missing on a phone"
+            for box in boxes:
+                assert box and box["height"] >= 44, (selector, box)
+        assert problems.items == [], "\n".join(problems.items)
+    finally:
+        context.close()
+
+
+def test_each_try_it_chip_runs_the_same_plan_typing_it_would(browser, base_url, api) -> None:
+    """A chip is a shortcut for the visitor's hands, not for the tool: the plan it shows
+    must be the plan the API returns for that board and that instruction, row for row."""
+    context, page, problems = open_page(browser, base_url, viewport={"width": 1440, "height": 1000})
+    try:
+        wait_until_planned(page)
+        chips = page.locator(".try-chip").evaluate_all(
+            "els => els.map(e => [e.innerText.trim(), e.dataset.board, e.dataset.message])"
+        )
+        assert len(chips) >= 4, chips
+        for label, board, message in chips:
+            body = {"seed": int(board)}
+            if message:
+                body["dispatcher_message"] = message
+            expected = sorted(
+                (a["aircraft_id"], a["incident_id"])
+                for a in api("/api/plan", body)["result"]["optimized_plan"]["assignments"]
+            )
+
+            page.locator(".try-chip", has_text=label).click()
+            assert page.locator("#message").input_value() == (message or ""), label
+            assert page.locator("#seed").input_value() == board, label
+            wait_until_planned(page)
+            rows = page.locator("#assignments tbody tr").evaluate_all(
+                "rows => rows.map(r => [r.cells[0].innerText.trim(), r.cells[1].innerText.trim()])"
+            )
+            # The aircraft cell can carry a tag after the id (e.g. "divert"); the id is first.
+            shown = sorted((a.split()[0], i) for a, i in rows)
+            assert shown == expected, (label, shown, expected)
+        assert problems.items == [], "\n".join(problems.items)
+    finally:
+        context.close()
+
+
+def test_the_hold_chip_shows_who_the_deviation_blames(browser, base_url) -> None:
+    """The point of the first chip: the deviation names the dispatcher's hold as the cause."""
+    context, page, problems = open_page(browser, base_url, viewport={"width": 1440, "height": 1000})
+    try:
+        wait_until_planned(page)
+        page.locator(".try-chip", has_text="Hold a tanker").click()
+        page.wait_for_function(
+            "() => [...document.querySelectorAll('#deviations .dev')]"
+            ".some(d => d.innerText.includes('held by dispatcher instruction'))",
+            timeout=60_000,
+        )
+        aircraft = page.locator("#assignments tbody tr td:first-child").all_inner_texts()
+        assert not any("SYN-AC-000" in cell for cell in aircraft), "the held aircraft flies"
         assert problems.items == [], "\n".join(problems.items)
     finally:
         context.close()

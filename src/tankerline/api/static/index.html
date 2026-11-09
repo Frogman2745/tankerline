@@ -72,91 +72,24 @@
   </dl>
 </header>
 
-<!--
-  What this is, before any of it is read. Five stages and the one branch that matters:
-  the validator re-derives the plan from the scenario WITHOUT importing any solver code,
-  so it can disagree with the solver. An import-graph test enforces that, and saying so
-  here is the difference between a claim and a diagram of a claim.
 
-  Static SVG rather than boxes and CSS: the arrows and the branch are the content, and a
-  div stack that needs a stylesheet to mean anything is not a diagram.
--->
-<section class="shell pipeline" aria-label="How a plan is produced">
-  <svg viewBox="0 0 1000 112" role="img"
-       aria-label="Scenario feeds eligibility and rules, which feed the CP-SAT solver, which
-                   produces a plan a human approves. A validator re-derives the plan
-                   independently and never imports solver code.">
-    <defs>
-      <marker id="arw" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6"
-              orient="auto"><path d="M 0 0 L 8 4 L 0 8 z" fill="#4a5a6e"/></marker>
-      <marker id="arw-v" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6"
-              orient="auto"><path d="M 0 0 L 8 4 L 0 8 z" fill="#9085e9"/></marker>
-    </defs>
-
-    <g class="pl-stage">
-      <rect x="2" y="10" width="150" height="40" rx="6"/>
-      <text x="77" y="35">scenario</text>
-    </g>
-    <line x1="156" y1="30" x2="178" y2="30" stroke="#4a5a6e" stroke-width="1.5" marker-end="url(#arw)"/>
-
-    <g class="pl-stage">
-      <rect x="186" y="10" width="186" height="40" rx="6"/>
-      <text x="279" y="35">eligibility &amp; rules</text>
-    </g>
-    <line x1="376" y1="30" x2="398" y2="30" stroke="#4a5a6e" stroke-width="1.5" marker-end="url(#arw)"/>
-
-    <g class="pl-stage solver">
-      <rect x="406" y="10" width="150" height="40" rx="6"/>
-      <text x="481" y="35">CP-SAT solver</text>
-    </g>
-    <line x1="560" y1="30" x2="582" y2="30" stroke="#4a5a6e" stroke-width="1.5" marker-end="url(#arw)"/>
-
-    <g class="pl-stage">
-      <rect x="590" y="10" width="130" height="40" rx="6"/>
-      <text x="655" y="35">proposed plan</text>
-    </g>
-    <line x1="724" y1="30" x2="746" y2="30" stroke="#4a5a6e" stroke-width="1.5" marker-end="url(#arw)"/>
-
-    <g class="pl-stage human">
-      <rect x="754" y="10" width="190" height="40" rx="6"/>
-      <text x="849" y="35">a human approves</text>
-    </g>
-
-    <!-- The validator hangs off the plan and reads the SCENARIO, not the solver. -->
-    <path d="M 655 54 L 655 64 L 615 64" stroke="#9085e9" stroke-width="1.5"
-          stroke-dasharray="3 3" fill="none"/>
-    <path d="M 615 64 L 615 74" stroke="#9085e9" stroke-width="1.5" stroke-dasharray="3 3"
-          marker-end="url(#arw-v)" fill="none"/>
-    <g class="pl-stage validator">
-      <rect x="500" y="78" width="230" height="30" rx="6"/>
-      <text x="615" y="97">independent validator</text>
-    </g>
-    <text class="pl-note start" x="2" y="97">the LLM never assigns anything &mdash; it only parses instructions</text>
-    <text class="pl-note end" x="998" y="97">imports no solver code, so it can disagree</text>
-  </svg>
-</section>
 
 <!--
   How to read this page, for someone who has never seen an airtanker board -- which is
-  most people who will open it. Three sentences, in the order the page answers them.
-  Step 3 says plainly that the recorded judgments are the AUTHOR's: the panel calls them
-  "the SME", and a reader who assumed that meant an independent third party would be
-  misled by omission.
+  most people who will open it. Deliberately SHORT: the first version was three paragraphs
+  and, with the pipeline diagram above it, pushed the schematic itself below the first
+  screen. Step 3 still says plainly that the board-100 judgments are the AUTHOR's.
 -->
 <section class="shell howto" aria-label="How to read this page">
   <ol>
     <li><span class="n">1</span><div><strong>A board of fires and aircraft.</strong>
-      Each board is a synthetic initial-attack scenario: fires with demand and priority,
-      airtankers and helicopters at their bases, and the supervision aircraft the rules
-      require. Tick <em>Real CISRM bases</em> to place them at California's actual air
-      bases.</div></li>
+      Synthetic initial-attack scenarios; tick <em>Real CISRM bases</em> for California's
+      real air bases.</div></li>
     <li><span class="n">2</span><div><strong>The solver proposes; standard practice sits beside it.</strong>
-      An optimizer assigns aircraft under California's published supervision rules
-      (CISRM 2026). A rule-of-thumb baseline does the same job, and every place the two
-      differ is explained.</div></li>
-    <li><span class="n">3</span><div><strong>A former air base manager judged a board blind.</strong>
-      Before any plan was run, the author recorded what they would do on board 100. The
-      page scores the solver against it &mdash; disagreements included.</div></li>
+      Every place the two differ is explained.</div></li>
+    <li><span class="n">3</span><div><strong>The author judged board 100 blind.</strong>
+      A former air base manager's calls, recorded before any plan ran, scored against the
+      solver.</div></li>
   </ol>
 </section>
 
@@ -174,36 +107,52 @@
 </nav>
 
 <main class="shell">
-  <section class="controls" aria-label="Scenario controls">
-    <div class="bar-label">Scenario</div>
-    <div class="row">
-      <!--
-        The committed boards first. These are the scenarios an SME has judged from
-        docs/seed*_situation.txt, so they are the ones where the plan can be read against a
-        recorded human opinion rather than admired on its own.
-      -->
-      <label for="board">Board
+  <!--
+    ONE ROW, so the schematic starts inside the first screen. The two-row form with a
+    "SCENARIO" plate cost 174px above the fold. The committed boards come first in the
+    picker: those are the scenarios with recorded human judgments.
+  -->
+  <section class="controls toolbar" aria-label="Scenario controls">
+    <div class="tb-row">
+      <label class="tb-field" for="board"><span class="tb-label">Board</span>
         <select id="board"></select>
       </label>
-      <label for="seed">Seed
+      <label class="tb-field tb-seed" for="seed"><span class="tb-label">Seed</span>
         <input id="seed" type="number" value="100" min="0" max="1000000">
       </label>
-      <label class="checkbox" for="real-bases">
-        <input id="real-bases" type="checkbox">
-        Real CISRM bases
-        <span class="hint">p.107 tables, FAA coordinates</span>
+      <label class="tb-field tb-grow" for="message"><span class="tb-label">Dispatcher instruction
+        <span class="hint">anything not understood is reported, never guessed</span></span>
+        <input id="message" type="text" placeholder="e.g. Hold SYN-AC-000, and keep SYN-AC-003 off SYN-INC-01.">
+      </label>
+      <label class="checkbox tb-check" for="real-bases">
+        <input id="real-bases" type="checkbox"> Real CISRM bases
       </label>
       <button id="plan-btn" type="button">Plan</button>
     </div>
-    <div class="row">
-      <label class="grow" for="message">Dispatcher instruction <span class="hint">parsed
-        into constraints; anything not understood is reported, never guessed</span>
-        <input id="message" type="text" placeholder="e.g. Hold SYN-AC-000, and keep SYN-AC-003 off SYN-INC-01.">
-      </label>
+    <!--
+      One click, a real instruction. A visitor will not type "Hold SYN-AC-000" -- they do
+      not know the aircraft IDs and should not need to -- so the interactive half of the
+      page went unused. Each chip fills in the board and the instruction and runs the plan,
+      exactly as typing them would.
+    -->
+    <div class="try" role="group" aria-label="Try an example">
+      <span class="try-label">Try it</span>
+      <button type="button" class="try-chip" data-board="100" data-message="Hold SYN-AC-000."
+        title="The dispatcher holds a tanker; watch who the deviations blame">Hold a tanker</button>
+      <button type="button" class="try-chip" data-board="100" data-message="Keep SYN-AC-000 off SYN-INC-04."
+        title="Exclude a tanker from the fire the solver chose for it">Keep a tanker off a fire</button>
+      <button type="button" class="try-chip" data-board="100"
+        data-message="Hold SYN-AC-000. Also send a helicopter to the moon."
+        title="Half an instruction it understands, half it refuses to guess at">Give it a bad instruction</button>
+      <button type="button" class="try-chip" data-board="141" data-message=""
+        title="Six fires competing for three supervisors">Six fires, three supervisors</button>
+      <button type="button" class="try-chip quiet" data-board="100" data-message=""
+        title="Back to the opening board">Reset</button>
+      <!-- The plan's status rides at the end of this row, in space it already had:
+           as its own full-width strip it cost 48px between the controls and the map. -->
+      <section id="status" class="status" aria-live="polite"></section>
     </div>
   </section>
-
-  <section id="status" class="status" aria-live="polite"></section>
 
   <!--
     The headline numbers. Moved out of the plan panel, where they sat at the top of the
@@ -348,6 +297,70 @@
           hours.</li>
       </ul>
     </div>
+    <h4 class="about-sub">How a plan is produced</h4>
+    <!--
+      What this is, before any of it is read. Five stages and the one branch that matters:
+      the validator re-derives the plan from the scenario WITHOUT importing any solver code,
+      so it can disagree with the solver. An import-graph test enforces that, and saying so
+      here is the difference between a claim and a diagram of a claim.
+
+      Static SVG rather than boxes and CSS: the arrows and the branch are the content, and a
+      div stack that needs a stylesheet to mean anything is not a diagram.
+    -->
+    <section class="pipeline" aria-label="How a plan is produced">
+      <svg viewBox="0 0 1000 112" role="img"
+           aria-label="Scenario feeds eligibility and rules, which feed the CP-SAT solver, which
+                       produces a plan a human approves. A validator re-derives the plan
+                       independently and never imports solver code.">
+        <defs>
+          <marker id="arw" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6"
+                  orient="auto"><path d="M 0 0 L 8 4 L 0 8 z" fill="#4a5a6e"/></marker>
+          <marker id="arw-v" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6"
+                  orient="auto"><path d="M 0 0 L 8 4 L 0 8 z" fill="#9085e9"/></marker>
+        </defs>
+
+        <g class="pl-stage">
+          <rect x="2" y="10" width="150" height="40" rx="6"/>
+          <text x="77" y="35">scenario</text>
+        </g>
+        <line x1="156" y1="30" x2="178" y2="30" stroke="#4a5a6e" stroke-width="1.5" marker-end="url(#arw)"/>
+
+        <g class="pl-stage">
+          <rect x="186" y="10" width="186" height="40" rx="6"/>
+          <text x="279" y="35">eligibility &amp; rules</text>
+        </g>
+        <line x1="376" y1="30" x2="398" y2="30" stroke="#4a5a6e" stroke-width="1.5" marker-end="url(#arw)"/>
+
+        <g class="pl-stage solver">
+          <rect x="406" y="10" width="150" height="40" rx="6"/>
+          <text x="481" y="35">CP-SAT solver</text>
+        </g>
+        <line x1="560" y1="30" x2="582" y2="30" stroke="#4a5a6e" stroke-width="1.5" marker-end="url(#arw)"/>
+
+        <g class="pl-stage">
+          <rect x="590" y="10" width="130" height="40" rx="6"/>
+          <text x="655" y="35">proposed plan</text>
+        </g>
+        <line x1="724" y1="30" x2="746" y2="30" stroke="#4a5a6e" stroke-width="1.5" marker-end="url(#arw)"/>
+
+        <g class="pl-stage human">
+          <rect x="754" y="10" width="190" height="40" rx="6"/>
+          <text x="849" y="35">a human approves</text>
+        </g>
+
+        <!-- The validator hangs off the plan and reads the SCENARIO, not the solver. -->
+        <path d="M 655 54 L 655 64 L 615 64" stroke="#9085e9" stroke-width="1.5"
+              stroke-dasharray="3 3" fill="none"/>
+        <path d="M 615 64 L 615 74" stroke="#9085e9" stroke-width="1.5" stroke-dasharray="3 3"
+              marker-end="url(#arw-v)" fill="none"/>
+        <g class="pl-stage validator">
+          <rect x="500" y="78" width="230" height="30" rx="6"/>
+          <text x="615" y="97">independent validator</text>
+        </g>
+        <text class="pl-note start" x="2" y="97">the LLM never assigns anything &mdash; it only parses instructions</text>
+        <text class="pl-note end" x="998" y="97">imports no solver code, so it can disagree</text>
+      </svg>
+    </section>
     <p class="about-stack">Python &middot; FastAPI &middot; OR-Tools CP-SAT &middot; SVG and
     vanilla JavaScript, no framework &middot; Docker &middot; Fly.io &middot; GitHub Actions</p>
   </section>

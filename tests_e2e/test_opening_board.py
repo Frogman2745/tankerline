@@ -16,14 +16,50 @@ def _count(page, selector: str) -> int:
     return page.locator(selector).count()
 
 
+def _demand_met(plan: dict, scenario: dict) -> float:
+    """Capped gallons delivered over the sum of the caps, computed independently of the
+    page's own JavaScript -- the headline has to agree with it, not with itself."""
+    met = cap = 0.0
+    for incident in scenario["incidents"]:
+        c = incident["explicit_scenario_cap"]
+        assert c and c["unit"] == "GALLONS", "the opening board's caps should be in gallons"
+        delivered = sum(
+            a["deliverable_gallons"]
+            for a in plan["assignments"]
+            if a["incident_id"] == incident["incident_id"]
+        )
+        met += min(delivered, c["value"])
+        cap += c["value"]
+    return met / cap
+
+
 def test_the_plan_solves_and_the_headline_matches_the_server(loaded, api) -> None:
     page, _ = loaded
-    plan = api("/api/plan", {"seed": OPENING_SEED})["result"]["optimized_plan"]
+    result = api("/api/plan", {"seed": OPENING_SEED})["result"]
+    scenario = api(f"/api/scenario/{OPENING_SEED}")
 
     status = page.locator("#status").inner_text()
-    assert plan["solver_status"] in status, status
-    shown = page.locator("#plan-summary .metric .value").first.inner_text().strip()
-    assert shown == str(len(plan["assignments"])), (shown, len(plan["assignments"]))
+    assert result["optimized_plan"]["solver_status"] in status, status
+    assert "Awaiting human approval" in status, "the approval state must read in plain words"
+    assert "PENDING_HUMAN_APPROVAL" not in status, "the raw code leaked onto the page"
+
+    mine = round(_demand_met(result["optimized_plan"], scenario) * 100)
+    theirs = round(_demand_met(result["baseline_plan"], scenario) * 100)
+    tile = page.locator("#kpi-demand")
+    assert tile.locator(".value").inner_text().replace("\n", "") == f"{mine}%"
+    assert f"vs {theirs}% standard practice" in tile.locator(".sub").inner_text()
+
+
+def test_the_headline_reports_the_authors_own_calls(loaded, api) -> None:
+    page, _ = loaded
+    judgments = [j for c in api(f"/api/replay/{OPENING_SEED}")["cases"] for j in c["judgments"]]
+    own = [j for j in judgments if j["counts_toward_headline"]]
+    decided = [j for j in own if j["outcome"] in ("AGREED", "DISAGREED")]
+    agreed = sum(j["outcome"] == "AGREED" for j in decided)
+    assert decided, "board 100 should carry the author's unassisted judgments"
+
+    value = page.locator("#kpi-expert .value").inner_text().replace("\n", "")
+    assert value == f"{agreed}/{len(decided)}", value
 
 
 def test_every_assignment_is_a_row_in_the_table(loaded, api) -> None:
@@ -108,15 +144,27 @@ def test_every_recorded_judgment_is_shown_with_its_provenance(loaded, api) -> No
     # The authorship chips are the point of the panel, not decoration.
     counted = sum(j["counts_toward_headline"] for j in judgments)
     assert _count(page, "#replay .chip.counts") == counted
+    # The author's own calls are FEATURED, and only they are: every featured card counts
+    # toward the headline, and every judgment that does is featured.
+    assert _count(page, "#replay .featured .judgment") == counted
+    assert _count(page, "#replay .more .judgment") == len(judgments) - counted
+    # Internal case ids and enum codes stay out of the reader's way.
+    visible = page.locator("#replay").inner_text()
+    assert "SUPERVISION_SATISFIED" not in visible
+    assert "sme-seed100" not in visible.lower()
 
 
 def test_every_deviation_is_a_card(loaded, api) -> None:
     page, _ = loaded
     deviations = api("/api/plan", {"seed": OPENING_SEED})["result"]["deviations"]
     assert _count(page, "#deviations .dev") == len(deviations)
-    for deviation in deviations:
-        card = page.locator("#deviations .dev", has_text=deviation["incident_id"]).first
-        assert deviation["reason"] in card.inner_text()
+    shown = page.locator("#deviations .dev-why").evaluate_all(
+        "els => els.map(e => [e.dataset.reason, e.innerText])"
+    )
+    assert [reason for reason, _ in shown] == [d["reason"] for d in deviations]
+    # Each reads in plain words: the label is never just the code.
+    for reason, label in shown:
+        assert label and label != reason, f"{reason} rendered as its bare code"
 
 
 def test_held_aircraft_and_rules_reflect_the_plan(loaded, api) -> None:
