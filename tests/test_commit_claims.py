@@ -60,6 +60,12 @@ KNOWN_UNSUPPORTED_CLAIMS = {
         "UI-only commit; 'encoding notes' refers to displaying the existing rationale "
         "field in the page. Matched the detector by proximity, claims no encoding."
     ),
+    # The commit that added the entry above quoted the same phrase in its own message to
+    # explain it, and so matched for the same reason. Also UI and test only.
+    "8b5e0a15a8acde26e8107edf8d16d01372ba5483": (
+        "Quoted c3220b1's flagged phrase while explaining it; changed app.js and this "
+        "test file only, claims no encoding."
+    ),
 }
 
 
