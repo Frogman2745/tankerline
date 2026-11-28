@@ -1,5 +1,7 @@
 # Tankerline
 
+[![CI](https://github.com/Frogman2745/tankerline/actions/workflows/ci.yml/badge.svg)](https://github.com/Frogman2745/tankerline/actions/workflows/ci.yml) [![Live site check](https://github.com/Frogman2745/tankerline/actions/workflows/live.yml/badge.svg)](https://github.com/Frogman2745/tankerline/actions/workflows/live.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 **An initial-attack aerial resource allocation copilot.**
 
 Given concurrent wildfire incidents and available aircraft at a single decision time,
