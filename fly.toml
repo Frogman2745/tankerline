@@ -35,7 +35,7 @@
 # change it here too -- the name is also the hostname, so it becomes
 # https://<name>.fly.dev.
 app = "tankerline"
-primary_region = "sjc"
+primary_region = "lax"
 
 [build]
   dockerfile = "Dockerfile"
