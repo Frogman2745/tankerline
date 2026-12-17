@@ -332,7 +332,8 @@ slow down.
 slowing down will not help — the instance is saturated. Collapsing both into 429 would tell
 a well-behaved caller to throttle itself when throttling changes nothing. The global check
 runs *first*, so a well-behaved client is not charged its own allowance to discover that
-somebody else filled the service.
+somebody else filled the service. The global minute is *charged* last, and only for a request
+that is let through, so a caller refused for its own rate cannot spend everybody else's.
 
 **Running out of planning time does not take the page down.** The solve budget gates
 `/api/plan` only; `/api/meta`, `/api/scenario`, the SOP lookup and every static asset keep
@@ -824,6 +825,15 @@ fixed random seed does not fix this — with a portfolio of workers, ties are br
 whichever worker finishes first. *What it changed:* `num_workers: 1`. The plan is now
 reproducible, and it also got about three times faster (16.3 ms → 5.1 ms), because the
 portfolio was spending its parallelism racing itself.
+
+**One caller could lock everybody out.** The shared per-minute counter was charged before the
+per-client check, so a request refused for its own caller's rate still spent a slot that
+belonged to everyone. One address sending 600 requests in a minute was refused 540 times and
+left every other visitor a `503` until the minute rolled. *What it changed:* the global tier
+is still checked first, and is charged only once a request has passed every limit.
+*Guarded by:*
+`test_api_limits.py::test_one_caller_over_its_own_limit_cannot_lock_everyone_else_out` and
+`::test_plans_refused_for_the_hourly_budget_do_not_spend_the_shared_rate`.
 
 **Paths that resolved beside the source.** Every resource path was `__file__`-relative,
 which works in a checkout and breaks the moment the package is installed — the wheel looked

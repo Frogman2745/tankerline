@@ -284,6 +284,58 @@ def test_the_global_rate_limit_binds_every_client_not_just_one(monkeypatch) -> N
     assert all(r[3] == 503 for r in refused)
 
 
+def test_one_caller_over_its_own_limit_cannot_lock_everyone_else_out(monkeypatch) -> None:
+    """A refused request must not spend the allowance everybody shares.
+
+    It did. The global counter was charged before the per-client check, so one address
+    sending 600 requests in a minute was correctly refused 540 times and still used up all
+    600 shared requests: every other visitor got 503 until the minute rolled. Run at the
+    shipped defaults, 60 per client and 600 overall, because those are the live numbers.
+    """
+    _env(monkeypatch)
+    budgets = Budgets(Limits.from_env(), now=_Clock())
+
+    flood = [budgets.check("ip:198.51.100.1", is_plan=False)[3] for _ in range(600)]
+    assert flood.count(200) == 60
+    assert flood.count(429) == 540, "a caller over its own limit is told so, not 503"
+
+    allowed, reason, _, status = budgets.check("ip:198.51.100.2", is_plan=False)
+    assert allowed, f"one caller locked out another: {status} {reason}"
+
+
+def test_plans_refused_for_the_hourly_budget_do_not_spend_the_shared_rate(monkeypatch) -> None:
+    """The same lockout by the other per-client limit, which is checked later still."""
+    _env(
+        monkeypatch,
+        TANKERLINE_RATE_PER_MINUTE=100,
+        TANKERLINE_PLANS_PER_HOUR=1,
+        TANKERLINE_GLOBAL_RATE_PER_MINUTE=5,
+    )
+    budgets = Budgets(Limits.from_env(), now=_Clock())
+
+    codes = [budgets.check("ip:198.51.100.1", is_plan=True)[3] for _ in range(10)]
+    assert codes == [200] + [429] * 9
+
+    assert budgets.check("ip:198.51.100.2", is_plan=False)[0]
+
+
+def test_a_full_service_does_not_spend_the_callers_own_allowance(monkeypatch) -> None:
+    """The other direction: nobody is charged for somebody else's load."""
+    _env(monkeypatch, TANKERLINE_RATE_PER_MINUTE=2, TANKERLINE_GLOBAL_RATE_PER_MINUTE=2)
+    clock = _Clock()
+    budgets = Budgets(Limits.from_env(), now=clock)
+
+    for i in (1, 2):
+        assert budgets.check(f"ip:198.51.100.{i}", is_plan=False)[0]
+    clock.advance(30)
+    for _ in range(5):
+        assert budgets.check("ip:198.51.100.3", is_plan=False)[3] == 503
+
+    clock.advance(31)  # the two served requests roll off; the five refusals would not have
+    codes = [budgets.check("ip:198.51.100.3", is_plan=False)[3] for _ in range(2)]
+    assert codes == [200, 200], "refusals for a full service used up the caller's own limit"
+
+
 def test_the_global_solve_budget_is_spent_in_seconds_not_solves(monkeypatch) -> None:
     """A count of solves is not a bound on work; a six-fire board costs more than a three."""
     _env(monkeypatch, TANKERLINE_GLOBAL_SOLVE_SECONDS_PER_HOUR=10)

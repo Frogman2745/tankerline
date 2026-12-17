@@ -219,11 +219,15 @@ class _Window:
     span_seconds: float
     hits: deque[float] = field(default_factory=deque)
 
-    def allow(self, limit: int, now: float) -> bool:
+    def full(self, limit: int, now: float) -> bool:
+        """Whether the window has no room left. Spends nothing."""
         cutoff = now - self.span_seconds
         while self.hits and self.hits[0] <= cutoff:
             self.hits.popleft()
-        if len(self.hits) >= limit:
+        return len(self.hits) >= limit
+
+    def allow(self, limit: int, now: float) -> bool:
+        if self.full(limit, now):
             return False
         self.hits.append(now)
         return True
@@ -343,6 +347,10 @@ class Budgets:
             # GLOBAL FIRST. If the service is saturated the answer is the same for every
             # caller, and spending a well-behaved client's own allowance to discover that
             # would charge it for someone else's load.
+            #
+            # CHECKED HERE, CHARGED LAST. Charging the shared minute at this point meant a
+            # caller already over its own limit kept spending everybody's: one address at
+            # 600 requests a minute was refused 540 times and still locked the service.
             if is_plan and self._global_solve.exhausted(
                 self._limits.global_solve_seconds_per_hour, now
             ):
@@ -356,7 +364,7 @@ class Budgets:
                     self._global_solve.retry_after(now),
                     503,
                 )
-            if not self._global_minute.allow(self._limits.global_per_minute, now):
+            if self._global_minute.full(self._limits.global_per_minute, now):
                 return (
                     False,
                     (
@@ -388,6 +396,8 @@ class Budgets:
                         hour.retry_after(now),
                         429,
                     )
+
+            self._global_minute.hits.append(now)
         return True, "", 0, 200
 
 
