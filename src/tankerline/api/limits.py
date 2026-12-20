@@ -411,7 +411,8 @@ def _client_key(request: Request, limits: Limits) -> str:
 
     The token when there is one, so a shared egress IP does not make several credentialed
     callers share a budget. Then the platform's client-address header, when one has been
-    configured (see `Limits.client_ip_header`). Otherwise the peer address.
+    configured (see `Limits.client_ip_header`). Otherwise the peer address. An IPv6 address
+    is keyed by its /64, which is what one subscriber holds (see `IPV6_SUBSCRIBER_PREFIX`).
     X-Forwarded-For is deliberately NOT trusted: it is caller-supplied, and honouring it
     would let anyone reset their own counters by changing a header.
     """
@@ -423,10 +424,47 @@ def _client_key(request: Request, limits: Limits) -> str:
         # Only a well-formed address becomes a budget key. Anything else falls through to
         # the peer, so a malformed value cannot mint a fresh, empty budget.
         try:
-            return f"ip:{ipaddress.ip_address(claimed)}"
+            return _address_key(ipaddress.ip_address(claimed))
         except ValueError:
             pass
-    return f"ip:{request.client.host if request.client else 'unknown'}"
+    peer = request.client.host if request.client else "unknown"
+    try:
+        return _address_key(ipaddress.ip_address(peer))
+    except ValueError:
+        return f"ip:{peer}"
+
+
+#: How much of an IPv6 address names one subscriber.
+#:
+#: A /64 is the smallest network a provider hands out, so it is what one home or one phone
+#: holds. Keyed per address, one person could rotate through ten addresses of their own /64
+#: at the per-client limit each and fill the shared ceiling. Some providers hand out a /56
+#: or a /48, so a determined caller can still rotate networks and fill the global ceiling
+#: (D-044). Grouping any wider would put unrelated neighbours in one budget.
+IPV6_SUBSCRIBER_PREFIX = 64
+
+
+def _address_key(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> str:
+    """One budget key per visitor: the IPv4 address, or the IPv6 subscriber network."""
+    if isinstance(address, ipaddress.IPv6Address):
+        if address.ipv4_mapped is not None:
+            # ::ffff:198.51.100.9 is 198.51.100.9 spelled differently, not a new visitor.
+            return f"ip:{address.ipv4_mapped}"
+        network = ipaddress.IPv6Network((address, IPV6_SUBSCRIBER_PREFIX), strict=False)
+        return f"ip:{network}"
+    return f"ip:{address}"
+
+
+def _too_large(limit: int) -> JSONResponse:
+    """One refusal for an oversized body, whether it was declared or counted."""
+    return JSONResponse(
+        {
+            "detail": (
+                f"Request body exceeds {limit} bytes. A scenario this large is not a demo input."
+            )
+        },
+        status_code=413,
+    )
 
 
 class GuardMiddleware:
@@ -459,8 +497,39 @@ class GuardMiddleware:
             await response(scope, receive, send)
             return
 
-        if not _is_plan(request.url.path):
+        path = request.url.path
+        if not path.startswith("/api/") or path in OPEN_PATHS:
             await self.app(scope, receive, send)
+            return
+
+        # THE WHOLE BODY FIRST, counted as it arrives. Two defects lived here. The size
+        # limit read only the declared Content-Length, so a chunked upload declared nothing
+        # and was never measured. And the plan clock started before the body was read, so a
+        # caller who uploaded slowly spent the hour's planning budget on waiting: ten
+        # minute-long uploads refused planning to everyone. Reading here fixes both.
+        body = bytearray()
+        while True:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            body += message.get("body", b"")
+            if len(body) > self._limits.max_body_bytes:
+                await _too_large(self._limits.max_body_bytes)(scope, receive, send)
+                return
+            if not message.get("more_body", False):
+                break
+
+        delivered = False
+
+        async def replay() -> dict:
+            nonlocal delivered
+            if not delivered:
+                delivered = True
+                return {"type": "http.request", "body": bytes(body), "more_body": False}
+            return await receive()
+
+        if not _is_plan(path):
+            await self.app(scope, replay, send)
             return
 
         # CHARGED AFTER THE FACT, with what it actually cost. Reserving a fixed amount up
@@ -468,7 +537,7 @@ class GuardMiddleware:
         # is denominated in seconds is that no such fixed price exists.
         started = time.monotonic()
         try:
-            await self.app(scope, receive, send)
+            await self.app(scope, replay, send)
         finally:
             self._budgets.charge_solve(time.monotonic() - started)
 
@@ -487,15 +556,7 @@ class GuardMiddleware:
         if declared is not None:
             try:
                 if int(declared) > self._limits.max_body_bytes:
-                    return JSONResponse(
-                        {
-                            "detail": (
-                                f"Request body exceeds {self._limits.max_body_bytes} bytes. "
-                                "A scenario this large is not a demo input."
-                            )
-                        },
-                        status_code=413,
-                    )
+                    return _too_large(self._limits.max_body_bytes)
             except ValueError:
                 return JSONResponse({"detail": "Malformed Content-Length."}, status_code=400)
 

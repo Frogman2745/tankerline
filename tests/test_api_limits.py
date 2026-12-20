@@ -20,6 +20,7 @@ deployment described in the README and wrong behind a multi-replica load balance
 
 from __future__ import annotations
 
+import json
 import secrets
 
 import pytest
@@ -404,7 +405,76 @@ def test_a_cheap_request_does_not_charge_the_solve_budget(monkeypatch) -> None:
     assert budgets.snapshot()["plan_seconds_used_this_hour"] == before
 
 
+def _post_slowly(app, chunks: list[bytes], *, pause: float, headers=()) -> int:
+    """POST /api/plan straight through ASGI, one chunk at a time, waiting between chunks.
+
+    The test client reads a whole body before the app sees it, so it cannot show what a
+    caller who uploads slowly costs. This drives the app the way a server does: the guard
+    asks for the body and the caller decides how long each piece takes to arrive.
+    """
+    import asyncio
+
+    pending = list(chunks)
+    status: list[int] = []
+
+    async def receive():
+        if not pending:
+            return {"type": "http.disconnect"}
+        if len(pending) < len(chunks):
+            await asyncio.sleep(pause)
+        body = pending.pop(0)
+        return {"type": "http.request", "body": body, "more_body": bool(pending)}
+
+    async def send(message):
+        if message["type"] == "http.response.start":
+            status.append(message["status"])
+
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": "/api/plan",
+        "raw_path": b"/api/plan",
+        "query_string": b"",
+        "root_path": "",
+        "headers": [(b"content-type", b"application/json"), *headers],
+        "client": ("198.51.100.50", 4000),
+        "server": ("testserver", 80),
+    }
+    asyncio.run(app(scope, receive, send))
+    return status[0]
+
+
 # ------------------------------------------------------------------------ body size
+
+
+def test_a_slow_upload_is_not_charged_as_planning_time(monkeypatch) -> None:
+    """The hour's planning budget pays for solving, not for waiting on a caller's upload.
+
+    It paid for both. The clock started before the body was read, so ten plans each
+    trickled in over a minute spent the whole 600 s and refused planning to everyone for
+    the rest of the hour. A real pause, because the defect was in what the clock measured.
+    """
+    client = _app(monkeypatch)
+    budgets = client.app.state.budgets
+    assert client.post("/api/plan", json={"seed": 13}).status_code == 200  # warm the solver
+
+    body = json.dumps({"seed": 13}).encode()
+    before = budgets._global_solve.total
+    assert _post_slowly(client.app, [body[:4], body[4:]], pause=1.5) == 200
+    charged = budgets._global_solve.total - before
+
+    assert charged < 1.0, f"a 1.5 s upload was charged {charged:.2f} s of planning time"
+
+
+def test_a_body_without_a_declared_length_is_still_held_to_the_size_limit(monkeypatch) -> None:
+    """Chunked uploads declare no Content-Length, and the limit only read the declaration."""
+    client = _app(monkeypatch, TANKERLINE_MAX_BODY_BYTES=512)
+    padding = json.dumps({"seed": 13, "dispatcher_message": "x" * 4000}).encode()
+    halves = [padding[:2000], padding[2000:]]
+    assert _post_slowly(client.app, halves, pause=0) == 413
 
 
 def test_an_oversized_body_is_refused_before_it_is_parsed(monkeypatch) -> None:
@@ -514,6 +584,38 @@ def test_a_missing_or_malformed_platform_header_falls_back_to_the_peer(monkeypat
     assert client.get(GUARDED, headers=headers).status_code == 429, (
         f"{value!r} was treated as a new client"
     )
+
+
+def test_addresses_in_one_ipv6_network_share_one_budget(monkeypatch) -> None:
+    """An IPv6 subscriber holds a whole /64, so one address is not one visitor.
+
+    Keyed per address, one person could rotate through ten addresses in their own /64 at the
+    per-client limit each and fill the shared 600 a minute, locking everyone else out.
+    """
+    client = _app(monkeypatch, TANKERLINE_RATE_PER_MINUTE=2, **FLY)
+    _frozen(client)
+    codes = [
+        client.get(GUARDED, headers={"Fly-Client-IP": f"2001:db8:0:7::{i:x}"}).status_code
+        for i in range(1, 4)
+    ]
+    assert codes == [200, 200, 429], f"a new address in the same /64 bought more: {codes}"
+
+
+def test_a_different_ipv6_network_is_a_different_visitor(monkeypatch) -> None:
+    """Grouping must stop at the /64, or neighbours on one provider share a budget."""
+    client = _app(monkeypatch, TANKERLINE_RATE_PER_MINUTE=1, **FLY)
+    _frozen(client)
+    assert client.get(GUARDED, headers={"Fly-Client-IP": "2001:db8:0:7::1"}).status_code == 200
+    assert client.get(GUARDED, headers={"Fly-Client-IP": "2001:db8:0:8::1"}).status_code == 200
+
+
+def test_an_ipv4_address_written_as_ipv6_is_still_the_same_visitor(monkeypatch) -> None:
+    """`::ffff:198.51.100.9` is 198.51.100.9; spelling it differently must not reset it."""
+    client = _app(monkeypatch, TANKERLINE_RATE_PER_MINUTE=1, **FLY)
+    _frozen(client)
+    assert client.get(GUARDED, headers={"Fly-Client-IP": "198.51.100.9"}).status_code == 200
+    mapped = client.get(GUARDED, headers={"Fly-Client-IP": "::ffff:198.51.100.9"})
+    assert mapped.status_code == 429
 
 
 def test_the_live_deployment_switches_it_on_and_nothing_else_does() -> None:

@@ -323,7 +323,10 @@ whole difference between a private service and a public one — hence the global
 global plan budget is denominated in **seconds of work, not solves**, because a solve is not
 a fixed unit: a six-fire board costs several times a three-fire one, and counting solves
 would advertise a bound the next scenario generator could quietly multiply. It is charged
-after each request with the time it actually took, not reserved up front against a guess.
+after each request with the time it actually took, not reserved up front against a guess,
+and the clock starts once the whole request body has arrived, so a slow upload costs the
+caller their own wait rather than everybody's planning time. The 64 KiB body limit is
+counted as the bytes arrive as well as checked against the declared length.
 
 **Hitting a per-client limit returns `429` with `Retry-After`.** You asked for too much;
 slow down.
@@ -370,7 +373,12 @@ limit to 429 on purpose, refused every visitor for a minute four times a day. Th
 `TANKERLINE_CLIENT_IP_HEADER=fly-client-ip`, set **only** in `fly.toml`: Fly's proxy sets
 that header itself and the machine is reachable only through it. It is off by default, so
 everywhere else the header is as forgeable as any other and buys nothing. A malformed value
-falls back to the peer address rather than minting an empty budget.
+falls back to the peer address rather than minting an empty budget. An IPv6 visitor is
+keyed by their **/64**, not their address: a /64 is what one home or phone is given, so
+keying per address let one person rotate through their own network and fill the shared
+ceiling. A provider that hands out a /56 or /48 still lets a determined caller rotate
+networks and fill the global ceiling, which caps the CPU they can use but locks everyone
+else out while it is full (D-044).
 
 **The counters live in one process's memory.** Correct for the single-container deployment
 described here and **wrong behind a multi-replica load balancer**, where each replica would
@@ -834,6 +842,23 @@ is still checked first, and is charged only once a request has passed every limi
 *Guarded by:*
 `test_api_limits.py::test_one_caller_over_its_own_limit_cannot_lock_everyone_else_out` and
 `::test_plans_refused_for_the_hourly_budget_do_not_spend_the_shared_rate`.
+
+**A slow upload spent everyone's planning time.** The plan clock started before the request
+body was read, so the time a caller took to upload was charged to the shared hour of
+planning. Ten plans each trickled in over a minute used all 600 seconds, and nobody could
+plan for the rest of the hour. The same code read the 64 KiB limit only from the declared
+`Content-Length`, so a chunked upload, which declares none, was never measured. *What it
+changed:* the guard reads the whole body first, counting bytes as they arrive, and starts
+the clock after. *Guarded by:*
+`test_api_limits.py::test_a_slow_upload_is_not_charged_as_planning_time` and
+`::test_a_body_without_a_declared_length_is_still_held_to_the_size_limit`.
+
+**One person could be many visitors over IPv6.** Each IPv6 address had its own budget, so
+ten addresses from one subscriber's /64 at 60 a minute each filled the shared 600.
+*What it changed:* IPv6 callers are keyed by their /64, and an IPv4 address written in IPv6
+form is the IPv4 address. *Guarded by:*
+`test_api_limits.py::test_addresses_in_one_ipv6_network_share_one_budget` and
+`::test_an_ipv4_address_written_as_ipv6_is_still_the_same_visitor`.
 
 **Paths that resolved beside the source.** Every resource path was `__file__`-relative,
 which works in a checkout and breaks the moment the package is installed — the wheel looked

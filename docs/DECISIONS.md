@@ -805,3 +805,25 @@ installed away from its checkout. CI proved the converse in the same run by catc
 undeclared `build` dependency that local runs had hidden. Each finds what the other
 cannot.
 
+---
+
+## D-044 — An IPv6 visitor is a /64, not an address
+
+**Decision.** The per-client limits key an IPv6 caller by the /64 network that holds its
+address. An IPv4 address written in IPv6 form (`::ffff:198.51.100.9`) is keyed as the IPv4
+address.
+
+**Alternatives.** One budget per address, as shipped; a wider prefix such as /56 or /48.
+
+**Why.** A /64 is the smallest network a provider assigns, so one home or one phone holds
+all of it. Per address, one person could use ten of their own addresses at 60 requests a
+minute each and fill the shared 600, which is the lockout the global ceiling exists to
+prevent. A wider prefix would close more of that, but providers assign /56 and /48 networks
+to whole buildings and businesses as well as to single subscribers, and it would put
+unrelated neighbours in one budget.
+
+**Cost.** A caller whose provider assigns a /56 or a /48 can still rotate through 256 or
+65,536 networks, as can anyone with many IPv4 addresses. The global ceiling caps the CPU
+such a caller can use, but filling it still locks everyone else out until the minute rolls. Closing it would need a reputation or challenge system, which a
+single-process demo does not have.
+
