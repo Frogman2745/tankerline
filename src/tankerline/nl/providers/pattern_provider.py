@@ -39,6 +39,23 @@ SOFT_MARKERS = (
     "nice to",
 )
 
+#: "no ... on ... fire" and "exclude ... on ... fire".
+#:
+#: The atomic groups, ``(?>...)``, are the point. Each one keeps the first word it finds and
+#: never goes back for another, which gives the same answer because a later word cannot help
+#: when the first did not. Written with plain repeats, a message of "no no ... on on ..."
+#: retried every pairing and took time in proportion to the cube of its length. The clause
+#: has already been split on full stops, so nothing here needs to stop at one.
+EXCLUDE_FROM_FIRE = r"^(?>.*?\b(?:exclude|no)\b)(?>.*?\bon\b)(?>.*?\bfire\b)"
+
+#: Verbless radio phrasing: "tanker 910 to hobo".
+#:
+#: Goes straight to the last "to" in the clause and tries only that one. If the words after
+#: it do not fit, the same words after an earlier "to" would not either. ``++`` and ``*+``
+#: do not give characters back, so a run of spaces is read once rather than divided up in
+#: every possible way.
+VERBLESS_PIN = r"^(?>[\w\- ]*[\- ]to(?=\s))\s++[\w\-][\w\- ]*+$"
+
 #: Ordered most specific first: a negative reading must win over the positive phrasing it
 #: contains, or "do not send T-101" parses as "send T-101".
 RULES: tuple[tuple[str, str], ...] = (
@@ -50,7 +67,7 @@ RULES: tuple[tuple[str, str], ...] = (
     (
         r"\b(do not|don'?t|dont|never)\s+(send|put|use|assign|divert)\b"
         r"|\bmust not\b|\bkeep\b[^.]*\boff\b"
-        r"|\b(exclude|no)\b[^.]*\bon\b.*\bfire\b",
+        rf"|{EXCLUDE_FROM_FIRE}",
         "EXCLUDE_AIRCRAFT_FROM_INCIDENT",
     ),
     (
@@ -70,8 +87,7 @@ RULES: tuple[tuple[str, str], ...] = (
     (
         r"\b(send|put|assign|commit|launch|get|stick|want)\b|\bmust go\b|\bgoes to\b"
         r"|\bno divert\b|\bstays? on\b"
-        # Verbless radio phrasing: "tanker 910 to hobo".
-        r"|^\s*[\w\- ]+\bto\b\s+[\w\- ]+\s*$",
+        rf"|{VERBLESS_PIN}",
         "PIN_AIRCRAFT_TO_INCIDENT",
     ),
 )

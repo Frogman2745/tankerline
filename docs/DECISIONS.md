@@ -827,3 +827,20 @@ unrelated neighbours in one budget.
 such a caller can use, but filling it still locks everyone else out until the minute rolls. Closing it would need a reputation or challenge system, which a
 single-process demo does not have.
 
+
+---
+
+## D-045 — A dispatcher message is at most 2,000 characters
+
+**Decision.** `/api/parse` and `/api/plan` refuse a longer message with a 422, and the page's
+text box stops at the same length.
+
+**Alternatives.** No limit beyond the 64 KiB body; a tighter one such as 500.
+
+**Why.** The two patterns that took cubic time are fixed, but others still take time in
+proportion to the square of the message. At 2,000 characters the slowest message found took
+under 10 ms. At 64 KiB a square is large enough to stall the single event loop again, and a
+pattern added later could bring back worse. 2,000 is many times longer than any instruction in
+the evaluation set, so a real dispatcher should not meet it.
+
+**Cost.** A caller sending a long written briefing through the API must split it.

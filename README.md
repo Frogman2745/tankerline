@@ -317,6 +317,7 @@ inherit public access by being forgotten.
 | Plan solves per hour | **120** | — | `TANKERLINE_PLANS_PER_HOUR` |
 | Plan **seconds** per hour | — | **600** | `TANKERLINE_GLOBAL_SOLVE_SECONDS_PER_HOUR` |
 | Request body | **64 KiB** | — | `TANKERLINE_MAX_BODY_BYTES` |
+| Dispatcher message | **2,000 characters** | — | — |
 
 A per-client limit bounds one caller and says nothing about a thousand of them, which is the
 whole difference between a private service and a public one — hence the global tier. The
@@ -859,6 +860,17 @@ ten addresses from one subscriber's /64 at 60 a minute each filled the shared 60
 form is the IPv4 address. *Guarded by:*
 `test_api_limits.py::test_addresses_in_one_ipv6_network_share_one_budget` and
 `::test_an_ipv4_address_written_as_ipv6_is_still_the_same_visitor`.
+
+**One message could stop the whole service.** Two of the offline parser's patterns took time in
+proportion to the cube of the message length, and the parser runs inside the one event loop
+that also serves the page and the health check. A message of "a to" and 1,000 spaces took
+0.7 seconds, 2,000 took 5.6, and the 64 KiB body limit allowed one that would have run for
+more than a day. No rate limit helps against a single request. *What it changed:* both
+patterns now read the message once, and a message is limited to 2,000 characters. The old and
+new patterns were compared on every short clause built from their own vocabulary and gave the
+same reading each time. *Guarded by:*
+`test_pattern_provider_cost.py::test_a_padded_message_is_parsed_quickly`, the two
+`..._reads_every_clause_the_same_way` tests and `::test_a_message_over_the_limit_is_refused`.
 
 **Paths that resolved beside the source.** Every resource path was `__file__`-relative,
 which works in a checkout and breaks the moment the package is installed — the wheel looked

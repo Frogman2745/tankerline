@@ -57,6 +57,12 @@ class ApprovalState(BaseModel):
 # ------------------------------------------------------------------ requests
 
 
+#: Longest dispatcher message accepted, in characters. The page's text box stops at the same
+#: length. Some parsing rules still take time in proportion to the square of the message, which
+#: is milliseconds at this length and would not be at the 64 KiB the body limit allows.
+MAX_MESSAGE_CHARS = 2000
+
+
 class PlanRequest(BaseModel):
     """Ask for a plan, from either a supplied scenario or a generated one."""
 
@@ -76,7 +82,7 @@ class PlanRequest(BaseModel):
 
     #: Optional dispatcher prose, parsed into constraints and applied before solving.
     #: Constraints that fail validation are reported, never silently applied.
-    dispatcher_message: str | None = None
+    dispatcher_message: str | None = Field(default=None, max_length=MAX_MESSAGE_CHARS)
 
     @model_validator(mode="after")
     def _exactly_one_source(self) -> Self:
@@ -90,7 +96,7 @@ class ParseRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    message: str = Field(min_length=1)
+    message: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
     scenario: Scenario | None = None
     seed: int | None = None
     use_real_bases: bool = False
