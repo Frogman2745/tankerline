@@ -258,7 +258,7 @@ Public sources and synthetic data only. No internal agency material of any kind.
 | Source | Status |
 |---|---|
 | `CA_CISRM_2026` — 2026 California Interagency Standards for Resource Mobilization | **Verified** by project SME, 2026-09-23 |
-| `NWCG_PMS_505_2025` — NWCG Standards for Aerial Supervision | **Verified** by project SME, 2026-09-23 |
+| `NWCG_PMS_505_2026` — NWCG Standards for Aerial Supervision, December 2026 | **Verified** against the text by an AI assistant, 2026-12-25; SME spot-check pending |
 | `FAA_NASR_APT_BASE_2026_09_03` — FAA 28-Day NASR airport data | **Verified** by project SME, 2026-09-23 |
 | `NIFC_RED_BOOK_2026` | **UNVERIFIED** — confirm page |
 | `NWCG_S270_HELICOPTER_OPERATIONS` | **UNVERIFIED** — confirm page |
@@ -270,7 +270,7 @@ entries record who verified them so a transcription is never mistaken for an ind
 reading.
 
 The CISRM and PMS 505 PDFs are fetched by `scripts/fetch_sources.py` and not
-committed — public-domain works of government, but 5.5 MB of source document does not
+committed — public-domain works of government, but 5 MB of source document does not
 belong in a repository. Every supervision rule's citation is checked against them.
 
 Base coordinates come from the FAA NASR `APT_BASE` dataset (effective 2026-09-03) via
@@ -618,7 +618,7 @@ protecting, and nothing in this repository qualifies its author to set them.
 - **No density-altitude or load-calculation payload derivation.**
 - **No scoopers, foam or gel.** Present as enum values only, deliberately unmodelled.
 - **No fuel or maintenance siting.** Site types exist; no constraints use them.
-- **Only the California profile.** `FEDERAL_PMS_505_2025` is declared and deliberately
+- **Only the California profile.** `FEDERAL_PMS_505_2026` is declared and deliberately
   refuses to load — its congested-area handling differs materially, and approximating one
   jurisdiction with another would produce plausible, wrong, confident output.
 
@@ -699,16 +699,16 @@ take.*
 | retriever | page@1 | page@5 | MRR | support@1 |
 |---|---|---|---|---|
 | **BM25** *(default)* | **81.0%** | **100%** | **0.873** | **90.5%** |
-| hybrid RRF | 61.9% | 90.5% | 0.716 | 76.2% |
-| dense (LSA) | 38.1% | 61.9% | 0.454 | 61.9% |
+| hybrid RRF | 61.9% | 90.5% | 0.726 | 76.2% |
+| dense (LSA) | 38.1% | 71.4% | 0.494 | 61.9% |
 
 Without jurisdiction precedence, which is the raw-index path the old figures reported:
 
 | retriever | page@1 | page@5 | MRR | support@1 |
 |---|---|---|---|---|
 | BM25 | 66.7% | 90.5% | 0.773 | 85.7% |
-| hybrid RRF | 47.6% | 66.7% | 0.575 | 71.4% |
-| dense (LSA) | 23.8% | 57.1% | 0.354 | 47.6% |
+| hybrid RRF | 52.4% | 71.4% | 0.606 | 71.4% |
+| dense (LSA) | 23.8% | 57.1% | 0.365 | 47.6% |
 
 Precedence helps every retriever, which is the better evidence that it is a real effect
 and not a fit to BM25's particular failures.

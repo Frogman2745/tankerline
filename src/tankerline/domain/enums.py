@@ -19,7 +19,7 @@ class ScopeType(StrEnum):
 class PolicyProfile(StrEnum):
     """Jurisdictional rule set governing supervision and allocation policy.
 
-    CALIFORNIA_CISRM_2026 is the only profile enabled in Phase 0. FEDERAL_PMS_505_2025 is
+    CALIFORNIA_CISRM_2026 is the only profile enabled in Phase 0. FEDERAL_PMS_505_2026 is
     declared but NOT implemented: its congested-area handling differs materially from the
     California profile (PMS 505 lists ASM/LPIL ordered and ATGS/ASM required, where CISRM
     orders Lead/ATCO/ASM with ATGS as a permitted fallback). Applying California's fallback
@@ -28,7 +28,7 @@ class PolicyProfile(StrEnum):
     """
 
     CALIFORNIA_CISRM_2026 = "CALIFORNIA_CISRM_2026"
-    FEDERAL_PMS_505_2025 = "FEDERAL_PMS_505_2025"
+    FEDERAL_PMS_505_2026 = "FEDERAL_PMS_505_2026"
 
 
 # --------------------------------------------------------------------------------------
@@ -55,7 +55,7 @@ class AircraftCategory(StrEnum):
 
 
 #: Categories PMS 505 treats as tactical resources (helicopters, airtankers, water
-#: scoopers). Source: NWCG_PMS_505_2025. Used by the Level 2 SEAT rule, which counts
+#: scoopers). Source: NWCG_PMS_505_2026. Used by the Level 2 SEAT rule, which counts
 #: "other tactical aircraft" and must NOT count supervision-only aircraft.
 TACTICAL_CATEGORIES: frozenset[AircraftCategory] = frozenset(
     {

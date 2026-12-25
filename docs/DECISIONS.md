@@ -882,3 +882,30 @@ back. The page has never sent a scenario.
 **Cost.** A caller cannot plan their own board over HTTP. The library still can:
 `run_allocation` takes any scenario. If the API ever needs to again, it should be behind a token
 and with limits on the whole board, not on fields one at a time.
+
+---
+
+## D-048 — Move to the December 2026 edition of PMS 505
+
+**Decision.** The federal supervision standard is pinned to its December 2026 edition, as
+`NWCG_PMS_505_2026`. The December 2025 edition is no longer used.
+
+**Alternatives.** Building without the documents, which turns the SOP lookup off; hosting a copy
+of the old edition.
+
+**Why.** NWCG replaced the file at the same address on 2026-12-09, so the checksum refused it and
+no new image could be built. The two editions were compared word for word. The changes are
+editorial, except that the section on Firewatch helicopters is gone, which moves everything after
+p.66 back by one page. The cited passages on pp. 41 and 42 are unchanged apart from punctuation
+and capitals, and the multiple-start guidance moved from p.99 to p.98. The new text adds no wind
+limit by aircraft category and no dispatch distance for supervision aircraft, so the two "searched
+in full, none found" notes still hold. Every rule the planner enforces cites the CISRM, which has
+not changed. With the default search the
+citation evaluation scores the same as before; the hybrid and dense figures moved slightly and
+were updated.
+
+A test now checks what each cited PMS 505 page says. The old one checked only that the page
+existed, and would have passed with p.99 wrong.
+
+**Cost.** The address always serves the latest edition, so this will happen again. The comparison
+was made by an AI assistant; an SME spot-check of pp. 41, 42 and 98 is still pending.

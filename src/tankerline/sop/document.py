@@ -27,13 +27,13 @@ DATA_ROOT = data_dir() / "sop"
 #: Known documents, keyed by the source_id in data/sources/catalog.yaml.
 DOCUMENTS: dict[str, str] = {
     "CA_CISRM_2026": "CA_CISRM_2026.pdf",
-    "NWCG_PMS_505_2025": "NWCG_PMS_505_2025.pdf",
+    "NWCG_PMS_505_2026": "NWCG_PMS_505_2026.pdf",
 }
 
 #: Running-header formats, tried in order. Each document states its page number its own
 #: way, so this is a list of observed formats rather than one clever pattern.
 HEADER_PATTERNS = (
-    # PMS 505: "NWCG Standards for Aerial Supervision 36 of 130"
+    # PMS 505: "NWCG Standards for Aerial Supervision 36 of 129"
     re.compile(r"\b(\d{1,3})\s+of\s+\d{1,3}\s*$"),
     # CISRM: "2026 CALIFORNIA INTERAGENCY STANDARDS FOR RESOURCE MOBILIZA TION  89"
     re.compile(r"(?:STANDARDS|MOBILIZA\s*TION)[^\n]*?(\d{1,3})\s*$", re.IGNORECASE),

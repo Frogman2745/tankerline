@@ -6,7 +6,7 @@ fitting an SVD takes seconds, and doing it per test module tripled the suite's r
 no benefit.
 
 The SOP fixtures skip rather than fail when the PDFs are absent, so the unit suite does
-not require a 5.5 MB download. `scripts/fetch_sources.py` gets them.
+not require a 5 MB download. `scripts/fetch_sources.py` gets them.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from tankerline.config.parameters import OpsParameters
 from tankerline.config.rules import RuleSet
 from tankerline.domain.provenance import SourceCatalog
 
-SOP_SOURCES = ("CA_CISRM_2026", "NWCG_PMS_505_2025")
+SOP_SOURCES = ("CA_CISRM_2026", "NWCG_PMS_505_2026")
 
 
 @pytest.fixture(scope="session")
@@ -56,7 +56,7 @@ def cisrm_pages(sop_pages):
 
 @pytest.fixture(scope="session")
 def pms505_pages(sop_pages):
-    return tuple(page for page in sop_pages if page.source_id == "NWCG_PMS_505_2025")
+    return tuple(page for page in sop_pages if page.source_id == "NWCG_PMS_505_2026")
 
 
 @pytest.fixture(scope="session")

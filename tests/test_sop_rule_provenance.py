@@ -9,7 +9,7 @@ A citation nobody checks is decoration. Worse, it is decoration that looks autho
 so a reader is *less* likely to verify it than an uncited claim. These tests are what stop
 the citations from rotting silently as the source is revised.
 
-They skip when the PDFs have not been fetched, because requiring a 5.5 MB download to run
+They skip when the PDFs have not been fetched, because requiring a 5 MB download to run
 the unit suite would be obnoxious. `scripts/fetch_sources.py` gets them.
 """
 
@@ -25,7 +25,7 @@ from tankerline.sop.provenance import (
 )
 
 CISRM = "CA_CISRM_2026"
-PMS505 = "NWCG_PMS_505_2025"
+PMS505 = "NWCG_PMS_505_2026"
 
 
 # ------------------------------------------------------------------ page numbering
@@ -57,11 +57,28 @@ def test_every_cisrm_page_the_sme_cited_exists(cisrm_pages, printed) -> None:
     assert page.text.strip(), f"printed page {printed} extracted no text"
 
 
-@pytest.mark.parametrize("printed", [41, 42, 99])
+@pytest.mark.parametrize("printed", [41, 42, 98])
 def test_every_pms505_page_the_sme_cited_exists(pms505_pages, printed) -> None:
     page = find_page(pms505_pages, printed)
     assert page is not None
     assert page.text.strip()
+
+
+@pytest.mark.parametrize(
+    ("printed", "phrase"),
+    [
+        (41, "Deviations from this table may be authorized by the agencies"),
+        (41, "more than one other tactical aircraft on"),
+        (42, "shall be over the incident"),
+        (42, "used during night flying operations"),
+        (51, "12 nm"),
+        (98, "multiple fire starts"),
+    ],
+)
+def test_each_pms505_page_says_what_it_is_cited_for(pms505_pages, printed, phrase) -> None:
+    """A page existing is not enough. The December 2026 edition dropped a section, and what
+    was printed on p.99 moved to p.98 while a p.99 still existed."""
+    assert phrase_on_page(phrase, find_page(pms505_pages, printed))
 
 
 def test_a_page_with_no_printed_number_cites_its_pdf_index(cisrm_pages) -> None:

@@ -5,7 +5,7 @@
     python scripts/fetch_sources.py --print-checksums
 
 Both documents are public-domain works of government and both are the exact sources named
-in `data/sources/catalog.yaml`. They are **not committed** — 5.5 MB of PDF does not belong
+in `data/sources/catalog.yaml`. They are **not committed** — 5 MB of PDF does not belong
 in a repository, and a repository is a bad place to redistribute somebody else's document
 from. This script is the reproducible bridge between the sources and the code that cites
 them.
@@ -59,7 +59,8 @@ class Source:
     pinned_note: str
 
 
-#: Checksums taken from the copies the page anchors were verified against on 2026-09-23.
+#: Checksums taken from the copies the page anchors were verified against: the CISRM on
+#: 2026-09-23, PMS 505 on 2026-12-25 when its December 2026 edition replaced the 2025 one.
 #: `tests/test_sop_rule_provenance.py` checks 12 rule anchors against these exact files,
 #: and the printed-page offsets in `data/sources/catalog.yaml` are offsets into them.
 #:
@@ -80,12 +81,12 @@ SOURCES: tuple[Source, ...] = (
         ),
     ),
     Source(
-        source_id="NWCG_PMS_505_2025",
+        source_id="NWCG_PMS_505_2026",
         url="https://fs-prod-nwcg.s3.us-gov-west-1.amazonaws.com/s3fs-public/publication/pms505.pdf",
-        filename="NWCG_PMS_505_2025.pdf",
-        sha256="9990e8f8312aec441fdc4170760b807919f1f93caa0cdd0e79875ebd53b17caf",
-        size_bytes=2_348_499,
-        pinned_note="NWCG Standards for Aerial Supervision, PMS 505, December 2025",
+        filename="NWCG_PMS_505_2026.pdf",
+        sha256="63eb04aff05729c9a2bd19e1d67f768fbf369ac3c5aeee4d4184017d60765766",
+        size_bytes=1_628_807,
+        pinned_note="NWCG Standards for Aerial Supervision, PMS 505, December 2026",
     ),
 )
 

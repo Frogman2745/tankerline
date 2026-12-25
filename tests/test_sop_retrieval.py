@@ -21,7 +21,7 @@ from tankerline.sop.index import reciprocal_rank_fusion, tokenize
 from tankerline.sop.provenance import phrase_on_page
 from tankerline.sop.retrieve import RetrievalMode, SopRetriever
 
-SOURCES = ("CA_CISRM_2026", "NWCG_PMS_505_2025")
+SOURCES = ("CA_CISRM_2026", "NWCG_PMS_505_2026")
 
 #: Floors, not targets. Set below measured values so ordinary drift does not fail the
 #: suite, but a real regression does.
@@ -62,7 +62,7 @@ def test_chunks_carry_a_usable_citation(sop_chunks) -> None:
     assert sop_chunks
     for chunk in sop_chunks[:200]:
         citation = chunk.citation()
-        assert citation.startswith(("CA_CISRM_2026 p.", "NWCG_PMS_505_2025 p."))
+        assert citation.startswith(("CA_CISRM_2026 p.", "NWCG_PMS_505_2026 p."))
         assert chunk.word_count > 0
 
 

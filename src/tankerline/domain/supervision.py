@@ -234,7 +234,7 @@ class SupervisionResource(Provenanced):
     #: refuses to compute rather than substituting a number nobody supplied.
     cruise_speed_knots: float | None = Field(default=None, gt=0.0)
 
-    #: Coverage. One ATGS can support multiple fire starts -- PMS 505 p.99 describes the
+    #: Coverage. One ATGS can support multiple fire starts -- PMS 505 p.98 describes the
     #: responsibilities -- but proximity alone never implies simultaneous coverage. Phase 0
     #: defaults to one incident, and anything wider requires the scenario to state a
     #: supervision group explicitly.

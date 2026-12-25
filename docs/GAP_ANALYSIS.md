@@ -207,6 +207,11 @@ Requested: the governing sentence from pp. 41, 42, 99 for each rule PMS 505 supp
 Extracted from the pinned PDF (sha256 `9990e8f8…3b17caf`), printed pages, running headers
 stripped.
 
+> **Edition note, 2026-12-25.** These quotes and the federal rule-set proposal below come from the
+> December 2025 edition. The December 2026 edition replaced it (D-048, source id
+> `NWCG_PMS_505_2026`, profile `FEDERAL_PMS_505_2026`). Pages 41 and 42 say the same apart from
+> punctuation and capitals, and p.99 below is now p.98.
+
 **p.42 — the definitions the whole severity→mechanism mapping rests on:**
 
 > "**Required** — Aerial supervisory resource(s) shall be over the incident when specified

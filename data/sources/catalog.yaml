@@ -56,19 +56,19 @@ sources:
       maffs_operating_bases: "108"
     notes: ""
 
-  - source_id: NWCG_PMS_505_2025
+  - source_id: NWCG_PMS_505_2026
     authority: National Wildfire Coordinating Group
     document_title: NWCG Standards for Aerial Supervision
-    document_version: PMS 505, December 2025
-    publication_date: "2025-12"
+    document_version: PMS 505, December 2026
+    publication_date: "2026-12"
     url: https://fs-prod-nwcg.s3.us-gov-west-1.amazonaws.com/s3fs-public/publication/pms505.pdf
-    page_or_section: pp. 41, 42, 99
+    page_or_section: pp. 41, 42, 98
     jurisdiction: Federal interagency
     source_type: PRIMARY_PUBLIC_GUIDANCE
-    retrieved_at: "2026-09-23"
+    retrieved_at: "2026-12-25"
     verification_status: VERIFIED
-    verified_by: "verified against document text by AI assistant 2026-09-23; SME spot-check pending"
-    verified_on: "2026-09-23"
+    verified_by: "verified against document text by AI assistant 2026-12-25; SME spot-check pending"
+    verified_on: "2026-12-25"
     supports_fields:
       - tactical_resource_definition
       - aerial_supervision
@@ -76,12 +76,13 @@ sources:
       - federal_congested_area_supervision
     page_map:
       federal_supervision_table: "41-42"
-      atgs_multiple_fire_responsibilities: "99"
+      atgs_multiple_fire_responsibilities: "98"
     notes: >-
       Supplies the tactical-vs-supervision resource distinction and the ATGS
       multiple-start responsibilities. The FEDERAL policy profile derived from this
       source is NOT enabled in Phase 0; its congested-area handling differs materially
-      from the California profile and must not be conflated with it.
+      from the California profile and must not be conflated with it. Replaces the December 2025 edition (D-048): the cited
+      passages are unchanged apart from punctuation, and pages after 66 print one number lower.
 
   - source_id: FAA_NASR_APT_BASE_2026_09_03
     authority: Federal Aviation Administration

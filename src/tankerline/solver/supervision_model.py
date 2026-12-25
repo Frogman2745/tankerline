@@ -8,7 +8,7 @@ Two counting rules differ deliberately, and the difference is load-bearing. The 
 three-or-more rule counts *aircraft*, supervision included, and a supervisor may satisfy
 the requirement while also contributing to the count -- which is fine, because the rule is
 evaluated against the completed assignment set rather than iteratively. The Level 2 SEAT
-rule counts *other tactical aircraft*, supervision excluded, per NWCG_PMS_505_2025. Were
+rule counts *other tactical aircraft*, supervision excluded, per NWCG_PMS_505_2026. Were
 supervision counted there too, assigning a supervisor could trip a further supervision
 requirement.
 """

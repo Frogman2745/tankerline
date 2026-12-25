@@ -100,11 +100,11 @@ parameters:
     # REMOVED 2026-09-24: AIR_TACTICAL, LEAD_PLANE and ASM. A full-text search of both
     # primary sources found NO dispatch range limit for supervision aircraft:
     #
-    #   NWCG PMS 505 (135 pages, searched in full): every distance is Fire Traffic Area
+    #   NWCG PMS 505 (134 pages, searched in full): every distance is Fire Traffic Area
     #   geometry around an incident -- the 12 nm communication ring and 7 nm NoCom ring
-    #   (p.51, p.76, p.102), the 7 nm suggested TFR radius and 20 nm special-frequency
+    #   (p.51, p.75, p.101), the 7 nm suggested TFR radius and 20 nm special-frequency
     #   threshold (p.53), and "on scene may include areas as far as 5 nm from incident
-    #   center" (p.102). None of these is a limit on how far a supervisor may be sent.
+    #   center" (p.101). None of these is a limit on how far a supervisor may be sent.
     #
     #   CISRM 2026 (202 pages, searched in full): no dispatch radius. Lead planes and ASMs
     #   are dispatched through the GACCs as national IA resources. The only distance-like
@@ -274,7 +274,7 @@ parameters:
       value: 1
       source: MODEL_ASSUMPTION
       note: >-
-        One ATGS can support multiple fire starts (NWCG_PMS_505_2025 p.99), but proximity
+        One ATGS can support multiple fire starts (NWCG_PMS_505_2026 p.98), but proximity
         alone never implies simultaneous coverage. Anything above one requires the
         scenario to state an explicit supervision group.
 
@@ -532,7 +532,7 @@ parameters:
 
   wind:
     # NO PUBLISHED CATEGORY-WIDE LIMIT FOUND. A full-text search of CISRM 2026 (202 pages)
-    # and NWCG PMS 505 (135 pages) returned no sustained-wind limit by aircraft category.
+    # and NWCG PMS 505 (134 pages) returned no sustained-wind limit by aircraft category.
     # These stay per category and stay TODO(SME) because that is what they are: modelling
     # assumptions with no source, not transcriptions. They are NOT dead any more -- wind is
     # a hard constraint in both engines as of 2026-09-24 -- which is exactly why the values
