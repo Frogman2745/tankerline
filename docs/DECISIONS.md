@@ -844,3 +844,21 @@ pattern added later could bring back worse. 2,000 is many times longer than any 
 the evaluation set, so a real dispatcher should not meet it.
 
 **Cost.** A caller sending a long written briefing through the API must split it.
+
+---
+
+## D-046 — An SOP question is at most 300 characters
+
+**Decision.** `/api/sop/search` refuses a longer question with a 422, and the page's search box
+stops at the same length.
+
+**Alternatives.** The 2,000 characters of D-045; scoring each distinct word once; running the
+search in a thread.
+
+**Why.** The search runs inside the single event loop, and its time grows in step with the
+question. On the real corpus of 1,189 passages the slowest question found took about 34 ms at
+300 characters, 190 ms at 2,000 and 1.5 s at 16,000. The longest question in the evaluation set
+is 87 characters. Scoring distinct words once would help repeated words only, and a thread would
+not free the interpreter lock.
+
+**Cost.** Someone who pastes a paragraph must cut it down to the question.

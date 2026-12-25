@@ -13,6 +13,7 @@ from fastapi import APIRouter, HTTPException, Path, Query, Request
 
 from tankerline import __version__
 from tankerline.api.models import (
+    MAX_QUESTION_CHARS,
     Citation,
     MetaResponse,
     ParseRequest,
@@ -410,7 +411,7 @@ async def parse(request: Request, body: ParseRequest) -> ParseResponse:
 @router.get("/sop/search", response_model=SopSearchResponse)
 async def sop_search(
     request: Request,
-    q: str = Query(min_length=1, description="An SOP question."),
+    q: str = Query(min_length=1, max_length=MAX_QUESTION_CHARS, description="An SOP question."),
     limit: int = Query(5, ge=1, le=20),
 ) -> SopSearchResponse:
     """Answer an SOP question with citations, or admit there is no answer."""

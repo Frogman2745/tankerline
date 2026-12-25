@@ -11,12 +11,15 @@ context that surrounded it. The caveat has to be in the payload.
 
 from __future__ import annotations
 
+import json
 import re
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from tankerline.api.app import create_app
+from tankerline.api.models import MAX_QUESTION_CHARS
 
 #: A seed that produces a solvable scenario, and one that genuinely has no lawful plan.
 SOLVABLE_SEED = 13
@@ -299,6 +302,30 @@ def test_an_unanswerable_question_admits_it(client) -> None:
 
 def test_an_empty_query_is_refused(client) -> None:
     assert client.get("/api/sop/search", params={"q": ""}).status_code == 422
+
+
+def test_a_question_over_the_limit_is_refused(client) -> None:
+    """Search time grows with the question, inside the event loop everyone else is waiting on."""
+    at_limit = client.get("/api/sop/search", params={"q": "x" * MAX_QUESTION_CHARS})
+    over = client.get("/api/sop/search", params={"q": "x" * (MAX_QUESTION_CHARS + 1)})
+    assert at_limit.status_code in (200, 503)  # 503 when the SOP corpus is not fetched
+    assert over.status_code == 422
+    assert str(MAX_QUESTION_CHARS) in str(over.json()["detail"])
+
+
+def test_the_page_stops_a_question_at_the_same_limit(client) -> None:
+    field = re.search(r'<input id="sop-q"[^>]*>', client.get("/").text)
+    assert field and f'maxlength="{MAX_QUESTION_CHARS}"' in field.group(0)
+
+
+def test_every_evaluation_question_fits_the_limit() -> None:
+    """A limit that refused a question we grade ourselves on would be too tight."""
+    path = Path(__file__).parents[1] / "evals" / "data" / "sop_questions.jsonl"
+    lines = path.read_text(encoding="utf-8").splitlines()
+    rows = [json.loads(line) for line in lines if line.strip()]
+    questions = [row["question"] for row in rows if "question" in row]
+    assert questions
+    assert max(map(len, questions)) <= MAX_QUESTION_CHARS
 
 
 # ------------------------------------------------------------------ meta / UI

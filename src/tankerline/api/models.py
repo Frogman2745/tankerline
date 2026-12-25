@@ -62,6 +62,11 @@ class ApprovalState(BaseModel):
 #: is milliseconds at this length and would not be at the 64 KiB the body limit allows.
 MAX_MESSAGE_CHARS = 2000
 
+#: Longest SOP question accepted, in characters. The page's search box stops at the same length.
+#: The search scores every word against every passage inside the event loop, so its time grows
+#: with the question: about 34 ms at this length, and 1.5 s at 16,000 characters.
+MAX_QUESTION_CHARS = 300
+
 
 class PlanRequest(BaseModel):
     """Ask for a plan, from either a supplied scenario or a generated one."""

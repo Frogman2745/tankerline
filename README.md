@@ -318,6 +318,7 @@ inherit public access by being forgotten.
 | Plan **seconds** per hour | — | **600** | `TANKERLINE_GLOBAL_SOLVE_SECONDS_PER_HOUR` |
 | Request body | **64 KiB** | — | `TANKERLINE_MAX_BODY_BYTES` |
 | Dispatcher message | **2,000 characters** | — | — |
+| SOP question | **300 characters** | — | — |
 
 A per-client limit bounds one caller and says nothing about a thousand of them, which is the
 whole difference between a private service and a public one — hence the global tier. The
@@ -871,6 +872,15 @@ new patterns were compared on every short clause built from their own vocabulary
 same reading each time. *Guarded by:*
 `test_pattern_provider_cost.py::test_a_padded_message_is_parsed_quickly`, the two
 `..._reads_every_clause_the_same_way` tests and `::test_a_message_over_the_limit_is_refused`.
+
+**A long question held up everyone else.** The SOP search scores each word of a question against
+every passage, inside the same event loop, and `/api/sop/search` had no limit on the question.
+On the real documents, 16,000 characters took 1.5 seconds. The time grows in step with the
+length, so this was a slowdown to repeat rather than a single fatal request. *What it changed:*
+a question is limited to 300 characters, over three times the longest one in the evaluation
+set, which takes about 34 ms at worst. *Guarded by:*
+`test_api.py::test_a_question_over_the_limit_is_refused` and
+`::test_every_evaluation_question_fits_the_limit`.
 
 **Paths that resolved beside the source.** Every resource path was `__file__`-relative,
 which works in a checkout and breaks the moment the package is installed — the wheel looked
