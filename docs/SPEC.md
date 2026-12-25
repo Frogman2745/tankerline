@@ -111,7 +111,7 @@ reranker.
 
 **What shipped, and why it differs.** BM25, a dense index and RRF were all built and
 measured against 21 labelled questions. The hybrid scored *worse* than BM25 alone (MRR
-0.575 against 0.773), because RRF weights a weak dense ranking equally with a strong
+0.606 against 0.773), because RRF weights a weak dense ranking equally with a strong
 lexical one. The default is therefore BM25, and a test asserts the default is whichever
 retriever measures best. See D-032.
 

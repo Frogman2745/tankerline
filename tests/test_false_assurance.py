@@ -29,13 +29,13 @@ from tankerline.run import run_allocation
 
 def test_the_federal_profile_refuses_to_load() -> None:
     with pytest.raises(ProfileNotImplementedError, match="NOT IMPLEMENTED"):
-        RuleSet.load(policy_profile=PolicyProfile.FEDERAL_PMS_505_2025)
+        RuleSet.load(policy_profile=PolicyProfile.FEDERAL_PMS_505_2026)
 
 
 def test_the_refusal_says_why_rather_than_blaming_the_file() -> None:
     """The old message sent a reader looking for a rule file that does not exist."""
     with pytest.raises(ProfileNotImplementedError) as caught:
-        RuleSet.load(policy_profile=PolicyProfile.FEDERAL_PMS_505_2025)
+        RuleSet.load(policy_profile=PolicyProfile.FEDERAL_PMS_505_2026)
 
     message = str(caught.value)
     assert "NOT IMPLEMENTED" in message
@@ -47,7 +47,7 @@ def test_no_federal_plan_can_be_produced_at_all() -> None:
     """The property that matters: not merely that loading fails, but that nothing
     downstream can produce a plan under this profile and call it anything."""
     scenario = generate_scenario(13).model_copy(
-        update={"jurisdiction_policy_profile": PolicyProfile.FEDERAL_PMS_505_2025}
+        update={"jurisdiction_policy_profile": PolicyProfile.FEDERAL_PMS_505_2026}
     )
     with pytest.raises(ProfileNotImplementedError):
         run_allocation(scenario)

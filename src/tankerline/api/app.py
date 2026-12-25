@@ -23,8 +23,9 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.responses import Response
 
@@ -108,6 +109,29 @@ class Services:
         return self._retriever
 
 
+#: How many problems a refusal lists, and how much of each. The default reply repeats every
+#: problem and everything that was sent: 64 KiB of empty records came back as 21 MB.
+MAX_ERRORS_LISTED = 5
+MAX_ERROR_TEXT = 200
+
+
+async def refuse_briefly(request: Request, error: RequestValidationError) -> JSONResponse:
+    """Say what was wrong with a request, in a short reply that never repeats the input."""
+    problems = error.errors()
+    detail = [
+        {
+            "loc": [part if isinstance(part, int) else str(part)[:80] for part in p["loc"][:6]],
+            "msg": str(p["msg"])[:MAX_ERROR_TEXT],
+            "type": p["type"],
+        }
+        for p in problems[:MAX_ERRORS_LISTED]
+    ]
+    if len(problems) > MAX_ERRORS_LISTED:
+        more = len(problems) - MAX_ERRORS_LISTED
+        detail.append({"loc": ["body"], "msg": f"and {more} more", "type": "truncated"})
+    return JSONResponse({"detail": detail}, status_code=422)
+
+
 def create_app() -> FastAPI:
     services = Services.build()
 
@@ -150,6 +174,7 @@ def create_app() -> FastAPI:
     )
 
     app.state.services = services
+    app.add_exception_handler(RequestValidationError, refuse_briefly)
 
     # Auth, rate limit and request budget, before anything reaches a route. Secure when
     # unconfigured: with no TANKERLINE_API_TOKEN the API answers loopback only, so a deploy

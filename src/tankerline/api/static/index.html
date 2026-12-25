@@ -122,7 +122,7 @@
       </label>
       <label class="tb-field tb-grow" for="message"><span class="tb-label">Dispatcher instruction
         <span class="hint">anything not understood is reported, never guessed</span></span>
-        <input id="message" type="text" placeholder="e.g. Hold SYN-AC-000, and keep SYN-AC-003 off SYN-INC-01.">
+        <input id="message" type="text" maxlength="2000" placeholder="e.g. Hold SYN-AC-000, and keep SYN-AC-003 off SYN-INC-01.">
       </label>
       <label class="checkbox tb-check" for="real-bases">
         <input id="real-bases" type="checkbox"> Real CISRM bases
@@ -248,7 +248,7 @@
     <h3>SOP lookup <span class="hint">answers carry a page citation, or admit there is none</span></h3>
     <div class="row">
       <label class="grow" for="sop-q">
-        <input id="sop-q" type="text" placeholder="e.g. Where can a VLAT reload?">
+        <input id="sop-q" type="text" maxlength="300" placeholder="e.g. Where can a VLAT reload?">
       </label>
       <button id="sop-btn" type="button">Search</button>
     </div>

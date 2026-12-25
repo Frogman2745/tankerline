@@ -1,7 +1,7 @@
 """Supervision reach is an endurance budget, not a radius.
 
 The parameter this replaced -- `max_response_radius_nm` for AIR_TACTICAL, LEAD_PLANE and
-ASM -- had no source. A full-text search of NWCG PMS 505 (135 pages) and CISRM 2026 (202
+ASM -- had no source. A full-text search of NWCG PMS 505 (134 pages) and CISRM 2026 (202
 pages) found no dispatch range limit for supervision aircraft. Every distance in PMS 505
 is Fire Traffic Area geometry around an incident: the 12 nm communication ring and 7 nm
 NoCom ring, the 7 nm suggested TFR radius. None limits how far a supervisor may be sent.

@@ -805,3 +805,107 @@ installed away from its checkout. CI proved the converse in the same run by catc
 undeclared `build` dependency that local runs had hidden. Each finds what the other
 cannot.
 
+---
+
+## D-044 — An IPv6 visitor is a /64, not an address
+
+**Decision.** The per-client limits key an IPv6 caller by the /64 network that holds its
+address. An IPv4 address written in IPv6 form (`::ffff:198.51.100.9`) is keyed as the IPv4
+address.
+
+**Alternatives.** One budget per address, as shipped; a wider prefix such as /56 or /48.
+
+**Why.** A /64 is the smallest network a provider assigns, so one home or one phone holds
+all of it. Per address, one person could use ten of their own addresses at 60 requests a
+minute each and fill the shared 600, which is the lockout the global ceiling exists to
+prevent. A wider prefix would close more of that, but providers assign /56 and /48 networks
+to whole buildings and businesses as well as to single subscribers, and it would put
+unrelated neighbours in one budget.
+
+**Cost.** A caller whose provider assigns a /56 or a /48 can still rotate through 256 or
+65,536 networks, as can anyone with many IPv4 addresses. The global ceiling caps the CPU
+such a caller can use, but filling it still locks everyone else out until the minute rolls. Closing it would need a reputation or challenge system, which a
+single-process demo does not have.
+
+
+---
+
+## D-045 — A dispatcher message is at most 2,000 characters
+
+**Decision.** `/api/parse` and `/api/plan` refuse a longer message with a 422, and the page's
+text box stops at the same length.
+
+**Alternatives.** No limit beyond the 64 KiB body; a tighter one such as 500.
+
+**Why.** The two patterns that took cubic time are fixed, but others still take time in
+proportion to the square of the message. At 2,000 characters the slowest message found took
+under 10 ms. At 64 KiB a square is large enough to stall the single event loop again, and a
+pattern added later could bring back worse. 2,000 is many times longer than any instruction in
+the evaluation set, so a real dispatcher should not meet it.
+
+**Cost.** A caller sending a long written briefing through the API must split it.
+
+---
+
+## D-046 — An SOP question is at most 300 characters
+
+**Decision.** `/api/sop/search` refuses a longer question with a 422, and the page's search box
+stops at the same length.
+
+**Alternatives.** The 2,000 characters of D-045; scoring each distinct word once; running the
+search in a thread.
+
+**Why.** The search runs inside the single event loop, and its time grows in step with the
+question. On the real corpus of 1,189 passages the slowest question found took about 34 ms at
+300 characters, 190 ms at 2,000 and 1.5 s at 16,000. The longest question in the evaluation set
+is 87 characters. Scoring distinct words once would help repeated words only, and a thread would
+not free the interpreter lock.
+
+**Cost.** Someone who pastes a paragraph must cut it down to the question.
+
+---
+
+## D-047 — The API plans generated boards only
+
+**Decision.** `/api/plan` and `/api/parse` take a `seed` and no longer accept a `scenario`. A
+refused request gets at most five problems back and none of its own input.
+
+**Alternatives.** Bounding every field and list of a supplied scenario; refusing it inside the
+route; allowing it only with a token.
+
+**Why.** The planner's cost depends on combinations of values in a scenario: reload time against
+the window, aircraft against sites, supervisors against incidents. Bounding each field would
+still leave combinations nobody had thought of. Refusing it inside the route is too late, because
+the framework has already validated the whole board: tested, that still took 1.8 s and sent 21 MB
+back. The page has never sent a scenario.
+
+**Cost.** A caller cannot plan their own board over HTTP. The library still can:
+`run_allocation` takes any scenario. If the API ever needs to again, it should be behind a token
+and with limits on the whole board, not on fields one at a time.
+
+---
+
+## D-048 — Move to the December 2026 edition of PMS 505
+
+**Decision.** The federal supervision standard is pinned to its December 2026 edition, as
+`NWCG_PMS_505_2026`. The December 2025 edition is no longer used.
+
+**Alternatives.** Building without the documents, which turns the SOP lookup off; hosting a copy
+of the old edition.
+
+**Why.** NWCG replaced the file at the same address on 2026-12-09, so the checksum refused it and
+no new image could be built. The two editions were compared word for word. The changes are
+editorial, except that the section on Firewatch helicopters is gone, which moves everything after
+p.66 back by one page. The cited passages on pp. 41 and 42 are unchanged apart from punctuation
+and capitals, and the multiple-start guidance moved from p.99 to p.98. The new text adds no wind
+limit by aircraft category and no dispatch distance for supervision aircraft, so the two "searched
+in full, none found" notes still hold. Every rule the planner enforces cites the CISRM, which has
+not changed. With the default search the
+citation evaluation scores the same as before; the hybrid and dense figures moved slightly and
+were updated.
+
+A test now checks what each cited PMS 505 page says. The old one checked only that the page
+existed, and would have passed with p.99 wrong.
+
+**Cost.** The address always serves the latest edition, so this will happen again. The comparison
+was made by an AI assistant; an SME spot-check of pp. 41, 42 and 98 is still pending.

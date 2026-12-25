@@ -15,12 +15,10 @@ adding a way to set it would be the wrong kind of convenient.
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 from tankerline.domain.plan import AllocationResult
-from tankerline.domain.scenario import Scenario
 from tankerline.nl.parser import ParseResult
 
 DISCLAIMER = (
@@ -57,15 +55,30 @@ class ApprovalState(BaseModel):
 # ------------------------------------------------------------------ requests
 
 
+#: Longest dispatcher message accepted, in characters. The page's text box stops at the same
+#: length. Some parsing rules still take time in proportion to the square of the message, which
+#: is milliseconds at this length and would not be at the 64 KiB the body limit allows.
+MAX_MESSAGE_CHARS = 2000
+
+#: Longest SOP question accepted, in characters. The page's search box stops at the same length.
+#: The search scores every word against every passage inside the event loop, so its time grows
+#: with the question: about 34 ms at this length, and 1.5 s at 16,000 characters.
+MAX_QUESTION_CHARS = 300
+
+
 class PlanRequest(BaseModel):
-    """Ask for a plan, from either a supplied scenario or a generated one."""
+    """Ask for a plan of a generated scenario.
+
+    A caller cannot supply a scenario of their own. The domain model allows values that are
+    harmless in our own boards and ruinous in a stranger's: a negative reload time once made
+    one 1 KB request build millions of sorties. Leaving the field out, rather than checking it
+    in the route, means a supplied board is refused before any of it is read (D-047).
+    """
 
     model_config = ConfigDict(extra="forbid")
 
-    scenario: Scenario | None = None
-
-    #: Generate a reproducible synthetic scenario instead of supplying one.
-    seed: int | None = None
+    #: Which reproducible synthetic scenario to plan.
+    seed: int
     use_real_bases: bool = Field(
         default=False,
         description=(
@@ -76,30 +89,17 @@ class PlanRequest(BaseModel):
 
     #: Optional dispatcher prose, parsed into constraints and applied before solving.
     #: Constraints that fail validation are reported, never silently applied.
-    dispatcher_message: str | None = None
-
-    @model_validator(mode="after")
-    def _exactly_one_source(self) -> Self:
-        if (self.scenario is None) == (self.seed is None):
-            raise ValueError("supply exactly one of 'scenario' or 'seed'")
-        return self
+    dispatcher_message: str | None = Field(default=None, max_length=MAX_MESSAGE_CHARS)
 
 
 class ParseRequest(BaseModel):
-    """Parse dispatcher prose against a scenario's vocabulary."""
+    """Parse dispatcher prose against a generated scenario's vocabulary."""
 
     model_config = ConfigDict(extra="forbid")
 
-    message: str = Field(min_length=1)
-    scenario: Scenario | None = None
-    seed: int | None = None
+    message: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
+    seed: int
     use_real_bases: bool = False
-
-    @model_validator(mode="after")
-    def _exactly_one_source(self) -> Self:
-        if (self.scenario is None) == (self.seed is None):
-            raise ValueError("supply exactly one of 'scenario' or 'seed'")
-        return self
 
 
 # ------------------------------------------------------------------ responses

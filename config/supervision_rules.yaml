@@ -22,7 +22,7 @@
 #   branch, not a relaxation of this one.
 #
 # PROFILE FENCING
-#   Every rule names its policy_profile. The federal profile (NWCG_PMS_505_2025) treats
+#   Every rule names its policy_profile. The federal profile (NWCG_PMS_505_2026) treats
 #   congested-area operations differently -- it lists ASM/LPIL as ordered and ATGS/ASM as
 #   required, where California orders Lead/ATCO/ASM with ATGS as a permitted fallback.
 #   California's fallback must never be applied federally, so the federal profile is
@@ -188,7 +188,7 @@ rules:
     trigger:
       kind: LEVEL_2_SEAT_WITH_OTHER_TACTICAL
       threshold: 2
-      # This row counts TACTICAL aircraft, not aircraft. NWCG_PMS_505_2025 distinguishes
+      # This row counts TACTICAL aircraft, not aircraft. NWCG_PMS_505_2026 distinguishes
       # aerial supervision resources from tactical resources, giving helicopters,
       # airtankers and water scoopers as examples of the latter -- so a supervisor does
       # NOT count here, unlike the general three-or-more rule above. Without this

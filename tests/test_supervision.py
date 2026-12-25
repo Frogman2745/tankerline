@@ -178,7 +178,7 @@ def test_grouped_supervisor_only_covers_its_own_group() -> None:
 def test_a_rule_file_will_not_load_under_a_different_profile() -> None:
     """California's fallback must never be applied federally."""
     with pytest.raises(ValueError, match="not portable between jurisdictions"):
-        RuleSet.load(policy_profile=PolicyProfile.FEDERAL_PMS_505_2025)
+        RuleSet.load(policy_profile=PolicyProfile.FEDERAL_PMS_505_2026)
 
 
 def test_role_satisfaction_default_matches_the_rule_file(ruleset: RuleSet) -> None:

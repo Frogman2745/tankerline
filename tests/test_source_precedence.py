@@ -23,7 +23,7 @@ from tankerline.sop.precedence import (
 )
 
 GOVERNS = "CA_CISRM_2026"
-YIELDS = "NWCG_PMS_505_2025"
+YIELDS = "NWCG_PMS_505_2026"
 
 
 @dataclass(frozen=True)

@@ -258,7 +258,7 @@ Public sources and synthetic data only. No internal agency material of any kind.
 | Source | Status |
 |---|---|
 | `CA_CISRM_2026` — 2026 California Interagency Standards for Resource Mobilization | **Verified** by project SME, 2026-09-23 |
-| `NWCG_PMS_505_2025` — NWCG Standards for Aerial Supervision | **Verified** by project SME, 2026-09-23 |
+| `NWCG_PMS_505_2026` — NWCG Standards for Aerial Supervision, December 2026 | **Verified** against the text by an AI assistant, 2026-12-25; SME spot-check pending |
 | `FAA_NASR_APT_BASE_2026_09_03` — FAA 28-Day NASR airport data | **Verified** by project SME, 2026-09-23 |
 | `NIFC_RED_BOOK_2026` | **UNVERIFIED** — confirm page |
 | `NWCG_S270_HELICOPTER_OPERATIONS` | **UNVERIFIED** — confirm page |
@@ -270,7 +270,7 @@ entries record who verified them so a transcription is never mistaken for an ind
 reading.
 
 The CISRM and PMS 505 PDFs are fetched by `scripts/fetch_sources.py` and not
-committed — public-domain works of government, but 5.5 MB of source document does not
+committed — public-domain works of government, but 5 MB of source document does not
 belong in a repository. Every supervision rule's citation is checked against them.
 
 Base coordinates come from the FAA NASR `APT_BASE` dataset (effective 2026-09-03) via
@@ -317,13 +317,18 @@ inherit public access by being forgotten.
 | Plan solves per hour | **120** | — | `TANKERLINE_PLANS_PER_HOUR` |
 | Plan **seconds** per hour | — | **600** | `TANKERLINE_GLOBAL_SOLVE_SECONDS_PER_HOUR` |
 | Request body | **64 KiB** | — | `TANKERLINE_MAX_BODY_BYTES` |
+| Dispatcher message | **2,000 characters** | — | — |
+| SOP question | **300 characters** | — | — |
 
 A per-client limit bounds one caller and says nothing about a thousand of them, which is the
 whole difference between a private service and a public one — hence the global tier. The
 global plan budget is denominated in **seconds of work, not solves**, because a solve is not
 a fixed unit: a six-fire board costs several times a three-fire one, and counting solves
 would advertise a bound the next scenario generator could quietly multiply. It is charged
-after each request with the time it actually took, not reserved up front against a guess.
+after each request with the time it actually took, not reserved up front against a guess,
+and the clock starts once the whole request body has arrived, so a slow upload costs the
+caller their own wait rather than everybody's planning time. The 64 KiB body limit is
+counted as the bytes arrive as well as checked against the declared length.
 
 **Hitting a per-client limit returns `429` with `Retry-After`.** You asked for too much;
 slow down.
@@ -332,7 +337,8 @@ slow down.
 slowing down will not help — the instance is saturated. Collapsing both into 429 would tell
 a well-behaved caller to throttle itself when throttling changes nothing. The global check
 runs *first*, so a well-behaved client is not charged its own allowance to discover that
-somebody else filled the service.
+somebody else filled the service. The global minute is *charged* last, and only for a request
+that is let through, so a caller refused for its own rate cannot spend everybody else's.
 
 **Running out of planning time does not take the page down.** The solve budget gates
 `/api/plan` only; `/api/meta`, `/api/scenario`, the SOP lookup and every static asset keep
@@ -369,7 +375,12 @@ limit to 429 on purpose, refused every visitor for a minute four times a day. Th
 `TANKERLINE_CLIENT_IP_HEADER=fly-client-ip`, set **only** in `fly.toml`: Fly's proxy sets
 that header itself and the machine is reachable only through it. It is off by default, so
 everywhere else the header is as forgeable as any other and buys nothing. A malformed value
-falls back to the peer address rather than minting an empty budget.
+falls back to the peer address rather than minting an empty budget. An IPv6 visitor is
+keyed by their **/64**, not their address: a /64 is what one home or phone is given, so
+keying per address let one person rotate through their own network and fill the shared
+ceiling. A provider that hands out a /56 or /48 still lets a determined caller rotate
+networks and fill the global ceiling, which caps the CPU they can use but locks everyone
+else out while it is full (D-044).
 
 **The counters live in one process's memory.** Correct for the single-container deployment
 described here and **wrong behind a multi-replica load balancer**, where each replica would
@@ -607,7 +618,7 @@ protecting, and nothing in this repository qualifies its author to set them.
 - **No density-altitude or load-calculation payload derivation.**
 - **No scoopers, foam or gel.** Present as enum values only, deliberately unmodelled.
 - **No fuel or maintenance siting.** Site types exist; no constraints use them.
-- **Only the California profile.** `FEDERAL_PMS_505_2025` is declared and deliberately
+- **Only the California profile.** `FEDERAL_PMS_505_2026` is declared and deliberately
   refuses to load — its congested-area handling differs materially, and approximating one
   jurisdiction with another would produce plausible, wrong, confident output.
 
@@ -688,16 +699,16 @@ take.*
 | retriever | page@1 | page@5 | MRR | support@1 |
 |---|---|---|---|---|
 | **BM25** *(default)* | **81.0%** | **100%** | **0.873** | **90.5%** |
-| hybrid RRF | 61.9% | 90.5% | 0.716 | 76.2% |
-| dense (LSA) | 38.1% | 61.9% | 0.454 | 61.9% |
+| hybrid RRF | 61.9% | 90.5% | 0.726 | 76.2% |
+| dense (LSA) | 38.1% | 71.4% | 0.494 | 61.9% |
 
 Without jurisdiction precedence, which is the raw-index path the old figures reported:
 
 | retriever | page@1 | page@5 | MRR | support@1 |
 |---|---|---|---|---|
 | BM25 | 66.7% | 90.5% | 0.773 | 85.7% |
-| hybrid RRF | 47.6% | 66.7% | 0.575 | 71.4% |
-| dense (LSA) | 23.8% | 57.1% | 0.354 | 47.6% |
+| hybrid RRF | 52.4% | 71.4% | 0.606 | 71.4% |
+| dense (LSA) | 23.8% | 57.1% | 0.365 | 47.6% |
 
 Precedence helps every retriever, which is the better evidence that it is a real effect
 and not a fit to BM25's particular failures.
@@ -824,6 +835,62 @@ fixed random seed does not fix this — with a portfolio of workers, ties are br
 whichever worker finishes first. *What it changed:* `num_workers: 1`. The plan is now
 reproducible, and it also got about three times faster (16.3 ms → 5.1 ms), because the
 portfolio was spending its parallelism racing itself.
+
+**One caller could lock everybody out.** The shared per-minute counter was charged before the
+per-client check, so a request refused for its own caller's rate still spent a slot that
+belonged to everyone. One address sending 600 requests in a minute was refused 540 times and
+left every other visitor a `503` until the minute rolled. *What it changed:* the global tier
+is still checked first, and is charged only once a request has passed every limit.
+*Guarded by:*
+`test_api_limits.py::test_one_caller_over_its_own_limit_cannot_lock_everyone_else_out` and
+`::test_plans_refused_for_the_hourly_budget_do_not_spend_the_shared_rate`.
+
+**A slow upload spent everyone's planning time.** The plan clock started before the request
+body was read, so the time a caller took to upload was charged to the shared hour of
+planning. Ten plans each trickled in over a minute used all 600 seconds, and nobody could
+plan for the rest of the hour. The same code read the 64 KiB limit only from the declared
+`Content-Length`, so a chunked upload, which declares none, was never measured. *What it
+changed:* the guard reads the whole body first, counting bytes as they arrive, and starts
+the clock after. *Guarded by:*
+`test_api_limits.py::test_a_slow_upload_is_not_charged_as_planning_time` and
+`::test_a_body_without_a_declared_length_is_still_held_to_the_size_limit`.
+
+**One person could be many visitors over IPv6.** Each IPv6 address had its own budget, so
+ten addresses from one subscriber's /64 at 60 a minute each filled the shared 600.
+*What it changed:* IPv6 callers are keyed by their /64, and an IPv4 address written in IPv6
+form is the IPv4 address. *Guarded by:*
+`test_api_limits.py::test_addresses_in_one_ipv6_network_share_one_budget` and
+`::test_an_ipv4_address_written_as_ipv6_is_still_the_same_visitor`.
+
+**One message could stop the whole service.** Two of the offline parser's patterns took time in
+proportion to the cube of the message length, and the parser runs inside the one event loop
+that also serves the page and the health check. A message of "a to" and 1,000 spaces took
+0.7 seconds, 2,000 took 5.6, and the 64 KiB body limit allowed one that would have run for
+more than a day. No rate limit helps against a single request. *What it changed:* both
+patterns now read the message once, and a message is limited to 2,000 characters. The old and
+new patterns were compared on every short clause built from their own vocabulary and gave the
+same reading each time. *Guarded by:*
+`test_pattern_provider_cost.py::test_a_padded_message_is_parsed_quickly`, the two
+`..._reads_every_clause_the_same_way` tests and `::test_a_message_over_the_limit_is_refused`.
+
+**A long question held up everyone else.** The SOP search scores each word of a question against
+every passage, inside the same event loop, and `/api/sop/search` had no limit on the question.
+On the real documents, 16,000 characters took 1.5 seconds. The time grows in step with the
+length, so this was a slowdown to repeat rather than a single fatal request. *What it changed:*
+a question is limited to 300 characters, over three times the longest one in the evaluation
+set, which takes about 34 ms at worst. *Guarded by:*
+`test_api.py::test_a_question_over_the_limit_is_refused` and
+`::test_every_evaluation_question_fits_the_limit`.
+
+**The API planned any board a stranger sent.** `/api/plan` and `/api/parse` accepted a whole
+scenario, and the domain model allows values that are harmless in our own boards and ruinous in
+a stranger's. A negative reload time in a 1 KB request made 2.3 million sorties in a scaled-down
+test, and the full-size version would have run the machine out of memory. 21,000 empty aircraft
+took 1.8 seconds to refuse, with a 21 MB reply. *What it changed:* boards come from a seed only,
+which is all the page ever used, and a refusal lists at most five problems and never repeats
+what was sent. *Guarded by:* `test_api.py::test_a_supplied_scenario_is_refused`,
+`::test_a_flood_of_bad_records_gets_a_short_answer` and
+`::test_a_refusal_does_not_repeat_what_was_sent`.
 
 **Paths that resolved beside the source.** Every resource path was `__file__`-relative,
 which works in a checkout and breaks the moment the package is installed — the wheel looked

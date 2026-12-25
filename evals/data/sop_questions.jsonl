@@ -19,4 +19,4 @@
 {"id": "q-mobile-retardant", "question": "What is a mobile retardant base?", "source_id": "CA_CISRM_2026", "pages": [98], "support_anchor": "Mobile Retardant", "category": "bases"}
 {"id": "q-airtanker-bases", "question": "Which airtanker bases are listed and which aircraft are approved at them?", "source_id": "CA_CISRM_2026", "pages": [107], "support_anchor": "Reload", "category": "bases"}
 {"id": "q-maffs-bases", "question": "Which bases are MAFFS operating bases?", "source_id": "CA_CISRM_2026", "pages": [108], "support_anchor": "MAFFS", "category": "bases"}
-{"id": "q-atgs-multiple-fires", "question": "What are the ATGS responsibilities during multiple fire starts?", "source_id": "NWCG_PMS_505_2025", "pages": [99], "support_anchor": "ATGS", "category": "supervision"}
+{"id": "q-atgs-multiple-fires", "question": "What are the ATGS responsibilities during multiple fire starts?", "source_id": "NWCG_PMS_505_2026", "pages": [98], "support_anchor": "ATGS", "category": "supervision"}

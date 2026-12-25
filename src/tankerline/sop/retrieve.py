@@ -5,8 +5,8 @@ and all of it is measured, and the measurement says something inconvenient:
 
     retriever      page@1   page@5    MRR    support@1
     BM25            66.7%    90.5%   0.773      85.7%
-    dense (LSA)     23.8%    57.1%   0.354      47.6%
-    hybrid RRF      47.6%    66.7%   0.575      71.4%
+    dense (LSA)     23.8%    57.1%   0.365      47.6%
+    hybrid RRF      52.4%    71.4%   0.606      71.4%
 
 The hybrid is *worse than BM25 alone*. Reciprocal rank fusion weights both rankings
 equally, so a weak dense ranking does not merely fail to help -- it actively pulls correct
@@ -17,7 +17,7 @@ would be shipping a measured regression, and the eval exists precisely to catch 
 
 The right reading is not "hybrid retrieval does not work". It is that the *offline* dense
 index is a placeholder, exactly as ``PatternProvider`` is in Phase 1: latent semantic
-analysis over 1,189 chunks is a weak stand-in for an embedding model. The ``Embedder``
+analysis over 1,186 chunks is a weak stand-in for an embedding model. The ``Embedder``
 protocol is the swap point, and when a real one is plugged in this default should be
 revisited -- by re-running the eval, not by assuming.
 
@@ -36,7 +36,7 @@ from tankerline.sop.index import BM25Index, DenseIndex, Embedder, Hit, HybridInd
 from tankerline.sop.precedence import SourcePrecedence, default_precedence
 
 #: Documents indexed by default.
-DEFAULT_SOURCES = ("CA_CISRM_2026", "NWCG_PMS_505_2025")
+DEFAULT_SOURCES = ("CA_CISRM_2026", "NWCG_PMS_505_2026")
 
 
 class RetrievalMode(StrEnum):

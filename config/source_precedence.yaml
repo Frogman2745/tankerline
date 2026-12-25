@@ -28,7 +28,7 @@ rules:
       California standard governs within California.
     governs: CA_CISRM_2026
     yields_to:
-      - NWCG_PMS_505_2025
+      - NWCG_PMS_505_2026
     jurisdiction: California
     enabled: true
 
@@ -61,7 +61,7 @@ rules:
         TODO(SME): §9 orders SOURCES, not search results. Confirm that extending it to
         retrieval ranking is what you intend, and whether any subject is carved out. One question in the citation eval
         (q-atgs-multiple-fires, ATGS responsibilities during multiple fire starts) is
-        answered by PMS 505 p.99 rather than by the CISRM. This rule does not cost it
+        answered by PMS 505 p.98 rather than by the CISRM. This rule does not cost it
         anything at the default retrieval limit, but costs it two ranks from limit 15
         upward. If there are more subjects like that, they belong here as exceptions.
 

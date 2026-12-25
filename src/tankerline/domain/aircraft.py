@@ -100,7 +100,7 @@ class Aircraft(Provenanced):
     def is_supervision_only(self) -> bool:
         """True for aircraft whose purpose is supervision rather than delivery.
 
-        Per NWCG_PMS_505_2025, supervision resources are distinct from tactical resources.
+        Per NWCG_PMS_505_2026, supervision resources are distinct from tactical resources.
         These aircraft count toward the general three-or-more-aircraft rule but never as
         "other tactical aircraft" for the Level 2 SEAT rule.
         """
@@ -108,7 +108,7 @@ class Aircraft(Provenanced):
 
     @property
     def is_tactical_resource(self) -> bool:
-        """True for helicopters, airtankers and scoopers (NWCG_PMS_505_2025)."""
+        """True for helicopters, airtankers and scoopers (NWCG_PMS_505_2026)."""
         return self.aircraft_category in TACTICAL_CATEGORIES
 
     @property

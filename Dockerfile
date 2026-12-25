@@ -3,7 +3,7 @@
 # Two-stage build. The wheel is built once and installed into a slim runtime that carries
 # no compiler and no build tooling.
 #
-# The SOP corpus (CISRM and PMS 505 PDFs, ~5.5 MB) is fetched at build time only when
+# The SOP corpus (CISRM and PMS 505 PDFs, ~5 MB) is fetched at build time only when
 # FETCH_SOP=true. Without it the service starts normally and the /api/sop/search endpoint
 # reports 503 with instructions — a missing corpus degrades one endpoint rather than
 # preventing the service from running.

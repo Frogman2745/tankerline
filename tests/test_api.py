@@ -11,12 +11,15 @@ context that surrounded it. The caveat has to be in the payload.
 
 from __future__ import annotations
 
+import json
 import re
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from tankerline.api.app import create_app
+from tankerline.api.models import MAX_QUESTION_CHARS
 
 #: A seed that produces a solvable scenario, and one that genuinely has no lawful plan.
 SOLVABLE_SEED = 13
@@ -165,30 +168,54 @@ def test_the_same_seed_gives_the_same_plan(client) -> None:
     )
 
 
-def test_a_scenario_and_a_seed_together_are_refused(client) -> None:
-    response = client.post(
-        "/api/plan", json={"seed": 1, "scenario": None, "dispatcher_message": None}
-    )
-    assert response.status_code == 200  # seed alone is fine
+@pytest.mark.parametrize("path", ["/api/plan", "/api/parse"])
+def test_a_supplied_scenario_is_refused(client, path: str) -> None:
+    """Boards come from a seed. A caller's own board could name costs nothing here bounds."""
+    board = client.get(f"/api/scenario/{SOLVABLE_SEED}").json()
+    message = {"message": "Hold it."} if path == "/api/parse" else {}
+    for body in ({"scenario": board}, {"seed": SOLVABLE_SEED, "scenario": board}):
+        response = client.post(path, json=body | message)
+        assert response.status_code == 422
+        assert "scenario" in str(response.json()["detail"])
 
-    body = client.get(f"/api/scenario/{SOLVABLE_SEED}").json()
-    both = client.post("/api/plan", json={"seed": 1, "scenario": body})
-    assert both.status_code == 422
+
+def test_a_flood_of_bad_records_gets_a_short_answer(client) -> None:
+    """21,000 empty aircraft once took 1.8 s to refuse, with a 21 MB reply."""
+    flood = {"message": "a", "scenario": {"aircraft": [{}] * 21_000}}
+    response = client.post("/api/parse", json=flood)
+    assert response.status_code == 422
+    assert len(response.content) < 5_000
 
 
-def test_neither_a_scenario_nor_a_seed_is_refused(client) -> None:
+def test_many_unknown_fields_get_a_short_answer(client) -> None:
+    body = {"seed": SOLVABLE_SEED} | {f"k{n}": 0 for n in range(5_000)}
+    response = client.post("/api/plan", json=body)
+    assert response.status_code == 422
+    assert len(response.content) < 5_000
+    assert "more" in str(response.json()["detail"])
+
+
+def test_a_refusal_does_not_repeat_what_was_sent(client) -> None:
+    response = client.post("/api/plan", json={"seed": "<b>not a number</b>", "x" * 9_000: 1})
+    assert response.status_code == 422
+    assert "not a number" not in response.text
+    assert len(response.content) < 5_000
+
+
+def test_a_seed_that_is_not_a_number_is_refused(client) -> None:
+    """NaN is not JSON, but Python's reader accepts it, and echoing it back used to fail."""
+    headers = {"content-type": "application/json"}
+    response = client.post("/api/plan", content='{"seed": NaN}', headers=headers)
+    assert response.status_code == 422
+
+
+def test_a_missing_seed_is_refused(client) -> None:
     assert client.post("/api/plan", json={}).status_code == 422
+    assert client.post("/api/parse", json={"message": "Hold it."}).status_code == 422
 
 
 def test_an_out_of_range_seed_is_refused(client) -> None:
     assert client.post("/api/plan", json={"seed": -1}).status_code == 422
-
-
-def test_a_supplied_scenario_is_planned(client) -> None:
-    scenario = client.get(f"/api/scenario/{SOLVABLE_SEED}").json()
-    response = client.post("/api/plan", json={"scenario": scenario})
-    assert response.status_code == 200
-    assert response.json()["scenario_id"] == scenario["scenario_id"]
 
 
 # ------------------------------------------------------------------ prose to plan
@@ -299,6 +326,30 @@ def test_an_unanswerable_question_admits_it(client) -> None:
 
 def test_an_empty_query_is_refused(client) -> None:
     assert client.get("/api/sop/search", params={"q": ""}).status_code == 422
+
+
+def test_a_question_over_the_limit_is_refused(client) -> None:
+    """Search time grows with the question, inside the event loop everyone else is waiting on."""
+    at_limit = client.get("/api/sop/search", params={"q": "x" * MAX_QUESTION_CHARS})
+    over = client.get("/api/sop/search", params={"q": "x" * (MAX_QUESTION_CHARS + 1)})
+    assert at_limit.status_code in (200, 503)  # 503 when the SOP corpus is not fetched
+    assert over.status_code == 422
+    assert str(MAX_QUESTION_CHARS) in str(over.json()["detail"])
+
+
+def test_the_page_stops_a_question_at_the_same_limit(client) -> None:
+    field = re.search(r'<input id="sop-q"[^>]*>', client.get("/").text)
+    assert field and f'maxlength="{MAX_QUESTION_CHARS}"' in field.group(0)
+
+
+def test_every_evaluation_question_fits_the_limit() -> None:
+    """A limit that refused a question we grade ourselves on would be too tight."""
+    path = Path(__file__).parents[1] / "evals" / "data" / "sop_questions.jsonl"
+    lines = path.read_text(encoding="utf-8").splitlines()
+    rows = [json.loads(line) for line in lines if line.strip()]
+    questions = [row["question"] for row in rows if "question" in row]
+    assert questions
+    assert max(map(len, questions)) <= MAX_QUESTION_CHARS
 
 
 # ------------------------------------------------------------------ meta / UI

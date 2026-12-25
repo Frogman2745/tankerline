@@ -13,6 +13,7 @@ from fastapi import APIRouter, HTTPException, Path, Query, Request
 
 from tankerline import __version__
 from tankerline.api.models import (
+    MAX_QUESTION_CHARS,
     Citation,
     MetaResponse,
     ParseRequest,
@@ -46,14 +47,8 @@ def _services(request: Request):
     return request.app.state.services
 
 
-def _resolve_scenario(
-    scenario: Scenario | None, seed: int | None, use_real_bases: bool
-) -> Scenario:
+def _resolve_scenario(seed: int, use_real_bases: bool) -> Scenario:
     """Build the scenario a request refers to."""
-    if scenario is not None:
-        return scenario
-
-    assert seed is not None
     if not 0 <= seed <= MAX_SEED:
         raise HTTPException(422, f"seed must be between 0 and {MAX_SEED}")
 
@@ -144,7 +139,7 @@ async def scenario(
     use_real_bases: bool = Query(False),
 ) -> Scenario:
     """A reproducible synthetic scenario. The same seed always yields the same board."""
-    return _resolve_scenario(None, seed, use_real_bases)
+    return _resolve_scenario(seed, use_real_bases)
 
 
 # ------------------------------------------------------------------ planning
@@ -159,7 +154,7 @@ async def plan(request: Request, body: PlanRequest) -> PlanResponse:
     because a silently dropped instruction is one the dispatcher believes was understood.
     """
     services = _services(request)
-    scenario = _resolve_scenario(body.scenario, body.seed, body.use_real_bases)
+    scenario = _resolve_scenario(body.seed, body.use_real_bases)
 
     parse_result = None
     if body.dispatcher_message:
@@ -395,7 +390,7 @@ async def parse(request: Request, body: ParseRequest) -> ParseResponse:
     one, so no message can make this endpoint allocate an aircraft.
     """
     services = _services(request)
-    scenario = _resolve_scenario(body.scenario, body.seed, body.use_real_bases)
+    scenario = _resolve_scenario(body.seed, body.use_real_bases)
 
     parser = ConstraintParser(PatternProvider(), services.params)
     return ParseResponse(
@@ -410,7 +405,7 @@ async def parse(request: Request, body: ParseRequest) -> ParseResponse:
 @router.get("/sop/search", response_model=SopSearchResponse)
 async def sop_search(
     request: Request,
-    q: str = Query(min_length=1, description="An SOP question."),
+    q: str = Query(min_length=1, max_length=MAX_QUESTION_CHARS, description="An SOP question."),
     limit: int = Query(5, ge=1, le=20),
 ) -> SopSearchResponse:
     """Answer an SOP question with citations, or admit there is no answer."""
