@@ -882,6 +882,16 @@ set, which takes about 34 ms at worst. *Guarded by:*
 `test_api.py::test_a_question_over_the_limit_is_refused` and
 `::test_every_evaluation_question_fits_the_limit`.
 
+**The API planned any board a stranger sent.** `/api/plan` and `/api/parse` accepted a whole
+scenario, and the domain model allows values that are harmless in our own boards and ruinous in
+a stranger's. A negative reload time in a 1 KB request made 2.3 million sorties in a scaled-down
+test, and the full-size version would have run the machine out of memory. 21,000 empty aircraft
+took 1.8 seconds to refuse, with a 21 MB reply. *What it changed:* boards come from a seed only,
+which is all the page ever used, and a refusal lists at most five problems and never repeats
+what was sent. *Guarded by:* `test_api.py::test_a_supplied_scenario_is_refused`,
+`::test_a_flood_of_bad_records_gets_a_short_answer` and
+`::test_a_refusal_does_not_repeat_what_was_sent`.
+
 **Paths that resolved beside the source.** Every resource path was `__file__`-relative,
 which works in a checkout and breaks the moment the package is installed — the wheel looked
 for `config/ops_parameters.yaml` inside `site-packages`. Found by installing into a clean

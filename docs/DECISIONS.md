@@ -862,3 +862,23 @@ is 87 characters. Scoring distinct words once would help repeated words only, an
 not free the interpreter lock.
 
 **Cost.** Someone who pastes a paragraph must cut it down to the question.
+
+---
+
+## D-047 — The API plans generated boards only
+
+**Decision.** `/api/plan` and `/api/parse` take a `seed` and no longer accept a `scenario`. A
+refused request gets at most five problems back and none of its own input.
+
+**Alternatives.** Bounding every field and list of a supplied scenario; refusing it inside the
+route; allowing it only with a token.
+
+**Why.** The planner's cost depends on combinations of values in a scenario: reload time against
+the window, aircraft against sites, supervisors against incidents. Bounding each field would
+still leave combinations nobody had thought of. Refusing it inside the route is too late, because
+the framework has already validated the whole board: tested, that still took 1.8 s and sent 21 MB
+back. The page has never sent a scenario.
+
+**Cost.** A caller cannot plan their own board over HTTP. The library still can:
+`run_allocation` takes any scenario. If the API ever needs to again, it should be behind a token
+and with limits on the whole board, not on fields one at a time.

@@ -47,14 +47,8 @@ def _services(request: Request):
     return request.app.state.services
 
 
-def _resolve_scenario(
-    scenario: Scenario | None, seed: int | None, use_real_bases: bool
-) -> Scenario:
+def _resolve_scenario(seed: int, use_real_bases: bool) -> Scenario:
     """Build the scenario a request refers to."""
-    if scenario is not None:
-        return scenario
-
-    assert seed is not None
     if not 0 <= seed <= MAX_SEED:
         raise HTTPException(422, f"seed must be between 0 and {MAX_SEED}")
 
@@ -145,7 +139,7 @@ async def scenario(
     use_real_bases: bool = Query(False),
 ) -> Scenario:
     """A reproducible synthetic scenario. The same seed always yields the same board."""
-    return _resolve_scenario(None, seed, use_real_bases)
+    return _resolve_scenario(seed, use_real_bases)
 
 
 # ------------------------------------------------------------------ planning
@@ -160,7 +154,7 @@ async def plan(request: Request, body: PlanRequest) -> PlanResponse:
     because a silently dropped instruction is one the dispatcher believes was understood.
     """
     services = _services(request)
-    scenario = _resolve_scenario(body.scenario, body.seed, body.use_real_bases)
+    scenario = _resolve_scenario(body.seed, body.use_real_bases)
 
     parse_result = None
     if body.dispatcher_message:
@@ -396,7 +390,7 @@ async def parse(request: Request, body: ParseRequest) -> ParseResponse:
     one, so no message can make this endpoint allocate an aircraft.
     """
     services = _services(request)
-    scenario = _resolve_scenario(body.scenario, body.seed, body.use_real_bases)
+    scenario = _resolve_scenario(body.seed, body.use_real_bases)
 
     parser = ConstraintParser(PatternProvider(), services.params)
     return ParseResponse(
