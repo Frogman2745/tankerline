@@ -15,6 +15,7 @@ use, rather than an open one.
 
 from __future__ import annotations
 
+import asyncio
 import hmac
 import ipaddress
 import logging
@@ -142,6 +143,11 @@ class Limits:
     #: Largest request body accepted, in bytes.
     max_body_bytes: int
 
+    #: Seconds a caller has to send the whole body. Every real request here is under 3 KB, so
+    #: this is generous for a phone and short for somebody holding the connection on purpose.
+    #: Each one held is a slot in Fly's concurrency limit that nobody else can use.
+    max_body_seconds: int = 5
+
     #: A request header that carries the real client address, set by a proxy the platform
     #: guarantees -- `fly-client-ip` on Fly.io. OFF BY DEFAULT, and it has to be.
     #:
@@ -174,6 +180,7 @@ class Limits:
                 _int_env("TANKERLINE_GLOBAL_SOLVE_SECONDS_PER_HOUR", 600)
             ),
             max_body_bytes=_int_env("TANKERLINE_MAX_BODY_BYTES", 64 * 1024),
+            max_body_seconds=_int_env("TANKERLINE_MAX_BODY_SECONDS", 5),
             client_ip_header=(
                 os.environ.get("TANKERLINE_CLIENT_IP_HEADER", "").strip().lower() or None
             ),
@@ -207,6 +214,7 @@ class Limits:
             "requests_per_minute_all_clients": self.global_per_minute,
             "plan_seconds_per_hour_all_clients": int(self.global_solve_seconds_per_hour),
             "max_request_bytes": self.max_body_bytes,
+            "max_request_seconds": self.max_body_seconds,
             "on_per_client_limit": "429 with Retry-After",
             "on_global_limit": "503 with Retry-After",
         }
@@ -467,6 +475,19 @@ def _too_large(limit: int) -> JSONResponse:
     )
 
 
+def _too_slow(limit: int) -> JSONResponse:
+    """Refuse a body that did not arrive in time, and hang up.
+
+    Closing matters as much as refusing: the server would otherwise keep the connection open
+    for the rest of a body that is never coming.
+    """
+    return JSONResponse(
+        {"detail": f"Request body did not arrive within {limit} seconds."},
+        status_code=408,
+        headers={"Connection": "close"},
+    )
+
+
 class GuardMiddleware:
     """Auth, then size, then rate, then budget. In that order, and refusing early.
 
@@ -507,17 +528,27 @@ class GuardMiddleware:
         # and was never measured. And the plan clock started before the body was read, so a
         # caller who uploaded slowly spent the hour's planning budget on waiting: ten
         # minute-long uploads refused planning to everyone. Reading here fixes both.
+        #
+        # ONE DEADLINE FOR THE WHOLE BODY, not a pause limit per piece, or a byte every few
+        # seconds would hold the connection for as long as the caller liked.
         body = bytearray()
-        while True:
-            message = await receive()
-            if message["type"] == "http.disconnect":
-                return
-            body += message.get("body", b"")
-            if len(body) > self._limits.max_body_bytes:
-                await _too_large(self._limits.max_body_bytes)(scope, receive, send)
-                return
-            if not message.get("more_body", False):
-                break
+        try:
+            async with asyncio.timeout(self._limits.max_body_seconds):
+                while True:
+                    message = await receive()
+                    if message["type"] == "http.disconnect":
+                        return
+                    body += message.get("body", b"")
+                    if len(body) > self._limits.max_body_bytes:
+                        break
+                    if not message.get("more_body", False):
+                        break
+        except TimeoutError:
+            await _too_slow(self._limits.max_body_seconds)(scope, receive, send)
+            return
+        if len(body) > self._limits.max_body_bytes:
+            await _too_large(self._limits.max_body_bytes)(scope, receive, send)
+            return
 
         delivered = False
 
