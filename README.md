@@ -317,6 +317,7 @@ inherit public access by being forgotten.
 | Plan solves per hour | **120** | — | `TANKERLINE_PLANS_PER_HOUR` |
 | Plan **seconds** per hour | — | **600** | `TANKERLINE_GLOBAL_SOLVE_SECONDS_PER_HOUR` |
 | Request body | **64 KiB** | — | `TANKERLINE_MAX_BODY_BYTES` |
+| Time to send it | **5 seconds** | — | `TANKERLINE_MAX_BODY_SECONDS` |
 | Dispatcher message | **2,000 characters** | — | — |
 | SOP question | **300 characters** | — | — |
 
@@ -891,6 +892,14 @@ which is all the page ever used, and a refusal lists at most five problems and n
 what was sent. *Guarded by:* `test_api.py::test_a_supplied_scenario_is_refused`,
 `::test_a_flood_of_bad_records_gets_a_short_answer` and
 `::test_a_refusal_does_not_repeat_what_was_sent`.
+
+**A caller who stopped sending was waited for.** The guard reads a request's whole body before
+doing anything with it, and nothing limited how long that took. A request that declared a body
+and never sent it stayed open for as long as the caller liked, and Fly passes on at most 40 at
+a time. *What it changed:* a body has five seconds to arrive in full, then the answer is 408
+and the connection is closed. *Guarded by:*
+`test_api_limits.py::test_a_body_that_trickles_in_is_given_up_on` and
+`::test_a_server_hangs_up_on_a_caller_who_stops_sending`.
 
 **Paths that resolved beside the source.** Every resource path was `__file__`-relative,
 which works in a checkout and breaks the moment the package is installed — the wheel looked

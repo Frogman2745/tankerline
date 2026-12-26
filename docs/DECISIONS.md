@@ -909,3 +909,25 @@ existed, and would have passed with p.99 wrong.
 
 **Cost.** The address always serves the latest edition, so this will happen again. The comparison
 was made by an AI assistant; an SME spot-check of pp. 41, 42 and 98 is still pending.
+
+---
+
+## D-049 — A request body has five seconds to arrive
+
+**Decision.** The guard gives a caller five seconds to send the whole body, then answers 408 and
+closes the connection. `TANKERLINE_MAX_BODY_SECONDS` changes it.
+
+**Alternatives.** No limit, trusting the proxy; a limit on each pause; a cap on how many
+unfinished requests one client may have.
+
+**Why.** Fly passes the machine at most 40 requests at once, so requests that never finish take
+places from everyone else. A limit on each pause would let one byte every few seconds hold a
+place for ever. Every body the page sends is under 3 KB, so five seconds is ample on a poor
+connection.
+
+**Cost.** A burst can still take places for up to five seconds, and the per-client rate allows
+one address 60 a minute. A cap per client would close that and needs state the guard does not
+keep today. How much of a slow body Fly's proxy absorbs by itself has not been measured.
+A caller who never finishes the request headers is not covered: the web server waits for
+those before this code runs. Fly's proxy reads the headers itself, so such a request should not
+reach the machine, but run without a proxy the service would wait.

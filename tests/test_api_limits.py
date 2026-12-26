@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import secrets
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -55,6 +56,7 @@ ENV_KEYS = (
     "TANKERLINE_GLOBAL_RATE_PER_MINUTE",
     "TANKERLINE_GLOBAL_SOLVE_SECONDS_PER_HOUR",
     "TANKERLINE_MAX_BODY_BYTES",
+    "TANKERLINE_MAX_BODY_SECONDS",
     "TANKERLINE_CLIENT_IP_HEADER",
 )
 
@@ -477,6 +479,53 @@ def test_a_body_without_a_declared_length_is_still_held_to_the_size_limit(monkey
     assert _post_slowly(client.app, halves, pause=0) == 413
 
 
+def test_a_body_that_trickles_in_is_given_up_on(monkeypatch) -> None:
+    """The limit is on the whole body, so a byte now and then does not extend it."""
+    client = _app(monkeypatch, TANKERLINE_MAX_BODY_SECONDS=1)
+    body = json.dumps({"seed": 13}).encode()
+    pieces = [body[i : i + 1] for i in range(len(body))]
+    started = time.monotonic()
+    assert _post_slowly(client.app, pieces, pause=0.3) == 408
+    assert time.monotonic() - started < 2.0
+
+
+def test_a_body_inside_the_time_limit_is_planned(monkeypatch) -> None:
+    client = _app(monkeypatch, TANKERLINE_MAX_BODY_SECONDS=5)
+    body = json.dumps({"seed": 13}).encode()
+    assert _post_slowly(client.app, [body[:4], body[4:]], pause=0.5) == 200
+
+
+def test_a_server_hangs_up_on_a_caller_who_stops_sending(monkeypatch) -> None:
+    """Over a real socket, because the point is that the connection is released.
+
+    Forty of these held open would fill the live machine's request limit, and nothing ever
+    ended them. A GET counts too: it can declare a body and never send it.
+    """
+    import socket
+    import threading
+
+    import uvicorn
+
+    client = _app(monkeypatch, TANKERLINE_MAX_BODY_SECONDS=1)
+    server = uvicorn.Server(uvicorn.Config(client.app, port=0, log_level="error", lifespan="off"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    while not server.started:
+        time.sleep(0.02)
+    port = server.servers[0].sockets[0].getsockname()[1]
+    try:
+        for request in (b"POST /api/plan", b"GET /api/scenario/13"):
+            with socket.create_connection(("127.0.0.1", port), timeout=6) as caller:
+                caller.sendall(request + b" HTTP/1.1\r\nHost: x\r\nContent-Length: 10\r\n\r\n{")
+                answer = b""
+                while piece := caller.recv(4096):  # ends only when the server hangs up
+                    answer += piece
+            assert answer.startswith(b"HTTP/1.1 408")
+    finally:
+        server.should_exit = True
+        thread.join(timeout=5)
+
+
 def test_an_oversized_body_is_refused_before_it_is_parsed(monkeypatch) -> None:
     client = _app(monkeypatch, TANKERLINE_MAX_BODY_BYTES=512)
     response = client.post("/api/plan", json={"seed": 13, "dispatcher_message": "x" * 4000})
@@ -643,8 +692,10 @@ def test_meta_publishes_every_ceiling_a_caller_is_held_to(monkeypatch) -> None:
         TANKERLINE_PLANS_PER_HOUR=11,
         TANKERLINE_GLOBAL_RATE_PER_MINUTE=13,
         TANKERLINE_GLOBAL_SOLVE_SECONDS_PER_HOUR=17,
+        TANKERLINE_MAX_BODY_SECONDS=19,
     )
     limits = client.get("/api/meta").json()["limits"]
+    assert limits["max_request_seconds"] == 19
     assert limits["requests_per_minute_per_client"] == 7
     assert limits["plan_solves_per_hour_per_client"] == 11
     assert limits["requests_per_minute_all_clients"] == 13
